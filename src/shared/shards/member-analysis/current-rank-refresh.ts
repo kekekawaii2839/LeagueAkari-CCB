@@ -1,6 +1,10 @@
 import { z } from 'zod'
 
 import { RankFailureSchema } from './opponent-ranks'
+import { MemberAnalysisRankAccountIndexSchema } from './rank-observation-history'
+import { MAX_MEMBER_ANALYSIS_ALTERNATE_ACCOUNTS } from './schemas'
+
+export const MAX_MEMBER_ANALYSIS_RANK_ACCOUNTS = 20 * (1 + MAX_MEMBER_ANALYSIS_ALTERNATE_ACCOUNTS)
 
 // The renderer supplies only an operation id, never identities, targets or URLs.
 export const MemberAnalysisCurrentRankRefreshRequestSchema = z
@@ -17,6 +21,7 @@ export const MemberAnalysisCurrentRankRefreshResultSchema = z
         z
           .object({
             memberSlot: z.number().int().min(1).max(20),
+            accountIndex: MemberAnalysisRankAccountIndexSchema.optional(),
             status: z.enum(['updated', 'failed', 'cancelled']),
             fetchedAt: z.iso.datetime().nullable(),
             reason: z
@@ -30,7 +35,7 @@ export const MemberAnalysisCurrentRankRefreshResultSchema = z
           })
           .strict()
       )
-      .max(20)
+      .max(MAX_MEMBER_ANALYSIS_RANK_ACCOUNTS)
   })
   .strict()
 export const MemberAnalysisCurrentRankRefreshCancelResultSchema = z

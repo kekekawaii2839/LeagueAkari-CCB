@@ -1,3 +1,4 @@
+import { getSystemLocale } from '@main/i18n'
 import elevateExecutablePath from '@resources/elevate.exe?asset&asarUnpack'
 import { IAkariShardInitDispose, Shard, SharedGlobalShard } from '@shared/akari-shard'
 import { APP_THEME_VALUES } from '@shared/types/app-theme'
@@ -56,7 +57,7 @@ export class AppCommonMain implements IAkariShardInitDispose {
           default: this.settings.showFreeSoftwareDeclaration,
           schema: z.boolean()
         },
-        locale: { default: this._getSystemLocale(), schema: z.string() },
+        locale: { default: getSystemLocale(), schema: z.string() },
         theme: { default: this.settings.theme, schema: z.enum(APP_THEME_VALUES) },
         streamerMode: { default: this.settings.streamerMode, schema: z.boolean() },
         streamerModeUseAkariStyledName: {
@@ -99,16 +100,6 @@ export class AppCommonMain implements IAkariShardInitDispose {
     this._themeController = new AppCommonThemeController(this._context)
     this._rendererLinkProtocol = new RendererLinkProtocol(this._context)
     this._diagnosticsController = new AppCommonDiagnosticsController(this._context)
-  }
-
-  private _getSystemLocale() {
-    const systemLocale = Intl.DateTimeFormat().resolvedOptions().locale
-
-    if (systemLocale.startsWith('zh')) {
-      return 'zh-CN'
-    }
-
-    return 'en'
   }
 
   setDisableHardwareAccelerationAndRelaunch(disabled: boolean) {

@@ -33,26 +33,23 @@ async function renderMetric(games: MemberAnalysisGame[], metric: string) {
     })
   )
 }
-test('existing efficiency label displays its own exposure, not total-player minutes', async () => {
+test('efficiency values use the games that can be computed, without sample or missing counts', async () => {
   const games = [game(null, null, null, 50), game(0, 0, 0, 30), game(120, null, 300, 15)]
   const cs = await renderMetric(games, 'cspm')
   const gold = await renderMetric(games, 'gpm')
   const objective = await renderMetric(games, 'objectiveDamagePM')
-  expect(cs).toContain('有效 2/3 场')
-  expect(cs).toContain('总时长 45 分钟')
-  expect(gold).toContain('有效 1/3 场')
-  expect(gold).toContain('总时长 30 分钟')
-  expect(gold).toContain('0.00')
-  expect(objective).toContain('有效 2/3 场')
-  expect(objective).toContain('总时长 45 分钟')
-  for (const html of [cs, gold, objective]) expect(html).not.toContain('总时长 95 分钟')
+  // A computed zero reads 0.
+  expect(gold).toContain('>0<')
+  for (const html of [cs, gold, objective]) {
+    expect(html).not.toContain('总时长')
+    expect(html).not.toMatch(/有效|缺失/)
+  }
 })
-test('all-invalid efficiency shows unavailable, zero valid population and zero eligible time', async () => {
+test('all-invalid efficiency still shows unavailable', async () => {
   for (const metric of ['cspm', 'gpm', 'objectiveDamagePM']) {
     const html = await renderMetric([game(null, null, null, 50)], metric)
     expect(html).toContain('—')
-    expect(html).toContain('有效 0/1 场')
-    expect(html).toContain('总时长 0 分钟')
-    expect(html).not.toContain('总时长 50 分钟')
+    expect(html).not.toMatch(/有效|缺失/)
+    expect(html).not.toContain('总时长')
   }
 })

@@ -80,6 +80,53 @@ test('fixed roster exact identities are merged once; zero and missing LP are not
   await h.service.dispose()
 })
 
+test('refreshes primary and alternate accounts independently and reports a missing alternate by index', async () => {
+  const h = harness()
+  h.settings.members[0].alternateAccounts = [
+    { gameName: 'Synthetic Alternate', tagLine: 'TEST_ONLY' },
+    { gameName: 'Synthetic Missing', tagLine: 'TEST_ONLY' }
+  ]
+  vi.mocked(h.source.resolve).mockImplementation(async (member) =>
+    member.gameName === 'Synthetic Missing' ? null : `PUUID_TEST_ONLY_${member.gameName}`
+  )
+  const reply = await h.service.start(id)
+  if (!reply.ok) throw Error('Expected per-account results')
+  expect(reply.value.members.slice(0, 3)).toEqual([
+    { memberSlot: 1, status: 'updated', fetchedAt: snapshot.fetchedAt, reason: null },
+    {
+      memberSlot: 1,
+      accountIndex: 1,
+      status: 'updated',
+      fetchedAt: snapshot.fetchedAt,
+      reason: null
+    },
+    {
+      memberSlot: 1,
+      accountIndex: 2,
+      status: 'failed',
+      fetchedAt: null,
+      reason: 'identity-unresolved'
+    }
+  ])
+  expect(h.source.capture).toHaveBeenCalledWith(
+    expect.arrayContaining([
+      { serverId: 'TEST', puuid: 'PUUID_TEST_ONLY_Synthetic 1' },
+      { serverId: 'TEST', puuid: 'PUUID_TEST_ONLY_Synthetic Alternate' }
+    ]),
+    expect.any(AbortSignal),
+    expect.any(Function),
+    expect.any(Function)
+  )
+  expect(h.repo.recordMember).toHaveBeenCalledWith(
+    'TEST',
+    'Synthetic Alternate',
+    'TEST_ONLY',
+    'PUUID_TEST_ONLY_Synthetic Alternate',
+    null
+  )
+  await h.service.dispose()
+})
+
 test('in-flight calls join only the same id, foreign cancellation cannot abort, and completion is throttled', async () => {
   const h = harness()
   let enter!: () => void
@@ -118,7 +165,7 @@ test('in-flight calls join only the same id, foreign cancellation cannot abort, 
   await h.service.dispose()
 })
 
-test.each(['session', 'roster', 'disabled'] as const)(
+test.each(['session', 'roster', 'binding', 'disabled'] as const)(
   'late identity completion after %s change cannot publish or erase identity',
   async (change) => {
     const h = harness()
@@ -127,6 +174,10 @@ test.each(['session', 'roster', 'disabled'] as const)(
     const operation = h.service.start(id)
     if (change === 'session') h.setSession('another-session')
     if (change === 'roster') h.settings.members[0].tagLine = 'CHANGED'
+    if (change === 'binding')
+      h.settings.members[0].alternateAccounts = [
+        { gameName: 'Synthetic Added', tagLine: 'TEST_ONLY' }
+      ]
     if (change === 'disabled') h.settings.enabled = false
     finish('LATE_TEST_ONLY')
     const reply = await operation

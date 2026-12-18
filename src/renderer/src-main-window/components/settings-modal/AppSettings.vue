@@ -360,6 +360,21 @@
             </div>
           </SettingsRow>
         </NCollapseTransition>
+        <SettingsRow
+          setting-id="app.main-window-ui.feature-intro"
+          :label="t('settings.app.mainWindowUi.featureIntro.label')"
+          :label-description="t('settings.app.mainWindowUi.featureIntro.description')"
+          :label-width="400"
+        >
+          <NButton
+            size="small"
+            secondary
+            :disabled="featureIntroStore.overviewDue"
+            @click="() => featureIntroStore.reset()"
+          >
+            {{ t('settings.app.mainWindowUi.featureIntro.action') }}
+          </NButton>
+        </SettingsRow>
       </SettingsSection>
       <SettingsSection
         setting-id="app.lcu-connection"
@@ -552,10 +567,12 @@ import {
   type MainWindowBackgroundMode
 } from '@main-window/shards/main-window-ui'
 import { SimpleNotificationsRenderer } from '@main-window/shards/simple-notifications'
+import { useFeatureIntroStore } from '@main-window/shards/feature-intro/store'
 
 import { APP_SETTINGS_NAVIGATION_STEP_KEY, type AppSettingsNavigationPayload } from './navigation'
 
 const { t } = useTranslation()
+const featureIntroStore = useFeatureIntroStore()
 
 const lcus = useLeagueClientUxStore()
 const lcs = useLeagueClientStore()

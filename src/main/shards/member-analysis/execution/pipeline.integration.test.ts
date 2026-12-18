@@ -35,7 +35,8 @@ vi.mock('../opponent-ranks/rank-publication-worker?nodeWorker', async () => {
 })
 
 async function waitFor(predicate: () => boolean) {
-  for (let index = 0; index < 200; index += 1) {
+  const deadline = performance.now() + 12_000
+  while (performance.now() < deadline) {
     if (predicate()) return
     await new Promise((resolve) => setTimeout(resolve, 10))
   }
@@ -43,9 +44,13 @@ async function waitFor(predicate: () => boolean) {
 }
 
 describe('member analysis main + real Python sidecar', () => {
-  test.skipIf(!python)(
-    'publishes an anonymous normalized match from temporary userData',
-    async () => {
+  test.skipIf(!python).each([
+    [false, 5],
+    [true, 5],
+    [true, 4]
+  ])(
+    'publishes and refreshes an anonymous match (account bindings: %s, tracked members: %i)',
+    async (withBindings, memberCount) => {
       const root = mkdtempSync(join(tmpdir(), 'member-analysis-integration-'))
       const repository = new MemberAnalysisRepository(root)
       repository.initialize()
@@ -59,8 +64,8 @@ describe('member analysis main + real Python sidecar', () => {
             mapId: 11,
             queueId: 420,
             participants: Array.from({ length: 10 }, (_, index) => ({
-              _target: index < 5,
-              _targetName: `Member${index + 1}#TEST`,
+              _target: index < memberCount,
+              ...(index < memberCount ? { _targetName: `Member${index + 1}#TEST_ONLY` } : {}),
               participantId: index + 1,
               puuid: `anonymous-${index}`,
               teamId: index < 5 ? 100 : 200,
@@ -76,6 +81,24 @@ describe('member analysis main + real Python sidecar', () => {
               totalMinionsKilled: 150,
               neutralMinionsKilled: 0,
               visionScore: 20,
+              ...(index <= 1
+                ? {
+                    allInPings: index === 0 ? 12 : 0,
+                    assistMePings: 0,
+                    basicPings: 0,
+                    commandPings: 0,
+                    dangerPings: 0,
+                    enemyMissingPings: 0,
+                    enemyVisionPings: 0,
+                    getBackPings: 0,
+                    holdPings: 0,
+                    needVisionPings: 0,
+                    onMyWayPings: 0,
+                    pushPings: 0,
+                    retreatPings: 0,
+                    visionClearedPings: 0
+                  }
+                : { dangerPings: 3 }),
               wardsPlaced: 5,
               wardsKilled: 2,
               visionWardsBoughtInGame: 1,
@@ -114,8 +137,11 @@ describe('member analysis main + real Python sidecar', () => {
           {}
         )
         const collector = {
-          collect: async () => ({
-            items: [item],
+          loadRanks: async () => [],
+          collectRaw: async () => ({
+            items: [
+              withBindings ? { ...item, accountAliases: { '1': 'Alternate#TEST_ONLY' } } : item
+            ],
             changed: [item],
             skipped: 0,
             memberErrors: 0,
@@ -135,7 +161,11 @@ describe('member analysis main + real Python sidecar', () => {
               sourceUnion: 1,
               sourceIntersection: 1,
               fivePresent: 1,
-              fiveSameTeam: 1,
+              ...(withBindings
+                ? { accountBindingFingerprint: 'a'.repeat(64), accountConflicts: 0 }
+                : {}),
+              fiveSameTeam: memberCount === 5 ? 1 : 0,
+              sameTeamScopeVersion: 1,
               mapEligible: 1,
               queueEligible: 1,
               roleEligible: 1,
@@ -159,7 +189,16 @@ describe('member analysis main + real Python sidecar', () => {
         const worker = new MemberAnalysisWorkerSupervisor(launch, null, 20_000)
         const pipeline = new MemberAnalysisPipeline(collector as any, repository, worker, {
           enabled: true,
-          members: [{ serverId: 'TEST', gameName: 'Anonymous', tagLine: 'TEST' }],
+          members: [
+            {
+              serverId: 'TEST',
+              gameName: 'Member1',
+              tagLine: 'TEST_ONLY',
+              ...(withBindings
+                ? { alternateAccounts: [{ gameName: 'Alternate', tagLine: 'TEST_ONLY' }] }
+                : {})
+            }
+          ],
           historyDepth: 100,
           scanLimitPerMember: 2000,
           historyTag: 'ranked',
@@ -202,11 +241,37 @@ describe('member analysis main + real Python sidecar', () => {
           firstTowerTime: null
         })
         expect(published.games[0].bans).toEqual({ own: [1], enemy: [] })
+        expect(published.games[0].players).toHaveLength(memberCount)
+        expect(published.games[0].players.map((row) => row.pings).slice(0, 3)).toEqual([
+          12,
+          0,
+          null
+        ])
+        expect(published.games[0].players[2].signalCounts).toEqual({ dangerPings: 3 })
+        expect(published.games[0].sameTeamMemberCount ?? 5).toBe(memberCount)
+        expect(published.collectionAudit?.sameTeamScopeVersion).toBe(1)
+        expect(published.games[0].players[0]).toMatchObject({ player: 'Member1#TEST_ONLY' })
+        expect(published.games[0].players[0].accountRiotId).toBe(
+          withBindings ? 'Alternate#TEST_ONLY' : undefined
+        )
+        const refresh = pipeline.start()
+        await waitFor(() =>
+          ['completed', 'failed'].includes(pipeline.get(refresh.jobId)?.status ?? '')
+        )
+        if (publication.mock.results[1]?.type === 'return') await publication.mock.results[1].value
+        await expect(workerRun.mock.results[1].value).resolves.toMatchObject({
+          type: 'result',
+          status: 'completed',
+          reused: 1
+        })
+        expect(pipeline.get(refresh.jobId)?.status).toBe('completed')
+        expect(repository.readGames().games).toEqual(published.games)
         await pipeline.dispose()
       } finally {
         repository.close()
         rmSync(root, { recursive: true, force: true })
       }
-    }
+    },
+    30_000
   )
 })

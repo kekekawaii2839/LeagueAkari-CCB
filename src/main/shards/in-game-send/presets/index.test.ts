@@ -538,15 +538,15 @@ describe('in-game-send presets', () => {
     } as InGameSendRatingPresetLineOptions)
 
     expect(lines).toEqual([
-      '无极剑圣：50场对局，胜率59% KDA2.34 场均单杀0.8 场均分均视野0.85 伤害30% 承伤27% 经济24% 补兵7.1/分 参团率62% 伤转比118%'
+      '无极剑圣：50场对局，胜率59% KDA2.34 场均单杀0.8 分均视野得分0.85 伤害30% 承伤27% 经济24% 补兵7.1/分 参团率62% 伤转比118%'
     ])
   })
 
   it.each([
-    { showCurrentChampion: false, value: 0, expected: '场均分均视野0.00' },
-    { showCurrentChampion: false, value: null, expected: '场均分均视野-' },
-    { showCurrentChampion: true, value: 0.725, expected: '场均分均视野0.72' },
-    { showCurrentChampion: true, value: null, expected: '场均分均视野-' }
+    { showCurrentChampion: false, value: 0, expected: '分均视野得分0.00' },
+    { showCurrentChampion: false, value: null, expected: '分均视野得分-' },
+    { showCurrentChampion: true, value: 0.725, expected: '分均视野得分0.72' },
+    { showCurrentChampion: true, value: null, expected: '分均视野得分-' }
   ])(
     'formats per-minute vision without falling back to totals: %j',
     ({ showCurrentChampion, value, expected }) => {
@@ -584,7 +584,7 @@ describe('in-game-send presets', () => {
       mainPositions: false
     })
 
-    expect(lines[0]).toContain('Avg Vision per Minute 0.85')
+    expect(lines[0]).toContain('Vision score / min 0.85')
     expect(lines[0]).not.toContain('0.85/min')
   })
 

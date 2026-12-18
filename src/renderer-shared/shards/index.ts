@@ -33,6 +33,7 @@ export function createManager() {
       window.akariManager = akariManager
     },
     setup: () => akariManager.setup(),
+    getInitializationReport: () => akariManager._getInitializationReport(),
     getInstance: (id: string) => akariManager.getInstance(id),
     use: (shard: Constructor, config?: object) => akariManager.use(shard, config)
   }

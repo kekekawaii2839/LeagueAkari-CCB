@@ -1,169 +1,58 @@
 <template>
-  <template v-if="group === 'opening'">
-    <td class="analysis-cell ownership-cell">
+  <template v-for="cell in cells" :key="cell.column.key">
+    <td v-if="cell.column.kind === 'winRate'" class="win-rate-cell">
       <div
-        class="composition-bar"
-        :class="{ missing: !evidence.ownership }"
-        role="img"
-        :aria-label="`${jungleText('own')} ${formatMetric(row?.ownStartRate, 'pct')} · ${jungleText('invade')} ${formatMetric(row?.invadeStartRate, 'pct')}`"
+        v-for="layer in layers"
+        :key="layer.tone"
+        class="rate-layer"
+        :class="layerClass(layer.tone)"
       >
-        <i
-          v-if="evidence.ownership"
-          :style="{
-            width: `${Number(row?.ownStartRate ?? 0) * 100}%`,
-            background: 'var(--ma-blue)'
-          }"
-        /><i
-          v-if="evidence.ownership"
-          :style="{
-            width: `${Number(row?.invadeStartRate ?? 0) * 100}%`,
-            background: 'var(--ma-red)'
-          }"
+        <!-- A side without games shows only its missing value, without an empty interval label. -->
+        <WinRateInterval
+          v-if="layer.row?.games"
+          class="rate-axis"
+          :wins="layer.row.wins"
+          :games="layer.row.games"
+          :low="layer.row.games < jungleLowSample"
         />
-      </div>
-      <div class="own-values">
-        <span
-          >{{ jungleText('own') }} <b>{{ formatMetric(row?.ownStartRate, 'pct') }}</b></span
-        ><span
-          >{{ jungleText('invade') }} <b>{{ formatMetric(row?.invadeStartRate, 'pct') }}</b></span
-        >
-      </div>
-      <small class="ownership-samples">{{
-        jungleText('campValid', {
-          valid: evidence.camps,
-          total: evidence.games
-        })
-      }}</small>
-      <small>{{
-        evidence.camps
-          ? jungleText('ownerValid', {
-              valid: evidence.ownership,
-              total: evidence.camps
+        <span v-else class="rate-axis" aria-hidden="true" />
+        <span v-if="layer.tone === 'total'" class="rate-numbers">
+          <strong :class="winRateClass(layer.row?.winRate)">{{
+            formatMetric(layer.row?.winRate, 'pct')
+          }}</strong>
+          <small>{{
+            uiText('analysisDisplayWinsLosses', {
+              wins: layer.row?.wins ?? 0,
+              losses: (layer.row?.games ?? 0) - (layer.row?.wins ?? 0)
             })
-          : jungleText('noOwner')
-      }}</small>
-      <small>{{
-        evidence.camps
-          ? jungleText('unknownCount', { count: evidence.unknownOwnership })
-          : jungleText('noCamp')
-      }}</small>
+          }}</small>
+        </span>
+        <b v-else class="rate-numbers" :class="sideClass(layer.tone)">{{
+          sideValue(layer.tone, formatMetric(layer.row?.winRate, 'pct'))
+        }}</b>
+      </div>
     </td>
-    <td class="analysis-cell"><JungleCampTable :evidence="evidence" /></td>
-  </template>
-  <template v-else-if="group === 'gank'">
-    <td class="analysis-cell">
-      <JungleMetric
-        v-for="key in ['level3GankRate', 'level4GankRate']"
-        :key="key"
-        :row="row"
-        :evidence="evidence"
-        :metric="key"
-        graph="rate"
-      />
-    </td>
-    <td class="analysis-cell">
+    <JungleCompositionCell
+      v-else-if="cell.column.kind === 'composition'"
+      :id="cell.column.key"
+      :layers="cell.compositions"
+    />
+    <td v-else class="metric-cell">
       <div
-        class="composition-bar"
-        :class="{ missing: !evidence.zoneWeight }"
-        role="img"
-        :aria-label="zonesDescription"
+        v-for="layer in layers"
+        :key="layer.tone"
+        class="metric-layer"
+        :class="layerClass(layer.tone)"
       >
-        <i
-          v-for="(key, i) in zoneMetrics"
-          :key="key"
-          :style="{
-            width: `${Number(row?.[key] ?? 0) * 100}%`,
-            background: zoneColors[i]
-          }"
-        />
-      </div>
-      <div class="zone-values">
-        <span v-for="(key, i) in zoneMetrics" :key="key"
-          >{{ jungleText(i === 0 ? 'top' : i === 1 ? 'mid' : 'bot') }}
-          <b>{{ formatMetric(row?.[key], 'pct') }}</b></span
+        <span v-if="layer.tone === 'total'" class="metric-total"
+          ><strong :class="toneClass(cell.column.key, layer.row)">{{
+            formatJungleMetric(cell.column.key, layer.row?.[cell.column.key])
+          }}</strong></span
         >
+        <b v-else :class="sideClass(layer.tone)">{{
+          sideValue(layer.tone, formatJungleMetric(cell.column.key, layer.row?.[cell.column.key]))
+        }}</b>
       </div>
-      <small>{{
-        jungleText('regionSamples', {
-          weight: evidence.zoneWeight,
-          valid: evidence.zoneGames,
-          total: evidence.games
-        })
-      }}</small>
-    </td>
-    <td class="analysis-cell">
-      <JungleMetric
-        v-for="key in ['topGanksPG', 'midGanksPG', 'botGanksPG']"
-        :key="key"
-        :row="row"
-        :evidence="evidence"
-        :metric="key"
-        graph="bar"
-        :maximum="scales.gank"
-      />
-    </td>
-  </template>
-  <template v-else-if="group === 'objectives'">
-    <td class="analysis-cell">
-      <JungleMetric
-        :row="row"
-        :evidence="evidence"
-        metric="firstDragonRate"
-        graph="rate"
-      /><JungleMetric :row="row" :evidence="evidence" metric="firstDragonTime" />
-    </td>
-    <td class="analysis-cell">
-      <div class="resource-grid">
-        <JungleMetric
-          v-for="key in ['dragonsPG', 'soloDragonsPG', 'voidgrubsPG', 'heraldsPG', 'baronsPG']"
-          :key="key"
-          :row="row"
-          :evidence="evidence"
-          :metric="key"
-        />
-      </div>
-    </td>
-    <td class="analysis-cell">
-      <JungleMetric
-        v-for="key in ['dragon15', 'grub15', 'objectiveFight15']"
-        :key="key"
-        :row="row"
-        :evidence="evidence"
-        :metric="key"
-        graph="signed"
-        :maximum="scales[key as 'dragon15']"
-      />
-    </td>
-  </template>
-  <template v-else>
-    <td class="analysis-cell">
-      <JungleMetric
-        v-for="key in ['gd10', 'gd15']"
-        :key="key"
-        :row="row"
-        :evidence="evidence"
-        :metric="key"
-        graph="point"
-        :maximum="scales.gold"
-      />
-    </td>
-    <td class="analysis-cell">
-      <JungleMetric
-        :row="row"
-        :evidence="evidence"
-        metric="xpd15"
-        graph="signed"
-        :maximum="scales.xp"
-      />
-    </td>
-    <td class="analysis-cell">
-      <JungleMetric
-        v-for="key in efficiencyMetrics"
-        :key="key"
-        :row="row"
-        :evidence="evidence"
-        :metric="key"
-      />
     </td>
   </template>
 </template>
@@ -171,105 +60,110 @@
 import { computed } from 'vue'
 import type { JungleAggregate } from '../analytics'
 import { formatMetric } from '../metric-defs'
-import { efficiencyMetrics, zoneMetrics, type JungleEvidence, type JungleGroup } from './analysis'
-import { useJungleText } from './copy'
-import JungleMetric from './JungleMetric.vue'
-import JungleCampTable from './JungleCampTable.vue'
-const jungleText = useJungleText()
+import { uiText } from '../ui-text'
+import { finiteOrNull, winRateClass } from '../visualization'
+import WinRateInterval from '../WinRateInterval.vue'
+import type { JungleEvidence, JungleGroup } from './analysis'
+import JungleCompositionCell from './JungleCompositionCell.vue'
+import {
+  formatJungleMetric,
+  isSignedJungleMetric,
+  jungleColumns,
+  jungleComposition,
+  jungleLowSample
+} from './table'
+type Tone = 'total' | 'blue' | 'red'
 const props = defineProps<{
-  row?: JungleAggregate
-  evidence: JungleEvidence
   group: JungleGroup
-  scales: {
-    gank: number
-    gold: number
-    xp: number
-    dragon15: number
-    grub15: number
-    objectiveFight15: number
-  }
+  /** The member total first, then optional blue/red layers in the same row. */
+  layers: { tone: Tone; row?: JungleAggregate; evidence: JungleEvidence }[]
 }>()
-const zoneColors = ['var(--ma-series-3)', 'var(--ma-series-6)', 'var(--ma-blue)']
-const zonesDescription = computed(() =>
-  zoneMetrics
-    .map(
-      (key, i) =>
-        `${jungleText(i === 0 ? 'top' : i === 1 ? 'mid' : 'bot')} ${formatMetric(props.row?.[key], 'pct')}`
-    )
-    .join(' · ')
+const cells = computed(() =>
+  jungleColumns[props.group].map((column) => ({
+    column,
+    compositions:
+      column.kind === 'composition'
+        ? props.layers.map((layer) => ({
+            tone: layer.tone,
+            composition: jungleComposition(column.key, layer.row, layer.evidence)
+          }))
+        : []
+  }))
 )
+const layerClass = (tone: Tone) =>
+  tone === 'total' ? 'jungle-layer--total' : `jungle-layer--side is-${tone}`
+const sideClass = (tone: Tone) => (tone === 'blue' ? 'ma-blue' : 'ma-red')
+const sideValue = (tone: Tone, value: string) =>
+  uiText('analysisDisplaySideValue', {
+    side: uiText(tone === 'blue' ? 'roleTableSideBlue' : 'roleTableSideRed'),
+    value
+  })
+function toneClass(key: string, row?: JungleAggregate) {
+  const value = finiteOrNull(row?.[key])
+  if (!isSignedJungleMetric(key) || value === null || value === 0) return ''
+  return value > 0 ? 'ma-positive' : 'ma-negative'
+}
 </script>
 <style scoped>
-.analysis-cell {
-  min-width: 0;
-  vertical-align: top;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--ma-grid);
-  font-size: 14px;
+.win-rate-cell,
+.metric-cell {
+  font-variant-numeric: tabular-nums;
 }
-.analysis-cell small {
+.metric-layer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+.metric-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+.metric-layer strong {
+  flex: none;
+  font-size: 14px;
+  font-weight: 600;
+}
+.metric-layer b,
+.rate-layer b {
+  font-size: 12px;
+  font-weight: 400;
+}
+.jungle-layer--total {
+  min-height: var(--jungle-layer-total, 44px);
+}
+.jungle-layer--side {
+  height: var(--jungle-layer-side, 24px);
+}
+.rate-layer {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  white-space: nowrap;
+}
+.rate-axis {
+  min-width: 0;
+  flex: 1 1 0;
+}
+.rate-layer :deep(.no-rate) {
+  font-size: 12px;
+  line-height: 14px;
+}
+.rate-numbers {
+  flex: 0 0 84px;
+  text-align: right;
+  line-height: 1.3;
+}
+.rate-numbers strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.rate-numbers small {
   display: block;
   color: var(--ma-muted);
   font-size: 12px;
-  line-height: 1.5;
-  margin-top: 5px;
-}
-.ownership-cell .ownership-samples {
-  margin-top: 12px;
-}
-.analysis-cell :deep(.metric) {
-  display: grid;
-  row-gap: 3px;
-  margin-bottom: 8px;
-  line-height: 20px;
-}
-.analysis-cell :deep(.metric:last-child) {
-  margin-bottom: 0;
-}
-.analysis-cell :deep(.metric-scale) {
-  margin: 0;
-}
-.analysis-cell :deep(.metric small) {
-  margin-top: 0;
-  line-height: 18px;
-}
-.analysis-cell :deep(.camp-table th),
-.analysis-cell :deep(.camp-table td) {
-  padding-top: 6px;
-  padding-bottom: 6px;
-}
-.composition-bar {
-  border-radius: 3px;
-  overflow: hidden;
-  display: flex;
-  height: 12px;
-  margin: 4px 0 12px;
-  background: var(--ma-grid);
-}
-.composition-bar.missing {
-  background: transparent;
-}
-.composition-bar i {
-  height: 100%;
-  box-shadow: 1px 0 0 var(--la-color-bg-primary);
-}
-.own-values,
-.zone-values {
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-}
-.own-values b,
-.zone-values b {
-  margin-left: 8px;
-  font-weight: 600;
-}
-.resource-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px 16px;
 }
 </style>

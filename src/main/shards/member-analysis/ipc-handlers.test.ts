@@ -68,6 +68,45 @@ function createHarness() {
 }
 
 describe('member analysis IPC boundary', () => {
+  test('stores bindings separately from legacy members and marks an older publication for refresh', async () => {
+    const { handlers, event, context } = createHarness()
+    context.settings.enabled = true
+    vi.mocked(context.repository.readGames).mockReturnValue({
+      generatedAt: '2026-01-01T00:00:00.000Z',
+      games: [],
+      total: 0,
+      playerCount: 0,
+      nextCursor: null,
+      publicationToken: null,
+      source: 'Synthetic',
+      collectionAudit: null
+    })
+    const primary = { serverId: 'TEST', gameName: 'Synthetic', tagLine: 'TEST' }
+    const member = {
+      ...primary,
+      alternateAccounts: [{ gameName: 'Alternate', tagLine: 'TEST' }]
+    }
+    const update = handlers.get('updateSettings')!
+    expect(await update(event, { members: [member] })).toMatchObject({
+      ok: true,
+      value: { members: [member] }
+    })
+    expect(context.settingService.set).toHaveBeenCalledWith('members', [primary])
+    expect(context.settingService.set).toHaveBeenCalledWith('memberAccountBindings', [member])
+    expect(await handlers.get('getOverview')!(event)).toMatchObject({
+      ok: true,
+      value: { accountBindingsOutdated: true }
+    })
+    expect(
+      await update(event, { members: [member, { ...primary, gameName: 'alternate' }] })
+    ).toMatchObject({ ok: false, error: { code: 'INVALID_ARGUMENT' } })
+    expect(await update(event, { members: [primary] })).toMatchObject({
+      ok: true,
+      value: { members: [primary] }
+    })
+    expect(context.settingService.set).toHaveBeenLastCalledWith('memberAccountBindings', [])
+  })
+
   test('complete refresh cancels an in-flight current-rank action before starting; late identity replies cannot write', async () => {
     const { handlers, event, context } = createHarness()
     context.settings.enabled = true
@@ -342,6 +381,67 @@ describe('member analysis IPC boundary', () => {
       error: { code: 'INTERNAL_ERROR', message: 'Cached match details could not be read' }
     })
   })
+  test('allows teamfight diagnostics only for local published match IDs in the enabled main window', async () => {
+    const { handlers, event, context } = createHarness()
+    const read = handlers.get('getTeamfightDiagnostics')!
+    expect(handlers.get('getCapabilities')!(event).value.methods).toContain('getTeamfightDiagnostics')
+    expect(await read(event, { gameId: 1 })).toMatchObject({
+      ok: false,
+      error: { code: 'FEATURE_DISABLED' }
+    })
+    context.settings.enabled = true
+    for (const [caller, input] of [
+      [{ sender: {} }, { gameId: 1 }],
+      [event, { gameId: 1, path: 'test' }],
+      [event, { gameId: 1, side: 'Blue' }],
+      [event, { gameId: 0 }]
+    ]) {
+      expect(await read(caller, input)).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_ARGUMENT' }
+      })
+    }
+    expect(context.repository.readMatchDetails).not.toHaveBeenCalled()
+    expect(await read(event, { gameId: 1 })).toEqual({
+      ok: true,
+      value: { status: 'unavailable', reason: 'match-unavailable' }
+    })
+    vi.mocked(context.repository.readMatchDetails).mockImplementationOnce(() => {
+      throw new Error('private path')
+    })
+    expect(await read(event, { gameId: 1 })).toMatchObject({
+      ok: false,
+      error: { code: 'INTERNAL_ERROR', message: 'Cached teamfight timeline could not be read' }
+    })
+  })
+
+  test('serves the compact teamfight projection only to the enabled main window', async () => {
+    const { handlers, event, context } = createHarness()
+    const read = handlers.get('getTeamfightOverviewMatch')!
+    expect(handlers.get('getCapabilities')!(event).value.methods).toContain('getTeamfightOverviewMatch')
+    expect(await read(event, { gameId: 1 })).toMatchObject({
+      ok: false,
+      error: { code: 'FEATURE_DISABLED' }
+    })
+    context.settings.enabled = true
+    expect(await read({ sender: {} }, { gameId: 1 })).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_ARGUMENT' }
+    })
+    expect(await read(event, { gameId: 1, serverId: 'TEST' })).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_ARGUMENT' }
+    })
+    expect(context.repository.readMatchDetails).not.toHaveBeenCalled()
+    expect(await read(event, { gameId: 1 })).toEqual({
+      ok: true,
+      value: { status: 'unavailable', reason: 'match-unavailable' }
+    })
+    expect(context.repository.readMatchDetails).toHaveBeenCalledWith(1, {
+      includeParticipantRanks: false
+    })
+  })
+
   test('blocks settings changes during refresh and cancels when disabling', async () => {
     const { handlers, event, context } = createHarness()
     vi.mocked(context.pipeline.get).mockReturnValue({
@@ -544,6 +644,7 @@ test('rank observation history validates sender, configured slot, queue and boun
     { memberSlot: 1, queue: 'solo', puuid: 'forged' },
     { memberSlot: 1, queue: 'solo', serverId: 'OTHER' },
     { memberSlot: 1, queue: 'solo', pageSize: 101 },
+    { memberSlot: 1, queue: 'solo', accountIndex: 4 },
     { memberSlot: 0, queue: 'solo' },
     { memberSlot: 1, queue: 'other' },
     { memberSlot: 1, queue: 'solo', cursor: '{}' }
@@ -593,6 +694,46 @@ test('rank observation history validates sender, configured slot, queue and boun
     error: { code: 'FEATURE_DISABLED' }
   })
 })
+test('rank history only resolves configured accounts and keeps alternate pagination scoped', async () => {
+  const { handlers, event, context } = createHarness()
+  context.settings.enabled = true
+  const primary = { serverId: 'TEST', gameName: 'Synthetic Primary', tagLine: 'TEST_ONLY' }
+  context.settings.members = [primary]
+  context.settings.memberAccountBindings = [
+    {
+      ...primary,
+      alternateAccounts: [
+        { gameName: 'Synthetic Alternate', tagLine: 'TEST_ONLY' },
+        { gameName: 'Synthetic Second', tagLine: 'TEST_ONLY' }
+      ]
+    }
+  ]
+  const resolve = vi.mocked(context.repository.resolveConfiguredMember).mockReturnValue({
+    puuid: 'TEST_IDENTITY_RETURNED_FOR_BOTH',
+    resolvedAt: '2026-10-13T12:00:00.000Z'
+  })
+  const read = vi.mocked(context.repository.opponentRanks.readPlayerHistoryPage)
+  const invoke = handlers.get('getRankObservationHistory')!
+  await invoke(event, { memberSlot: 1, queue: 'solo' })
+  expect(resolve).toHaveBeenLastCalledWith('TEST', primary.gameName, 'TEST_ONLY')
+  const alternate = await invoke(event, { memberSlot: 1, queue: 'solo', accountIndex: 1 })
+  expect(alternate).toMatchObject({ ok: true, value: { memberSlot: 1, accountIndex: 1 } })
+  expect(resolve).toHaveBeenLastCalledWith('TEST', 'Synthetic Alternate', 'TEST_ONLY')
+  expect(JSON.stringify(alternate)).not.toContain('TEST_IDENTITY_RETURNED_FOR_BOTH')
+  const alternateScope = read.mock.calls[1][5]
+  expect(alternateScope).not.toBe(read.mock.calls[0][5])
+  await invoke(event, { memberSlot: 1, queue: 'solo', accountIndex: 2 })
+  expect(read.mock.calls[2][5]).not.toBe(alternateScope)
+  context.settings.memberAccountBindings[0].alternateAccounts!.reverse()
+  await invoke(event, { memberSlot: 1, queue: 'solo', accountIndex: 1 })
+  expect(read.mock.calls[3][5]).not.toBe(alternateScope)
+  expect(await invoke(event, { memberSlot: 1, queue: 'solo', accountIndex: 3 })).toMatchObject({
+    ok: false,
+    error: { code: 'INVALID_ARGUMENT' }
+  })
+  expect(read).toHaveBeenCalledTimes(4)
+})
+
 test('LP trend default-hidden flag persists through the protected settings path without deleting observations', async () => {
   const { handlers, event, context } = createHarness()
   expect(handlers.get('getSettings')!(event)).toMatchObject({

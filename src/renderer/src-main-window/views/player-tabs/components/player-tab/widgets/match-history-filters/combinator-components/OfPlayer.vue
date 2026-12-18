@@ -8,6 +8,7 @@
 
       <div class="flex gap-1">
         <NDropdown
+          v-bind="dropdownProps"
           trigger="click"
           :options="combinators"
           size="small"
@@ -32,14 +33,15 @@
     </div>
 
     <div class="flex items-center gap-2">
-      <NSelectWithSummonerSearching
+      <component
+        :is="playerSelector ?? NSelectWithSummonerSearching"
         size="small"
         :puuid="node.args[0].value"
         @update:puuid="handleUpdatePuuid"
         class="w-60! max-w-full"
       />
 
-      <div class="text-xs text-black/50 italic dark:text-white/50">
+      <div v-if="!playerSelector" class="text-xs text-black/50 italic dark:text-white/50">
         {{ t('playerTabs.matchHistory.filters.searchHint') }}
       </div>
     </div>
@@ -49,7 +51,13 @@
       v-else
       class="flex h-16 items-center justify-center rounded border border-dashed border-black/20 dark:border-white/20"
     >
-      <NDropdown trigger="click" :options="combinators" size="small" @select="handleAddNode">
+      <NDropdown
+        v-bind="dropdownProps"
+        trigger="click"
+        :options="combinators"
+        size="small"
+        @select="handleAddNode"
+      >
         <NButton tertiary size="tiny" type="primary">
           <template #icon>
             <NIcon size="14"><Add20Regular /></NIcon>
@@ -72,7 +80,7 @@ import CombinatorComp from '../CombinatorComp.vue'
 import NSelectWithSummonerSearching from '../NSelectWithSummonerSearching.vue'
 import { PlayerCombinator, paramArg } from '../combinator-nodes'
 import { getScope } from '../combinator-runtime'
-import { createCombinatorDropdownOptions, createCombinatorNode } from '../registry'
+import { useCombinatorEditorRegistry } from '../registry'
 
 const { t } = useTranslation()
 
@@ -81,6 +89,8 @@ const { nodeId } = defineProps<{
 }>()
 
 const { nodeMap, addNodeAndUpdateNode, updateNode, deleteNode } = useMatchHistoryFilterEditor()
+const { dropdownProps, playerSelector, createCombinatorDropdownOptions, createCombinatorNode } =
+  useCombinatorEditorRegistry()
 
 const node = computed(() => nodeMap.value[nodeId] as PlayerCombinator)
 

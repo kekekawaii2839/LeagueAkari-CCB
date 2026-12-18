@@ -1,5 +1,5 @@
 <template>
-  <NPopover v-model:show="show" trigger="click" placement="bottom" :style="{ maxWidth: '300px' }">
+  <NPopover v-model:show="show" trigger="click" placement="bottom" :style="{ maxWidth: '320px' }">
     <template #trigger>
       <button
         ref="trigger"
@@ -7,7 +7,7 @@
         class="metric-help"
         :class="{ 'metric-help--icon-only': iconOnly }"
         :aria-expanded="show"
-        :aria-label="iconOnly ? `${label}说明` : undefined"
+        :aria-label="iconOnly ? uiText('analysisDisplayMetricHelp', { label }) : undefined"
       >
         <span v-if="!iconOnly" class="metric-help__label">{{ label }}</span>
         <NIcon class="metric-help__icon" :component="InfoOutlined" :size="16" aria-hidden="true" />
@@ -22,6 +22,7 @@
 import { InfoOutlined } from '@vicons/material'
 import { NIcon, NPopover } from 'naive-ui'
 import { nextTick, onDeactivated, ref, watch } from 'vue'
+import { uiText } from './ui-text'
 defineProps<{ label: string; definition: string; iconOnly?: boolean }>()
 const show = ref(false)
 const trigger = ref<HTMLButtonElement | null>(null)
@@ -79,10 +80,15 @@ function onKeydown(event: KeyboardEvent) {
   text-align: inherit;
   cursor: pointer;
 }
+/* Hit area (design-spec §3.4): 32×32, narrowed to 24×32 inside table headers. A label that
+   opens the help together with its i keeps the label's width. */
 .metric-help--icon-only {
   justify-content: center;
   width: 32px;
   padding: 0;
+}
+th .metric-help--icon-only {
+  width: 24px;
 }
 .metric-help__label {
   min-width: 0;

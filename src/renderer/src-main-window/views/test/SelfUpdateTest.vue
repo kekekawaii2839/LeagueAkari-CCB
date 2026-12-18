@@ -7,14 +7,14 @@
         :loading="isUpdating"
         :disabled="!sus.isUpdateSupportedOnCurrentPlatform"
       >
-        强制触发自动更新
+        {{ t('debugTools.selfUpdate.force') }}
       </NButton>
       <NButton
         @click="handleCheckUpdates"
         :loading="sus.isCheckingUpdates"
         :disabled="!sus.isUpdateSupportedOnCurrentPlatform"
       >
-        刷新 Latest Release
+        {{ t('debugTools.selfUpdate.refresh') }}
       </NButton>
       <span class="text-sm text-black/60 dark:text-white/60">
         {{ releaseInfoStatus }}
@@ -24,9 +24,11 @@
     <div class="flex min-h-0 flex-1 flex-col">
       <div class="mb-2 flex items-center gap-4">
         <span class="text-sm font-bold text-black/60 dark:text-white/60">
-          Self Update Release Info (JSON)
+          {{ t('debugTools.selfUpdate.json') }}
         </span>
-        <NCheckbox v-model:checked="lineWrapping" size="small">自动换行</NCheckbox>
+        <NCheckbox v-model:checked="lineWrapping" size="small">{{
+          t('debugTools.selfUpdate.wrap')
+        }}</NCheckbox>
       </div>
       <NInput
         class="release-info-editor min-h-0 flex-1"
@@ -41,11 +43,14 @@
 </template>
 
 <script setup lang="ts">
+import { useTranslation } from 'i18next-vue'
 import { useInstance } from '@renderer-shared/shards'
 import { SelfUpdateRenderer } from '@renderer-shared/shards/self-update'
 import { useSelfUpdateStore } from '@renderer-shared/shards/self-update/store'
 import { NButton, NCheckbox, NInput } from 'naive-ui'
 import { computed, ref } from 'vue'
+
+const { t } = useTranslation()
 
 const sus = useSelfUpdateStore()
 const su = useInstance(SelfUpdateRenderer)
@@ -59,17 +64,22 @@ const releaseInfoInputProps = computed(() => ({
 
 const releaseInfoJson = computed(() => {
   if (!sus.releaseInfo) {
-    return '// 暂无 Self Update Release Info'
+    return t('debugTools.selfUpdate.emptyJson')
   }
   return JSON.stringify(sus.releaseInfo, null, 2)
 })
 
 const releaseInfoStatus = computed(() => {
   if (!sus.releaseInfo) {
-    return '未获取到版本信息'
+    return t('debugTools.selfUpdate.empty')
   }
   const r = sus.releaseInfo
-  return `版本: ${r.version} | 当前: ${r.currentVersion} | 新版本: ${r.isNew ? '是' : '否'} | 支持更新: ${r.isUpdateSupported ? '是' : '否'}`
+  return t('debugTools.selfUpdate.status', {
+    latest: r.version,
+    current: r.currentVersion,
+    isNew: t(r.isNew ? 'common:yes' : 'common:no'),
+    supported: t(r.isUpdateSupported ? 'common:yes' : 'common:no')
+  })
 })
 
 const handleForceUpdate = async () => {

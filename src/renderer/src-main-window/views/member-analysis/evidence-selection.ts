@@ -10,8 +10,9 @@ import {
   earlyGroupMatches,
   earlyResultRows
 } from './early-results'
+import { type SignalMetric, isSignalMetric, signalValue } from './signal-metrics'
 
-export type MemberRoleEvidenceMetric = PerformanceMetric | 'counter' | 'games'
+export type MemberRoleEvidenceMetric = PerformanceMetric | 'counter' | 'games' | SignalMetric
 export interface MatchEvidenceSelection {
   games: MemberAnalysisGame[]
   source: string
@@ -76,6 +77,7 @@ export function memberRoleEvidenceGames(
               ...sources.map((field) => (value: MemberAnalysisPlayerGame) => value[field])
             ).length > 0
           )
+        if (isSignalMetric(selection.metric)) return signalValue(row, selection.metric) !== null
         if (selection.metric === 'counter')
           return knownMetricPopulation([row], (value) => value.counter).length > 0
         const value = playerPerformanceMetrics(game, row)[selection.metric]

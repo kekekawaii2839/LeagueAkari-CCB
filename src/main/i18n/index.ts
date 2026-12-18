@@ -4,8 +4,13 @@ import commonZhCN from '@shared/i18n/zh-CN/common.yaml'
 import mainZhCN from '@shared/i18n/zh-CN/main.yaml'
 import i18next from 'i18next'
 
+export function getSystemLocale() {
+  return Intl.DateTimeFormat().resolvedOptions().locale.startsWith('zh') ? 'zh-CN' : 'en'
+}
+
 i18next.init({
-  lng: 'zh-CN',
+  // Startup errors may be shown before we can safely read the saved settings.
+  lng: getSystemLocale(),
   debug: process.env.NODE_ENV === 'development',
   fallbackLng: 'zh-CN',
   interpolation: {

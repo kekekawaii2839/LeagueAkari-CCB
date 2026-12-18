@@ -1,7 +1,7 @@
 <template>
   <TabbedPage
     :icon="ToolFilled"
-    title="开发调试"
+    :title="t('navigation.sidebar.menu.test')"
     :tabs="tabs"
     route-name="test"
     default-tab="markdown"
@@ -10,6 +10,7 @@
 </template>
 
 <script setup lang="ts">
+import { useTranslation } from 'i18next-vue'
 import { ToolFilled } from '@vicons/antd'
 import {
   ArrowSync24Filled,
@@ -28,34 +29,36 @@ import MarkdownTest from './MarkdownTest.vue'
 import MatchHistoryFiltersTest from './MatchHistoryFiltersTest.vue'
 import SelfUpdateTest from './SelfUpdateTest.vue'
 
+const { t } = useTranslation()
+
 const tabs = computed<TabConfig[]>(() => [
   {
     key: 'markdown',
-    name: 'Markdown 测试',
+    name: t('debugTools.markdown.title'),
     icon: DocumentText24Filled,
     component: MarkdownTest
   },
   {
     key: 'self-update',
-    name: '自动更新测试',
+    name: t('debugTools.selfUpdate.title'),
     icon: ArrowSync24Filled,
     component: SelfUpdateTest
   },
   {
     key: 'game-data',
-    name: 'GameData',
+    name: t('debugTools.gameData.title'),
     icon: DataUsage24Filled,
     component: GameDataTest
   },
   {
     key: 'match-history-filters',
-    name: '新过滤器',
+    name: t('debugTools.matchHistoryFilters'),
     icon: Filter20Regular,
     component: MatchHistoryFiltersTest
   },
   {
     key: 'keyboard-shortcuts',
-    name: '快捷键系统',
+    name: t('debugTools.shortcuts.title'),
     icon: Keyboard24Regular,
     component: KeyboardShortcutsTest
   }

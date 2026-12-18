@@ -2,7 +2,7 @@ import FunnyPricing from '@renderer-shared/components/easter-eggs/FunnyPricing.v
 import { useKeyboardCombo } from '@renderer-shared/composables/useKeyboardCombo'
 import { useAppCommonStore } from '@renderer-shared/shards/app-common/store'
 import { useTranslation } from 'i18next-vue'
-import { defineComponent, ref } from 'vue'
+import { defineComponent, ref, watchEffect } from 'vue'
 
 import { type SimpleNotificationsRendererContext } from './context'
 
@@ -14,7 +14,18 @@ export function registerFunnyPricingModal(context: SimpleNotificationsRendererCo
 
       const show = ref(false)
       const balance = ref(0)
-      const current = ref('basic')
+      const current = ref<'basic' | 'pro' | 'max'>('basic')
+      const planSelected = ref(false)
+
+      watchEffect(() => {
+        if (planSelected.value) {
+          const plan = t(`easterEggPricing.plans.${current.value}.title`)
+          appCommonStore.overrideAppTitle = t('easterEggPricing.appTitle', {
+            app: t('appName', { ns: 'common' }),
+            plan
+          })
+        }
+      })
 
       useKeyboardCombo('SUBSCRIBE', {
         onFinish: () => {
@@ -36,12 +47,10 @@ export function registerFunnyPricingModal(context: SimpleNotificationsRendererCo
             current: current.value,
             'onUpdate:show': (value: boolean) => (show.value = value),
             'onUpdate:balance': (value: number) => (balance.value = value),
-            onPurchase: (item: { id: string; title: string; price: number }) => {
+            onPurchase: (item: { id: typeof current.value; price: number }) => {
               balance.value -= item.price
               current.value = item.id
-
-              // 彩蛋环节
-              appCommonStore.overrideAppTitle = `${t('appName', { ns: 'common' })} ${item.title}`
+              planSelected.value = true
             }
           }}
         />

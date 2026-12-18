@@ -19,6 +19,7 @@ vi.mock('@vicons/material', () => ({
   GroupsRound: () => null,
   InfoOutlined: () => null,
   RefreshRound: () => null,
+  ScheduleRound: () => null,
   SettingsRound: () => null
 }))
 vi.mock('@vicons/fluent', () => ({ ReOrderDotsVertical20Regular: () => null }))
@@ -121,7 +122,7 @@ describe('member-analysis feedback and recovery', () => {
       expect(html).toContain('还有 1 项设置需要填写或修正')
       expect(html).toContain('查看未完成项')
       expect(html).not.toContain('至少添加 5 名成员')
-      expect(html).not.toContain('启用后至少需要五名成员')
+      expect(html).not.toContain('至少需要五名成员')
       expect(callbacks.buttons.find((b) => b.text === '保存设置')?.disabled).toBe(true)
     }
   )
@@ -169,7 +170,8 @@ describe('member-analysis feedback and recovery', () => {
     callbacks.buttons.length = 0
     const html = await renderToString(app)
     expect(html).toMatch(/<button[^>]*disabled[^>]*aria-label="刷新"/)
-    expect(html).toContain('aria-label="刷新不可用原因"')
+    // The reason sits in the header's single data information popover.
+    expect(html).toContain('aria-label="数据信息"')
     callbacks.buttons.find((b) => b.text === '配置成员')?.click?.()
     expect(section).toBe('members')
   })
@@ -189,9 +191,9 @@ describe('member-analysis feedback and recovery', () => {
     app.use(pinia)
     callbacks.buttons.length = 0
     const html = await renderToString(app)
-    expect(html).toContain('当前筛选下没有英雄数据')
+    expect(html).toContain('当前条件下没有对局')
     expect(html).not.toContain('0 个成员分路')
-    callbacks.buttons.find((b) => b.text === '重置筛选条件')?.click?.()
+    callbacks.buttons.find((b) => b.text === '清除筛选')?.click?.()
     expect(store.filters.query).toBe('')
     expect(store.filters.outcome).toBe('all')
     expect(store.filters.patch).toBe('all')
@@ -199,7 +201,7 @@ describe('member-analysis feedback and recovery', () => {
     expect(store.sampleSize).toBe(20)
     expect(JSON.stringify(store.settings)).toBe(originalSettings)
   })
-  test('distinguishes unqueried records from attempted requests and preserves current-snapshot limits', async () => {
+  test('distinguishes unqueried records from failed queries without source, time or snapshot wording', async () => {
     const ranks = {
       version: 1 as const,
       source: 'SGP leagues-ledge (current snapshot)' as const,
@@ -217,12 +219,10 @@ describe('member-analysis feedback and recovery', () => {
     const html = await renderToString(
       createSSRApp({ render: () => h(OpponentRankDetails, { ranks }) })
     )
-    expect(html).toContain('本轮尚未查询，可再次刷新。 · 记录时间')
-    expect(html).toContain('网络或服务超时失败（已尝试） · 尝试')
-    expect(html).toContain('对手查询时段位')
-    expect(html).not.toContain('事后刷新快照（非比赛当时）')
-    expect(html).toContain('来源：英雄联盟对局服务')
-    expect(html).not.toContain('预算')
+    expect(html).toContain('暂未查询')
+    expect(html).toContain('查询失败')
+    expect(html).toContain('对手段位')
+    expect(html).not.toMatch(/快照|来源|尝试|记录时间|预算/)
   })
 })
 

@@ -12,7 +12,13 @@
   >
     <div class="flex w-full max-w-180 flex-col items-center">
       <div class="flex flex-col items-center gap-5">
-        <NDropdown trigger="click" :options="combinators" size="small" @select="handleAddNode">
+        <NDropdown
+          v-bind="dropdownProps"
+          trigger="click"
+          :options="combinators"
+          size="small"
+          @select="handleAddNode"
+        >
           <NButton tertiary size="small" type="primary">
             <template #icon>
               <NIcon size="14"><Add20Regular /></NIcon>
@@ -26,7 +32,7 @@
         }}</span>
       </div>
 
-      <div class="mt-12 w-full">
+      <div v-if="props.showPresets" class="mt-12 w-full">
         <FilterPresetExamples />
       </div>
     </div>
@@ -44,17 +50,19 @@ import CombinatorComp from '../CombinatorComp.vue'
 import { GameCombinator } from '../combinator-nodes'
 import { getScope } from '../combinator-runtime'
 import FilterPresetExamples from '../presets/FilterPresetExamples.vue'
-import { createCombinatorDropdownOptions, createCombinatorNode } from '../registry'
+import { useCombinatorEditorRegistry } from '../registry'
 
 const { t } = useTranslation()
 
-const { nodeId } = defineProps<{
-  nodeId: string
-}>()
+const props = withDefaults(defineProps<{ nodeId: string; showPresets?: boolean }>(), {
+  showPresets: true
+})
 
 const { nodeMap, addNodeAndUpdateNode } = useMatchHistoryFilterEditor()
+const { dropdownProps, createCombinatorDropdownOptions, createCombinatorNode } =
+  useCombinatorEditorRegistry()
 
-const node = computed(() => nodeMap.value[nodeId] as GameCombinator)
+const node = computed(() => nodeMap.value[props.nodeId] as GameCombinator)
 const childNode = computed(() => {
   if (node.value.args[0].value === null) {
     return null
@@ -64,19 +72,19 @@ const childNode = computed(() => {
 })
 
 const combinators = computed(() => {
-  const scope = getScope(nodeId, nodeMap.value)
+  const scope = getScope(props.nodeId, nodeMap.value)
 
   return createCombinatorDropdownOptions(scope, t)
 })
 
 const handleAddNode = (key: string) => {
-  const newNode = createCombinatorNode(key, nodeId)
+  const newNode = createCombinatorNode(key, props.nodeId)
 
   if (!newNode) {
     return
   }
 
-  addNodeAndUpdateNode(newNode, nodeId, {
+  addNodeAndUpdateNode(newNode, props.nodeId, {
     ...node.value,
     args: [{ kind: 'node', value: newNode.id }]
   })

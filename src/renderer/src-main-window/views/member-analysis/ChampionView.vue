@@ -1,15 +1,20 @@
 <template>
-  <div ref="root" class="ma-panel champion-view">
-    <div v-if="!champions.length" class="ma-empty champion-empty" role="status">
-      <strong>{{ uiText('championEmptyTitle') }}</strong>
-      <p>{{ uiText('championEmptyHelp') }}</p>
-      <NButton secondary @click="store.resetFilters()">{{
-        uiText('resetFilterConditions')
-      }}</NButton>
-    </div>
+  <div ref="root" class="ma-panel ma-page-wide champion-view">
+    <MemberAnalysisEmpty
+      v-if="!champions.length"
+      :text="uiText('championEmptyTitle')"
+      :action="uiText('resetFilterConditions')"
+      @action="store.resetFilters()"
+    />
     <template v-else>
-      <div class="pool-matrix-scroll" tabindex="0" role="region" :aria-label="uiText('poolMatrix')">
-        <table class="pool-matrix">
+      <div
+        ref="matrixRegion"
+        class="pool-matrix-region"
+        tabindex="0"
+        role="region"
+        :aria-label="uiText('poolMatrix')"
+      >
+        <table class="pool-matrix" data-pinned-header>
           <colgroup>
             <col class="member-column" />
             <col v-for="role in championPoolRoles" :key="role" />
@@ -33,7 +38,7 @@
                 >
                   <span class="pool-role-label"
                     ><PositionIcon class="pool-role-icon" :position="role" aria-hidden="true" />
-                    <span>{{ roleNames[role] }}</span></span
+                    <span>{{ analysisRoleName(role) }}</span></span
                   ><small v-if="sort?.role === role" aria-hidden="true"
                     >{{ uiText(sort.metric === 'games' ? 'poolSortGames' : 'poolSortHeroes') }}
                     {{ sort.direction === 'descending' ? '↓' : '↑' }}</small
@@ -45,13 +50,19 @@
           <tbody>
             <tr v-for="member in sortedMembers" :key="member.player">
               <th scope="row" class="member-heading">
-                <div class="pool-member-identity">
-                  <MemberProfileAvatar :icon-id="store.memberProfileIcons[member.player] ?? null" />
-                  <span class="pool-member-label">
-                    <strong>{{ short(member.player) }}</strong>
-                    <small>{{ memberTag(member.player) }}</small>
-                  </span>
-                </div>
+                <ul class="pool-member-accounts" role="list">
+                  <li
+                    v-for="account in accountsForMember(member.player)"
+                    :key="account.riotId"
+                    class="pool-member-identity"
+                  >
+                    <MemberProfileAvatar :icon-id="account.iconId" />
+                    <!-- Tables show no #tag (design-spec §5); the full Riot ID is the title. -->
+                    <span class="pool-member-label" :title="account.riotId">
+                      <strong>{{ short(account.riotId) }}</strong>
+                    </span>
+                  </li>
+                </ul>
               </th>
               <td
                 v-for="role in championPoolRoles"
@@ -63,12 +74,7 @@
               >
                 <template v-if="member.pools[role]">
                   <div class="pool-cell-heading">
-                    <span>{{
-                      uiText(
-                        member.pools[role]!.unidentifiedGames ? 'poolIdentified' : 'poolUsed',
-                        { count: member.pools[role]!.heroCount }
-                      )
-                    }}</span>
+                    <span>{{ uiText('poolUsed', { count: member.pools[role]!.heroCount }) }}</span>
                     <span class="pool-cell-games">{{
                       uiText('poolGames', { count: member.pools[role]!.games })
                     }}</span>
@@ -76,7 +82,10 @@
                       type="button"
                       class="pool-more"
                       :aria-label="
-                        uiText('poolOpen', { member: short(member.player), role: roleNames[role] })
+                        uiText('poolOpen', {
+                          member: short(member.player),
+                          role: analysisRoleName(role)
+                        })
                       "
                       aria-haspopup="dialog"
                       :aria-expanded="activePool?.key === member.pools[role]!.key"
@@ -85,9 +94,6 @@
                       ···
                     </button>
                   </div>
-                  <p v-if="member.pools[role]!.unidentifiedGames" class="pool-missing">
-                    {{ uiText('poolMissing', { count: member.pools[role]!.unidentifiedGames }) }}
-                  </p>
                   <div class="pool-heroes">
                     <ChampionPoolPortrait
                       v-for="row in member.pools[role]!.rows.slice(0, 3)"
@@ -99,9 +105,7 @@
                     />
                   </div>
                 </template>
-                <span v-else class="pool-cell-empty">{{
-                  uiText(excludedRole(role) ? 'poolExcludedRole' : 'poolEmptyRole')
-                }}</span>
+                <span v-else class="pool-cell-empty">{{ uiText('poolEmptyRole') }}</span>
               </td>
             </tr>
           </tbody>
@@ -128,7 +132,9 @@
           pointerEvents: activePool ? undefined : 'none',
           maxHeight: popoverMaxHeight + 'px',
           '--pool-panel-max-height': popoverPanelMaxHeight + 'px',
-          background: 'var(--la-color-bg-primary)'
+          backgroundColor: 'var(--la-color-bg-primary)',
+          backgroundImage: 'linear-gradient(var(--n-color), var(--n-color))',
+          boxShadow: '0 0 0 1px var(--la-color-popover-border), var(--n-box-shadow)'
         }"
         @clickoutside="onPoolClickOutside"
       >
@@ -139,7 +145,7 @@
           :pool="renderedPool"
           :inert="!activePool || undefined"
           :aria-hidden="!activePool || undefined"
-          :role-label="roleNames[renderedPool.role]"
+          :role-label="analysisRoleName(renderedPool.role)"
           :champion-id="championId"
           :champion-name="championName"
           :initial-champion="initialChampion"
@@ -150,14 +156,23 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onDeactivated,
+  ref,
+  shallowRef,
+  toRaw,
+  watch
+} from 'vue'
 import {
   useEventListener,
   useMediaQuery,
   useMutationObserver,
   useResizeObserver
 } from '@vueuse/core'
-import { NButton, NPopover } from 'naive-ui'
+import { NPopover } from 'naive-ui'
 import { useMemberAnalysisStore } from '@main-window/shards/member-analysis/store'
 import PositionIcon from '@renderer-shared/components/icons/position-icons/PositionIcon.vue'
 import { useLeagueClientStore } from '@renderer-shared/shards/league-client/store'
@@ -174,10 +189,15 @@ import {
 import ChampionPoolPortrait from './ChampionPoolPortrait.vue'
 import ChampionPoolPopover from './ChampionPoolPopover.vue'
 import MemberProfileAvatar from './MemberProfileAvatar.vue'
+import MemberAnalysisEmpty from './components/MemberAnalysisEmpty.vue'
 import { useAkariResourceProvider } from '@renderer-shared/providers/akari-resource'
+import { modernChampionEntries } from './modern-champion-resources'
 import { uiText } from './ui-text'
+import { analysisRoleName } from './role-metric-copy'
 import { resolveChampionPoolPosition } from './champion-pool-position'
 import { createChampionPoolMotion } from './champion-pool-motion'
+import { resolveChampionPoolAlternates } from './champion-pool-accounts'
+import { useStickyTableHeader } from './useStickyTableHeader'
 const store = useMemberAnalysisStore()
 const { champions } = useMemberAnalysisData()
 const league = useLeagueClientStore()
@@ -185,35 +205,21 @@ const extra = useExtraAssetsStore()
 const resources = useAkariResourceProvider()
 const root = ref<HTMLElement | null>(null)
 const matrixHeader = ref<HTMLElement | null>(null)
-function positionHeader() {
-  const scroll = root.value?.querySelector('.pool-matrix-scroll')
-  const nav = root.value?.closest('.member-analysis-ready')?.querySelector('.n-tabs-nav')
-  if (!scroll || !matrixHeader.value || !nav || !root.value?.getClientRects().length) {
-    if (matrixHeader.value) matrixHeader.value.style.transform = 'translateY(0px)'
-    return
-  }
-  const bounds = scroll.getBoundingClientRect()
-  // Horizontal overflow makes this wrapper the CSS sticky ancestor. Follow the
-  // native page scroller without duplicating the semantic header or its controls.
-  const offset = Math.max(
-    0,
-    Math.min(
-      nav.getBoundingClientRect().bottom - bounds.top,
-      bounds.height - matrixHeader.value.offsetHeight
-    )
-  )
-  // Apply in the scroll turn, without waiting for a reactive render while the
-  // browser has already positioned the native sticky navigation.
-  matrixHeader.value.style.transform = `translateY(${offset}px)`
-}
-const roleNames = {
-  TOP: '上路',
-  JUNGLE: '打野',
-  MIDDLE: '中路',
-  BOTTOM: '下路',
-  UTILITY: '辅助'
-} as const
+const matrixRegion = ref<HTMLElement | null>(null)
+const pageScroller = computed(() => root.value?.closest('.member-analysis-scroll'))
+const pageNavigation = () =>
+  pageScroller.value?.querySelector(':scope > .member-analysis-navigation')
+// The matrix scrolls sideways in its own box; its header follows the page below the sticky tabs.
+useStickyTableHeader(root)
+
 const members = computed(() => buildChampionPools(champions.value, store.settings?.members ?? []))
+const alternateAccounts = computed(() =>
+  resolveChampionPoolAlternates(toRaw(store.overview), store.settings?.members ?? [])
+)
+const accountsForMember = (player: string) => [
+  { riotId: player, iconId: store.memberProfileIcons[player] ?? null },
+  ...(alternateAccounts.value.get(player) ?? [])
+]
 const sort = computed(() => store.championViewState.sort)
 const sortedMembers = computed(() => sortChampionPools(members.value, sort.value))
 const sortOptions = [
@@ -225,7 +231,7 @@ const sortOptions = [
 const excludedRole = (role: ChampionPoolRole) =>
   store.filters.matchRole !== 'all' && store.filters.matchRole !== role
 function sortLabel(role: ChampionPoolRole) {
-  const label = uiText('poolSort', { role: roleNames[role] })
+  const label = uiText('poolSort', { role: analysisRoleName(role) })
   const selected = sort.value?.role === role ? sort.value : null
   const option = sortOptions.find(
     (option) => option.metric === selected?.metric && option.direction === selected?.direction
@@ -274,7 +280,7 @@ const popoverTheme = ref<Record<string, string>>({})
 const popoverPosition = ref({ x: 0, y: 0 })
 let poolTrigger: HTMLElement | null = null
 function positionPool() {
-  if (!root.value) return
+  if (!root.value || !activePool.value) return
   const theme = getComputedStyle(root.value)
   popoverTheme.value = Object.fromEntries(
     [
@@ -285,11 +291,9 @@ function positionPool() {
       '--ma-grid',
       '--ma-grid-strong',
       '--ma-muted',
-      '--ma-hover',
       '--ma-series-1'
     ].map((name) => [name, theme.getPropertyValue(name)])
   )
-  if (!activePool.value) return
   if (!poolTrigger?.isConnected) {
     void closePool(false)
     return
@@ -298,8 +302,8 @@ function positionPool() {
     root.value.closest('.member-analysis-page')?.getBoundingClientRect() ??
     root.value.getBoundingClientRect()
   const trigger = poolTrigger.getBoundingClientRect()
-  const scroller = root.value.closest('.member-analysis-scroll')?.getBoundingClientRect()
-  const nav = root.value.closest('.member-analysis-ready')?.querySelector('.n-tabs-nav')
+  const scroller = pageScroller.value?.getBoundingClientRect()
+  const nav = pageNavigation()
   const bounds = {
     left: Math.max(0, page.left) + 8,
     right: Math.min(window.innerWidth, page.right) - 8,
@@ -307,7 +311,8 @@ function positionPool() {
       Math.max(
         scroller?.top ?? 0,
         nav?.getBoundingClientRect().bottom ?? 0,
-        matrixHeader.value?.getBoundingClientRect().bottom ?? 0
+        // The header cells carry the page-scroll offset; the row element does not.
+        matrixHeader.value?.querySelector('th')?.getBoundingClientRect().bottom ?? 0
       ) + 8,
     bottom: Math.min(window.innerHeight, scroller?.bottom ?? window.innerHeight) - 8
   }
@@ -390,27 +395,25 @@ watch(champions, () => {
   }
 })
 useEventListener(typeof window === 'undefined' ? undefined : window, 'resize', positionPool)
-useEventListener(typeof window === 'undefined' ? undefined : window, 'resize', positionHeader)
-useEventListener(root, 'scroll', positionPool, { capture: true })
 useResizeObserver(
   computed(() => poolPanel.value?.$el as HTMLElement | undefined),
   positionPool
 )
+useEventListener(
+  computed(() => (activePool.value ? matrixRegion.value : undefined)),
+  'scroll',
+  positionPool,
+  { passive: true }
+)
 useResizeObserver(root, () => {
-  if (!root.value?.getClientRects().length) {
-    void closePool(false)
-  } else {
-    positionHeader()
-    positionPool()
-  }
+  if (!activePool.value) return
+  if (!root.value?.getClientRects().length) void closePool(false)
+  else positionPool()
 })
 useEventListener(
-  computed(() => root.value?.closest('.member-analysis-scroll')),
+  computed(() => (activePool.value ? pageScroller.value : undefined)),
   'scroll',
-  () => {
-    positionHeader()
-    positionPool()
-  },
+  positionPool,
   { passive: true }
 )
 useMutationObserver(
@@ -429,21 +432,16 @@ function disposePool() {
 onDeactivated(disposePool)
 onBeforeUnmount(disposePool)
 const short = (value: string) => value.split('#')[0]
-const memberTag = (value: string) => {
-  const separator = value.indexOf('#')
-  const tag = separator >= 0 ? value.slice(separator + 1).trim() : ''
-  return tag ? '#' + tag : '—'
-}
 const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9\p{L}]/gu, '')
 const championInfos = computed(() => {
   const index = new Map<string, { id: number; name: string }>()
-  for (const hero of Object.values(extra.heroListMap)) {
+  for (const [, hero] of modernChampionEntries(extra.heroListMap)) {
     const info = { id: Number(hero.heroId), name: hero.name }
     index.set(normalize(hero.alias), info)
     index.set(normalize(hero.name), info)
     if (hero.title) index.set(normalize(hero.title), info)
   }
-  for (const hero of Object.values(league.gameData.champions)) {
+  for (const [, hero] of modernChampionEntries(league.gameData.champions)) {
     const info = { id: hero.id, name: hero.name }
     index.set(normalize(hero.alias), info)
     index.set(normalize(hero.name), info)
@@ -458,26 +456,22 @@ const championName = (name: string) => {
 }
 </script>
 <style scoped>
-.member-analysis-page .champion-view {
-  padding-top: 0;
-}
 .champion-view {
   min-width: 0;
-  font-family:
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    sans-serif;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
-.pool-matrix-scroll {
+/* Only the lane columns scroll sideways, inside this box; the page itself never does
+   (design-spec §7). Frozen member cells and the header stay inside this layer. */
+.pool-matrix-region {
+  position: relative;
+  isolation: isolate;
   min-width: 0;
   max-width: 100%;
   overflow-x: auto;
+  scroll-padding-left: 168px;
 }
-.pool-matrix-scroll:focus-visible {
+.pool-matrix-region:focus-visible {
   outline: 2px solid var(--la-color-link);
   outline-offset: 2px;
 }
@@ -485,11 +479,13 @@ const championName = (name: string) => {
   width: 100%;
   min-width: 1120px;
   table-layout: fixed;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   text-align: left;
 }
+/* Member column 168 (design-spec §3.4); the large 34 avatar stays beside the hero rings. */
 .pool-matrix .member-column {
-  width: 180px;
+  width: 168px;
 }
 .pool-matrix th,
 .pool-matrix td {
@@ -499,7 +495,7 @@ const championName = (name: string) => {
 .pool-matrix tr > :nth-child(n + 3) {
   box-shadow: inset 1px 0 0 var(--ma-grid);
 }
-.pool-matrix th {
+.pool-matrix tbody th {
   font-weight: 600;
 }
 .pool-matrix td {
@@ -509,18 +505,32 @@ const championName = (name: string) => {
 .pool-matrix td.pool-unplayed {
   vertical-align: middle;
 }
+/* Header 40 (design-spec §3.4); the rows keep the height the hero rings need. */
 .pool-matrix thead th {
-  padding-block: 8px;
+  box-sizing: border-box;
+  height: 40px;
+  padding-block: 0;
   background: var(--la-color-bg-primary);
 }
 .pool-matrix thead th:not(.member-heading) {
   padding-inline: 12px;
 }
-.pool-matrix thead {
+/* The horizontal scroll box cannot also pin the header to the page, so the header cells
+   follow the page scroll by an offset kept within the table (useStickyTableHeader). The
+   opaque second shadow keeps scrolled glyphs out of the translucent divider. */
+.pool-matrix thead th {
   position: relative;
   z-index: 3;
-  background: var(--la-color-bg-primary);
-  box-shadow: 0 1px 0 var(--ma-grid-strong);
+  transform: translateY(var(--ma-table-header-offset, 0px));
+  box-shadow:
+    0 1px 0 var(--ma-grid-strong),
+    0 2px 0 var(--la-color-bg-primary);
+}
+.pool-matrix thead tr > :nth-child(n + 3) {
+  box-shadow:
+    inset 1px 0 0 var(--ma-grid),
+    0 1px 0 var(--ma-grid-strong),
+    0 2px 0 var(--la-color-bg-primary);
 }
 .pool-matrix .member-heading {
   position: sticky;
@@ -531,9 +541,14 @@ const championName = (name: string) => {
   font-size: 14px;
 }
 .pool-matrix thead .member-heading {
-  color: var(--ma-muted);
-  font-size: 12px;
-  font-weight: 400;
+  z-index: 4;
+}
+.pool-member-accounts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .pool-member-identity {
   display: flex;
@@ -618,7 +633,7 @@ const championName = (name: string) => {
   color: var(--ma-muted);
   background: transparent;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--ma-radius-control);
   min-width: 24px;
   min-height: 24px;
   padding: 0 2px;
@@ -641,18 +656,11 @@ const championName = (name: string) => {
   font-size: 12px;
   line-height: 1.5;
 }
-.pool-missing {
-  margin: 4px 0;
-  font-size: 12px;
-  color: var(--ma-muted);
-}
 .pool-active {
-  background: var(--ma-hover);
+  background: var(--ma-selected);
 }
-.champion-empty strong {
-  color: var(--la-color-text-primary);
-}
-.champion-empty p {
-  color: var(--ma-muted);
+/* A hero tile inside the open pool keeps the selected background under the pointer. */
+.pool-active :deep(.pool-hero:hover) {
+  background: transparent;
 }
 </style>

@@ -8,11 +8,10 @@ import type {
   MemberAnalysisSettings,
   MemberAnalysisStorageStatus
 } from '@shared/shards/member-analysis'
-import type { NativeMetric } from '@shared/shards/member-analysis/native-metrics'
-import type { PerformanceMetric } from '@shared/shards/member-analysis/performance-metrics'
 import { defineStore } from 'pinia'
 import { computed, reactive, ref, watch } from 'vue'
 
+import type { ScatterMetric } from '@main-window/views/member-analysis/scatter-analysis'
 import { defaultScatterFilters } from '@main-window/views/member-analysis/scatter-filters'
 
 import { resolveMemberProfileIcons } from './member-profile-icons'
@@ -72,11 +71,20 @@ export const useMemberAnalysisStore = defineStore('shard:member-analysis-rendere
   const job = ref<MemberAnalysisJob | null>(null)
   const storageStatus = ref<MemberAnalysisStorageStatus | null>(null)
   const cleanupPreview = ref<MemberAnalysisCleanupPreview | null>(null)
-  const sampleSize = ref<20 | 50 | 100 | 'all'>(50)
+  const sampleSize = ref<number | 'all'>(100)
   const analysisSide = ref<'all' | 'Blue' | 'Red'>('all')
   const sideBreakdown = ref(false)
   const matchNavigation = ref<MemberAnalysisMatchNavigation | null>(null)
-  const matchNavigationFeedback = ref('')
+  const matchNavigationFeedback = ref<
+    | ''
+    | 'matchNavigationPending'
+    | 'matchNavigationLocated'
+    | 'matchNavigationAmbiguous'
+    | 'matchNavigationExcluded'
+    | 'matchNavigationMissing'
+    | 'matchNavigationUnavailable'
+    | 'matchNavigationScopeChanged'
+  >('')
   const matchListScope = ref<MemberAnalysisMatchListScope | null>(null)
   const matchListScopeError = ref<MemberAnalysisMatchListScopeError | null>(null)
   let matchNavigationSequence = 0
@@ -144,11 +152,11 @@ export const useMemberAnalysisStore = defineStore('shard:member-analysis-rendere
     patchMode: false,
     perMember: false,
     hiddenMembersByRole: {} as Record<string, string[]>,
-    xMetric: 'damageConversion' as PerformanceMetric | NativeMetric,
-    yMetric: 'winRate' as PerformanceMetric | NativeMetric,
+    xMetric: 'damageConversion' as ScatterMetric,
+    yMetric: 'winRate' as ScatterMetric,
     minimumGames: 0,
     filters: defaultScatterFilters(),
-    roleFilter: 'MIDDLE'
+    roleFilter: 'ALL'
   })
   const predictionViewState = reactive({
     side: 'all' as 'all' | 'Blue' | 'Red',
@@ -174,6 +182,15 @@ export const useMemberAnalysisStore = defineStore('shard:member-analysis-rendere
     champion: 'all',
     query: ''
   })
+  // Older publications only collected five-member games. Keep the user's
+  // session choice separate so the default can expand after a refresh.
+  const defaultMinimumSameTeam = computed(() =>
+    overview.value?.collectionAudit?.sameTeamScopeVersion ? 3 : 5
+  )
+  const effectiveFilters = computed(() => ({
+    ...filters,
+    minimumSameTeam: defaultMinimumSameTeam.value === 5 ? 5 : (filters.minimumSameTeam ?? 3)
+  }))
   const viewState = computed(() =>
     resolveMemberAnalysisViewState({
       loading: loading.value,
@@ -184,6 +201,7 @@ export const useMemberAnalysisStore = defineStore('shard:member-analysis-rendere
   )
 
   const resetFilters = () => {
+    delete filters.minimumSameTeam
     Object.assign(filters, {
       outcome: 'all',
       patch: 'all',
@@ -227,6 +245,8 @@ export const useMemberAnalysisStore = defineStore('shard:member-analysis-rendere
     predictionTaskStatus,
     championViewState,
     filters,
+    defaultMinimumSameTeam,
+    effectiveFilters,
     viewState,
     resetFilters
   }

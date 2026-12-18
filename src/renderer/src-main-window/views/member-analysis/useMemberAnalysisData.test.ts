@@ -107,7 +107,8 @@ describe('shared published analysis data', () => {
     const data = useMemberAnalysisData()
     for (const query of ['jw', '测试昵称', 'Ahri', '九尾']) {
       store.filters.query = query
-      expect(data.games.value).toHaveLength(50)
+      // Every synthetic match fits in the default recent window of 100.
+      expect(data.games.value).toHaveLength(60)
       expect(data.games.value[0].players[0].champion).toBe('Ahri')
     }
     store.filters.query = 'never-matches'
@@ -121,11 +122,12 @@ describe('shared published analysis data', () => {
     } as any
     store.overview = published()
     store.filters.query = '测试昵称'
-    expect(useMemberAnalysisData().games.value).toHaveLength(50)
+    expect(useMemberAnalysisData().games.value).toHaveLength(60)
   })
   test('changed filters, side, sample and grouped role conditions update the supported population', () => {
     const store = useMemberAnalysisStore()
     store.overview = published()
+    store.sampleSize = 50
     const data = useMemberAnalysisData()
     expect(data.games.value).toHaveLength(50)
     store.sampleSize = 'all'
@@ -142,6 +144,23 @@ describe('shared published analysis data', () => {
     expect(data.roles.value[0].games).toBe(30)
     store.filters.query = 'Not in the sample'
     expect(data.champions.value).toEqual([])
+  })
+
+  test('custom counts take the newest eligible matches after filtering without rewriting the limit', () => {
+    const store = useMemberAnalysisStore()
+    store.overview = published()
+    store.analysisSide = 'Blue'
+    const data = useMemberAnalysisData()
+    store.sampleSize = 7
+    expect(data.games.value.map((game) => game.gameId)).toEqual([59, 57, 55, 53, 51, 49, 47])
+    store.sampleSize = 1
+    expect(data.games.value.map((game) => game.gameId)).toEqual([59])
+    store.sampleSize = 37
+    expect(data.games.value).toHaveLength(30)
+    expect(store.sampleSize).toBe(37)
+    store.sampleSize = 'all'
+    store.analysisSide = 'all'
+    expect(data.games.value).toHaveLength(60)
   })
 })
 

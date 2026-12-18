@@ -15,7 +15,9 @@ export class MemberAnalysisPipeline {
     private readonly _collector: MemberAnalysisCollector,
     private readonly _repository: MemberAnalysisRepository,
     private readonly _worker: MemberAnalysisWorkerSupervisor,
-    private readonly _settings: MemberAnalysisSettings,
+    private readonly _settings: MemberAnalysisSettings & {
+      readonly configuredMembers?: MemberAnalysisSettings['members']
+    },
     private readonly _onJobChanged: (job: MemberAnalysisJob) => void = () => {}
   ) {}
 
@@ -43,7 +45,12 @@ export class MemberAnalysisPipeline {
     this._emit()
     const settings = {
       ...this._settings,
-      members: this._settings.members.map((member) => ({ ...member }))
+      members: (this._settings.configuredMembers ?? this._settings.members).map((member) => ({
+        ...member,
+        ...(member.alternateAccounts
+          ? { alternateAccounts: member.alternateAccounts.map((account) => ({ ...account })) }
+          : {})
+      }))
     }
     this._execution = this._execute(this._job, this._abortController.signal, settings)
     return structuredClone(this._job)
@@ -83,23 +90,27 @@ export class MemberAnalysisPipeline {
     let publicationStarted = false
     try {
       this._update({ status: 'collecting', progress: 0.02, message: 'collecting' })
-      const collected = await this._collector.collect({
+      let nextCollectionProgressAt = 0
+      const collected = await this._collector.collectRaw({
         members: settings.members,
         historyDepth: settings.historyDepth,
+        includePartialTeams: true,
         scanLimitPerMember: settings.scanLimitPerMember,
         historyTag: settings.historyTag,
         signal,
-        onProgress: (processed, total, message) =>
+        onProgress: (processed, total) => {
+          const now = performance.now()
+          if (processed !== total && now < nextCollectionProgressAt) return
+          nextCollectionProgressAt = now + 250
           this._update({
             progress: Math.max(
               this._job?.progress ?? 0,
-              message === 'loading-opponent-ranks'
-                ? 0.4 + (total ? processed / total : 1) * 0.05
-                : 0.05 + (total ? processed / total : 1) * 0.35
+              0.05 + (total ? processed / total : 1) * 0.35
             ),
-            message: `${message === 'loading-opponent-ranks' ? 'opponent-ranks' : 'collecting'} ${processed}/${total}`,
+            message: `collecting ${processed}/${total}`,
             checkpointAt: new Date().toISOString()
           })
+        }
       })
       if (signal.aborted) throw signal.reason
       if (collected.memberErrors > 0) {
@@ -109,7 +120,7 @@ export class MemberAnalysisPipeline {
       const paths = this._repository.writeJobManifest(job.jobId, collected.items, collected.audit)
       failureStage = 'worker'
       this._update({ status: 'analyzing', progress: 0.5, message: 'analyzing' })
-      const message = await this._worker.run(
+      const worker = this._worker.run(
         [
           '--job-id',
           job.jobId,
@@ -123,7 +134,10 @@ export class MemberAnalysisPipeline {
           paths.current,
           '--checkpoint',
           paths.checkpoint,
-          ...(settings.opggEnabled ? ['--opgg-enabled'] : [])
+          ...(settings.opggEnabled ? ['--opgg-enabled'] : []),
+          ...(settings.members.some((member) => member.alternateAccounts?.length)
+            ? ['--account-bindings']
+            : [])
         ],
         (value) => {
           if (value.type === 'error' && value.code === 'SUMMARY_STAT_UNAVAILABLE')
@@ -131,11 +145,62 @@ export class MemberAnalysisPipeline {
           this._handleWorkerMessage(value)
         }
       )
-      if (signal.aborted || message.status === 'cancelled') throw new Error('cancelled')
-      if (message.type !== 'result' || message.status !== 'completed')
-        throw new Error('worker did not complete successfully')
+      const rankController = new AbortController()
+      const rankSignal = AbortSignal.any([signal, rankController.signal])
+      let workerCompleted = false
+      let ranksPending = true
+      let rankFailure: { error: unknown } | undefined
+      let rankProgress: { processed: number; total: number } | undefined
+      const showRankProgress = () => {
+        if (!workerCompleted || !ranksPending || !rankProgress || rankSignal.aborted) return
+        const { processed, total } = rankProgress
+        this._update({
+          progress: Math.max(
+            this._job?.progress ?? 0,
+            0.9 + (total ? processed / total : 1) * 0.04
+          ),
+          message: `opponent-ranks ${processed}/${total}`,
+          checkpointAt: new Date().toISOString()
+        })
+      }
+      const analysis = worker.then((message) => {
+        if (signal.aborted || message.status === 'cancelled') throw new Error('cancelled')
+        if (message.type !== 'result' || message.status !== 'completed')
+          throw new Error('worker did not complete successfully')
+        workerCompleted = true
+        showRankProgress()
+      })
+      const ranks = Promise.resolve()
+        .then(() =>
+          this._collector.loadRanks(collected.rankTargets, rankSignal, (processed, total) => {
+            rankProgress = { processed, total }
+            showRankProgress()
+          })
+        )
+        .catch((error) => {
+          rankFailure = { error }
+          throw error
+        })
+        .finally(() => {
+          ranksPending = false
+        })
+      let rankSnapshots
+      try {
+        ;[, rankSnapshots] = await Promise.all([analysis, ranks])
+      } catch (error) {
+        // Do not leave a sibling writing to this job's caches or staging after
+        // allowing a new refresh. Preserve the error from the first failure.
+        if (rankFailure && rankFailure.error === error && !rankSignal.aborted) {
+          failureStage = 'collection'
+          if (!workerCompleted) this._worker.cancel('rank-collection-failed')
+        }
+        rankController.abort(error)
+        await Promise.allSettled([analysis, ranks])
+        throw error
+      }
+      signal.throwIfAborted()
       failureStage = 'identity'
-      await this._repository.publishStagingAsync(collected.rankSnapshots, {
+      await this._repository.publishStagingAsync(rankSnapshots, {
         signal,
         onCommit: () => {
           publicationStarted = true

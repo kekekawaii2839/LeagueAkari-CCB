@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -166,6 +167,32 @@ def synthetic_details():
 
 
 class WorkerContractTest(unittest.TestCase):
+    def test_sums_all_reported_ping_counters_without_zero_filling(self):
+        summary = synthetic_summary()
+        rows = summary["json"]["participants"]
+        fields = (
+            "allInPings", "assistMePings", "basicPings", "commandPings", "dangerPings",
+            "enemyMissingPings", "enemyVisionPings", "getBackPings", "holdPings",
+            "needVisionPings", "onMyWayPings", "pushPings", "retreatPings", "visionClearedPings",
+        )
+        for row in rows[:4]:
+            row.update(dict.fromkeys(fields, 0))
+        rows[0].update(dict(zip(fields, range(1, 15))))
+        del rows[2]["allInPings"]
+        rows[3]["retreatPings"] = False
+        game = derive_game(summary, synthetic_details())
+        self.assertEqual(
+            {row["participantId"]: row["pings"] for row in game["players"]},
+            {1: 105, 2: 0, 3: None, 4: None, 5: None},
+        )
+        by_id = {row["participantId"]: row["signalCounts"] for row in game["players"]}
+        self.assertEqual(by_id[1], dict(zip(fields, range(1, 15))))
+        self.assertEqual(by_id[2], dict.fromkeys(fields, 0))
+        self.assertNotIn("allInPings", by_id[3])
+        self.assertEqual(by_id[3]["assistMePings"], 0)
+        self.assertNotIn("retreatPings", by_id[4])
+        self.assertEqual(by_id[5], {})
+
     def test_identity_facts_bind_all_ten_and_derived_side_without_alias_authority(self):
         summary = synthetic_summary()
         payload = derive_game(summary, synthetic_details())
@@ -280,6 +307,11 @@ class WorkerContractTest(unittest.TestCase):
         self.assertEqual(game["jungle"]["startCamp"], "blue")
         self.assertEqual(game["jungle"]["dragons"], 1)
         self.assertTrue(game["jungle"]["gotFirstDragon"])
+        # With a configured jungler, the team's own record agrees with the jungler's.
+        self.assertEqual(
+            (game["teamMetrics"]["firstDragon"], game["teamMetrics"]["voidgrubs"], game["teamMetrics"]["heralds"]),
+            (game["jungle"]["gotFirstDragon"], game["jungle"]["voidgrubs"], game["jungle"]["heralds"]),
+        )
         self.assertEqual(game["laneGankDeaths"]["status"], "available")
         self.assertEqual(len(game["laneGankDeaths"]["events"]), 1)
         self.assertEqual(game["laneGankDeaths"]["events"][0]["timestampSec"], 480)
@@ -354,11 +386,137 @@ class WorkerContractTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "required summary statistic unavailable"):
             derive_game(summary, synthetic_details())
 
-    def test_rejects_a_partial_configured_party(self):
+    def test_partial_teams_keep_full_team_denominators_and_no_untracked_member_rows(self):
+        for count in (3, 4):
+            with self.subTest(count=count):
+                summary = synthetic_summary()
+                allies = summary["json"]["participants"][:5]
+                for ally in allies[count:]:
+                    ally["_target"] = False
+                allies[-1]["kills"] = 10
+                allies[-1]["goldEarned"] = 24000
+                allies[-1]["totalDamageDealtToChampions"] = 24000
+                game = derive_game(summary, synthetic_details())
+                self.assertEqual(game["sameTeamMemberCount"], count)
+                self.assertEqual(len(game["players"]), count)
+                self.assertEqual(game["players"][0]["teamKills"], 18)
+                self.assertAlmostEqual(game["players"][0]["kp"], 5 / 18)
+                self.assertAlmostEqual(game["players"][0]["goldShare"], 1 / 6)
+                self.assertAlmostEqual(game["players"][0]["damageShare"], 1 / 6)
+                self.assertEqual(game["upperGold15"], 2700)
+                self.assertEqual(game["botGold15"], 1800)
+                self.assertEqual(len(identity_facts(summary, game)), 10)
+                del allies[-1]["totalDamageDealtToChampions"]
+                self.assertIsNone(derive_game(summary, synthetic_details())["players"][0]["damageShare"])
+
+    def test_rejects_fewer_than_three_configured_members(self):
         summary = synthetic_summary()
-        summary["json"]["participants"][4]["_target"] = False
-        with self.assertRaisesRegex(ValueError, "exact configured five-player stack"):
+        for row in summary["json"]["participants"][2:5]:
+            row["_target"] = False
+        with self.assertRaisesRegex(ValueError, "three to five configured members"):
             derive_game(summary, synthetic_details())
+
+    def test_untracked_jungler_still_yields_team_objective_ownership(self):
+        summary = synthetic_summary()
+        jungler = summary["json"]["participants"][1]
+        jungler["_target"], jungler["_targetName"] = False, None
+        details = synthetic_details()
+        # The allied jungler (participant 2, not a configured member) takes the grubs and the herald;
+        # the synthetic timeline already has them taking the first dragon.
+        details["json"]["frames"][6]["events"].extend(
+            {"type": "ELITE_MONSTER_KILL", "timestamp": 345000 + index * 1000, "killerId": 2,
+             "monsterType": "HORDE", "position": {"x": 4800, "y": 10200}}
+            for index in range(3)
+        )
+        details["json"]["frames"][15]["events"].append(
+            {"type": "ELITE_MONSTER_KILL", "timestamp": 880000, "killerId": 2,
+             "monsterType": "RIFTHERALD", "position": {"x": 4800, "y": 10200}}
+        )
+        expected = {"firstDragon": True, "voidgrubs": 3, "heralds": 1}
+        game = derive_game(summary, details)
+        self.assertEqual(game["sameTeamMemberCount"], 4)
+        self.assertNotIn("JUNGLE", [row["role"] for row in game["players"]])
+        self.assertIsNone(game["jungle"])
+        self.assertEqual({key: game["teamMetrics"][key] for key in expected}, expected)
+        # Through the worker process into the staged analysis database.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name, value in (("summary", summary), ("details", details)):
+                (root / f"{name}.json.gz").write_bytes(gzip.compress(json.dumps(value).encode(), mtime=0))
+            (root / "manifest.json").write_text(json.dumps({"items": [{
+                "serverId": "TEST", "gameId": 7, "checksum": "synthetic-checksum",
+                "summaryPath": "summary.json.gz", "detailsPath": "details.json.gz",
+            }]}), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, "-I", str(SRC / "member_analysis" / "worker.py"),
+                 "--job-id", "job", "--data-root", str(root), "--manifest", "manifest.json",
+                 "--staging", "next.sqlite3", "--current", "current.sqlite3",
+                 "--checkpoint", "jobs/checkpoint.json"],
+                capture_output=True, text=True, timeout=20,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            with closing(sqlite3.connect(root / "next.sqlite3")) as database:
+                staged = json.loads(database.execute("SELECT payload_json FROM derived_games").fetchone()[0])
+        self.assertIsNone(staged["jungle"])
+        self.assertEqual({key: staged["teamMetrics"][key] for key in expected}, expected)
+
+    def test_refresh_reuses_only_verified_identical_derivations(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            summary = synthetic_summary()
+            summary_path = root / "summary.json.gz"
+            details_path = root / "details.json.gz"
+            summary_path.write_bytes(gzip.compress(json.dumps(summary).encode(), mtime=0))
+            details = synthetic_details()
+            details_path.write_bytes(gzip.compress(json.dumps(details).encode(), mtime=0))
+            (root / "manifest.json").write_text(json.dumps({"items": [{
+                "serverId": "TEST", "gameId": 7, "checksum": "same-source-checksum",
+                "summaryPath": summary_path.name, "detailsPath": details_path.name,
+            }]}), encoding="utf-8")
+            current = root / "current.sqlite3"
+            staging = root / "next.sqlite3"
+            command = [sys.executable, "-I", str(SRC / "member_analysis" / "worker.py"),
+                       "--job-id", "job", "--data-root", str(root), "--manifest", "manifest.json",
+                       "--staging", staging.name, "--current", current.name,
+                       "--checkpoint", "jobs/checkpoint.json"]
+
+            def run():
+                result = subprocess.run(command, capture_output=True, text=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                with closing(sqlite3.connect(staging)) as database:
+                    payload = database.execute("SELECT payload_json FROM derived_games").fetchone()[0]
+                    facts = database.execute("SELECT * FROM game_identity_facts").fetchone()
+                return json.loads(result.stdout.splitlines()[-1])["reused"], payload, facts
+
+            count, original, original_facts = run()
+            self.assertEqual(count, 0)
+            staging.replace(current)
+            self.assertEqual(run()[0], 0)  # unverified candidate
+            with closing(sqlite3.connect(current)) as database, database:
+                database.execute("UPDATE metadata SET value='verified-v1' WHERE key='identity_facts_state'")
+            self.assertEqual(run(), (1, original, original_facts))
+            self.assertEqual(json.loads((root / "jobs/checkpoint.json").read_text())["processed"], 1)
+
+            summary["json"]["participants"][0]["_targetName"] = "Renamed#TEST"
+            summary_path.write_bytes(gzip.compress(json.dumps(summary).encode(), mtime=0))
+            count, renamed, _ = run()
+            self.assertEqual(count, 0)
+            self.assertNotEqual(renamed, original)
+            staging.replace(current)
+            with closing(sqlite3.connect(current)) as database, database:
+                database.execute("UPDATE metadata SET value='verified-v1' WHERE key='identity_facts_state'")
+            details_path.write_bytes(gzip.compress(b'{"json":{"frames":[]}}', mtime=0))
+            self.assertEqual(run()[0], 0)
+            details_path.write_bytes(gzip.compress(json.dumps(details).encode(), mtime=0))
+            self.assertEqual(run()[0], 1)
+
+            with closing(sqlite3.connect(current)) as database, database:
+                database.execute("UPDATE derived_games SET payload_json='{}'")
+            self.assertEqual(run()[:2], (0, renamed))
+            with closing(sqlite3.connect(current)) as database, database:
+                database.execute("UPDATE derived_games SET payload_json=?", (renamed,))
+                database.execute("UPDATE metadata SET value='old-code' WHERE key='derivation_cache_key'")
+            self.assertEqual(run()[0], 0)
 
     def test_processes_manifest_and_stages_sqlite(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -387,12 +545,15 @@ class WorkerContractTest(unittest.TestCase):
                     "detailSucceeded": 1, "detailFetched": 1, "cacheHits": 0,
                     "rawCatalog": 1, "workerReceived": 0, "stagingGames": 0,
                     "publishedGames": 0,
+                    "accountBindingFingerprint": "a" * 64,
+                    "accountConflicts": 2,
                 },
                 "items": [
                     {
                         "serverId": "TEST",
                         "gameId": 7,
                         "checksum": "abc",
+                        "accountAliases": {"1": "Alternate#TEST"},
                         "summaryPath": "raw/TEST/7/summary.json.gz",
                         "detailsPath": "raw/TEST/7/details.json.gz",
                     }
@@ -413,6 +574,7 @@ class WorkerContractTest(unittest.TestCase):
                 "--staging", "db/analysis.next.sqlite3",
                 "--current", "db/analysis.sqlite3",
                 "--checkpoint", "jobs/job/checkpoint.json",
+                "--account-bindings",
             ]
             result = subprocess.run(command, capture_output=True, text=True, timeout=20)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -424,6 +586,14 @@ class WorkerContractTest(unittest.TestCase):
                 database.execute("SELECT payload_json FROM derived_games").fetchone()[0]
             )
             self.assertEqual(len(payload["players"]), 5)
+            self.assertEqual(payload["players"][0]["player"], "Member 1#TEST")
+            self.assertNotIn("accountRiotId", payload["players"][0])
+            self.assertEqual(json.loads(database.execute(
+                "SELECT value FROM metadata WHERE key='account_aliases_v1:TEST:7'"
+            ).fetchone()[0]), {"1": "Alternate#TEST"})
+            self.assertEqual(json.loads(database.execute(
+                "SELECT value FROM metadata WHERE key='account_bindings_v1'"
+            ).fetchone()[0]), {"accountBindingFingerprint": "a" * 64, "accountConflicts": 2})
             facts = database.execute("SELECT source_checksum,summary_digest,method_version,payload_json FROM game_identity_facts").fetchone()
             self.assertEqual(facts[2], 1)
             self.assertEqual(len(facts[1]), 64)
@@ -433,6 +603,7 @@ class WorkerContractTest(unittest.TestCase):
             audit = json.loads(database.execute(
                 "SELECT value FROM metadata WHERE key='collection_audit'"
             ).fetchone()[0])
+            self.assertNotIn("accountBindingFingerprint", audit)
             self.assertEqual(
                 (audit["rawCatalog"], audit["workerReceived"], audit["stagingGames"], audit["publishedGames"]),
                 (1, 1, 1, 1),

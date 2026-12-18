@@ -31,27 +31,34 @@
       <NIcon class="mr-1">
         <Info24Regular />
       </NIcon>
-      <template v-for="(group, index) of GROUPS.filter((g) => g.members.length === 1)">
-        <span class="font-bold text-black/80 dark:text-white/80">{{ group.name }}</span>
-        <span v-if="index < GROUPS.filter((g) => g.members.length === 1).length - 1">, </span>
-      </template>
-      仍保持各自独立。
+      <span>
+        <TranslationComponent :translation="t('playerSearch.combinedServersIndependent')">
+          <template #servers>
+            <span class="font-bold text-black/80 dark:text-white/80">{{
+              independentServers.join(t('playerSearch.combinedServersSeparator'))
+            }}</span>
+          </template>
+        </TranslationComponent>
+      </span>
     </div>
 
     <div class="flex items-center gap-1 text-xs text-black/60 dark:text-white/60">
       <NIcon class="mr-1">
         <Info24Regular />
       </NIcon>
-      跨区域查询依赖 SGP 数据源。
+      {{ t('playerSearch.combinedServersSource') }}
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { Info24Regular } from '@vicons/fluent'
+import { TranslationComponent, useTranslation } from 'i18next-vue'
 import { NIcon } from 'naive-ui'
 
-// 这个组件应该不用 i18n 了，毕竟都是中文名
+const { t } = useTranslation()
+
+// Preserve the official server names in both interface languages.
 const GROUPS = [
   {
     sgpServerId: 'TENCENT_NJ100',
@@ -108,4 +115,5 @@ const GROUPS = [
     members: ['体验服']
   }
 ]
+const independentServers = GROUPS.filter((g) => g.members.length === 1).map((group) => group.name)
 </script>

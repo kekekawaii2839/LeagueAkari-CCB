@@ -1,6 +1,9 @@
 playerSearch:
   title: Summoner Search
   combinedServersReference: Combined Servers Reference
+  combinedServersIndependent: '{servers} remain separate servers.'
+  combinedServersSeparator: ', '
+  combinedServersSource: Cross-region lookups use SGP.
   searchTypePuuid: PUUID
   searchTypeExact: Exact
   searchTypeFuzzy: Fuzzy
@@ -99,7 +102,7 @@ playerTabs:
     firstPage: Go to First Page
     goToPage: Go to Page
     refreshPage: Refresh Page
-    rankedMore: More
+    rankedMore: More ranked information
     tagPlayer: Tag Player
     byCount: By Count
     byTime: By Time

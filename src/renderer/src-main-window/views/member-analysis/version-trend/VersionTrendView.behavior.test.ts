@@ -1,3 +1,7 @@
+// sort-imports-ignore
+import '../test-i18n'
+
+import { i18next } from '@renderer-shared/i18n'
 import { compile } from '@vue/compiler-dom'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import { readFileSync } from 'node:fs'
@@ -26,6 +30,46 @@ vi.mock('naive-ui', () => ({
       (props: any, { slots }: any) => h('control', { ...props, kind }, slots.default?.())
     ])
   )
+}))
+vi.mock('../MetricHelp.vue', () => ({
+  default: ({ label }: { label: string }) => h('button', label)
+}))
+// Shared state templates: the notice keeps its summary and the page's action together.
+vi.mock('../components/MemberAnalysisAlert.vue', () => ({
+  default: {
+    props: ['title'],
+    setup:
+      (props: any, { slots }: any) =>
+      () =>
+        h('control', { kind: 'StateAlert' }, [
+          h('p', { role: 'alert' }, props.title),
+          slots.action?.()
+        ])
+  }
+}))
+vi.mock('../components/MemberAnalysisEmpty.vue', () => ({
+  default: ({ text }: { text: string }) => h('p', { role: 'status' }, text)
+}))
+vi.mock('../components/MemberAnalysisLoading.vue', () => ({
+  default: {
+    props: { page: Boolean },
+    setup: (props: { page: boolean }) => () =>
+      h('control', { kind: 'StateLoading', role: 'status', page: props.page })
+  }
+}))
+vi.mock('../components/MemberAnalysisSegments.vue', () => ({
+  default: {
+    props: ['modelValue', 'options', 'ariaLabel'],
+    emits: ['update:modelValue'],
+    setup:
+      (props: any, { emit }: any) =>
+      () =>
+        h('control', {
+          ...props,
+          kind: 'Segments',
+          'onUpdate:modelValue': (value: string) => emit('update:modelValue', value)
+        })
+  }
 }))
 const descriptor = parse(
   readFileSync(new URL('./VersionTrendView.vue', import.meta.url), 'utf8')
@@ -92,8 +136,12 @@ function harness(
     champion?: string
     role?: TrendRequest['role']
     metric?: string
+    resultMetric?: TrendResult['metric']
+    values?: (number | null)[]
+    controlled?: boolean
     points?: TrendResult['points']
     withRetry?: boolean
+    noResult?: boolean
   } = {}
 ) {
   const renderer = createRenderer<HostNode, HostNode>({
@@ -134,12 +182,10 @@ function harness(
   const result: TrendResult = {
     generation: 1,
     requestKey: status.stale ? 'stale-synthetic-test-only' : trendRequestKey(selectedRequest),
-    metric: {
+    metric: status.resultMetric ?? {
       key: 'player:wcpm',
       scope: 'player',
       teamContext: false,
-      label: '合成视野指标',
-      unit: '次/分',
       format: 'num'
     },
     axis,
@@ -195,6 +241,12 @@ function harness(
     ]
   }
   if (status.points) result.points = status.points
+  if (status.values)
+    result.points = result.points.map((point, index) => ({
+      ...point,
+      value: status.values![index]
+    }))
+  const currentRequest = Vue.ref(selectedRequest)
   const updates = vi.fn(),
     matches = vi.fn(),
     root = node('root')
@@ -203,8 +255,8 @@ function harness(
       h(
         VersionTrendView,
         {
-          request: selectedRequest,
-          result,
+          request: currentRequest.value,
+          result: status.noResult ? null : result,
           loading: status.loading ?? false,
           error: status.error ?? null,
           members: [{ label: 'Synthetic member', value: selectedRequest.memberId }],
@@ -218,8 +270,12 @@ function harness(
             { label: 'UnknownSyntheticHero', value: 'UnknownSyntheticHero' }
           ],
           filterSummary: '',
-          text: (key: string) => key,
-          'onUpdate:request': updates,
+          text: (key: string, values?: Record<string, string | number>) =>
+            key === 'referenceLine' ? `Reference: ${values?.value}` : key,
+          'onUpdate:request': (next: TrendRequest) => {
+            updates(next)
+            if (status.controlled) currentRequest.value = next
+          },
           onMatches: matches
         },
         status.withRetry
@@ -235,6 +291,46 @@ function harness(
   const walk = (n: HostNode): HostNode[] => [n, ...n.children.flatMap(walk)]
   return { all: () => walk(root), result, updates, matches, dispose: () => app.unmount() }
 }
+
+type MetricOption = { value: string; label: string; disabled?: boolean }
+type MetricGroup = { type: 'group'; key: string; label: string; children: MetricOption[] }
+type MetricEntry = MetricOption | MetricGroup
+// 胜率 stands alone above the groups; every other metric sits in one group.
+const metricLeaves = (options: MetricEntry[]) =>
+  options.flatMap((option) => ('children' in option ? option.children : [option]))
+const metricGroups = (options: MetricEntry[]) =>
+  options.filter((option): option is MetricGroup => 'children' in option)
+// The picker shows catalog metrics; the request keeps the trend computation's key.
+const metricPicker = (all: HostNode[], value: string) =>
+  all.find((node) => node.props.kind === 'NSelect' && node.props.value === value)!
+
+test('translated trend groups and metrics update without changing the request', async () => {
+  await i18next.changeLanguage('zh-CN')
+  const f = harness('patch')
+  const chart = () => f.all().find((node) => node.props.role === 'img')
+  const groups = (): MetricGroup[] => metricGroups(metricPicker(f.all(), 'wcpm').props.options)
+  const option = (value: string) =>
+    metricLeaves(metricPicker(f.all(), 'wcpm').props.options).find((entry) => entry.value === value)
+      ?.label
+  try {
+    expect(chart()?.props['aria-label']).toMatch(/\p{Script=Han}/u)
+    expect(groups().every((group) => /\p{Script=Han}/u.test(group.label))).toBe(true)
+    await i18next.changeLanguage('en')
+    await nextTick()
+    expect(groups().every((group) => !/\p{Script=Han}/u.test(group.label))).toBe(true)
+    for (const metric of ['wcpm', 'ownStartRate', 'damageTakenPerDeath']) {
+      const label = option(metric)
+      expect(typeof label).toBe('string')
+      expect(label).not.toMatch(/\p{Script=Han}/u)
+    }
+    expect(chart()?.props['aria-label']).toContain(option('wcpm'))
+    expect(f.updates).not.toHaveBeenCalled()
+  } finally {
+    f.dispose()
+    await i18next.changeLanguage('zh-CN')
+  }
+})
+
 test.each(['patch', 'time'] as const)(
   'removes sample navigation while preserving %s point/table selection and counts',
   async (axis) => {
@@ -242,15 +338,21 @@ test.each(['patch', 'time'] as const)(
     try {
       const table = f.all().find((node) => node.type === 'table')!
       const headers = table.children.find((node) => node.type === 'thead')!.children[0].children
-      expect(headers).toHaveLength(4)
+      expect(headers).toHaveLength(3)
       const allText = f
         .all()
         .map((node) => node.text)
         .join(' ')
       expect(allText).not.toContain('allMatches')
       expect(allText).not.toContain('validMatches')
-      expect(allText).toContain('2/2')
-      expect(allText).toContain('0/1')
+      // Games column: the games the value is computed from, no per-cell denominator.
+      const gamesCells = table.children
+        .find((node) => node.type === 'tbody')!
+        .children.filter((row) => row.type === 'tr')
+        .map((row) => row.children.filter((cell) => cell.type === 'td')[1]?.text.trim())
+      expect(gamesCells).toEqual(['2', '0'])
+      expect(allText).not.toContain('2/2')
+      expect(allText).not.toContain('0/1')
       expect(allText).toContain('missing')
       const points = () =>
         f.all().filter((node) => node.type === 'g' && node.props.role === 'button')
@@ -343,8 +445,9 @@ test.each([
     try {
       const roleControl = f
         .all()
-        .find((node) => node.props.kind === 'NSelect' && node.props.value === role)!
-      roleControl.props['onUpdate:value'](nextRole)
+        .find((node) => node.props.kind === 'Segments' && node.props.ariaLabel === 'role')!
+      expect(roleControl.props.modelValue).toBe(role)
+      roleControl.props['onUpdate:modelValue'](nextRole)
       await nextTick()
       expect(f.updates).toHaveBeenCalledTimes(1)
       expect(f.updates).toHaveBeenLastCalledWith(
@@ -379,7 +482,7 @@ test('short-window plot and table budgets leave the header and first row inside 
 })
 
 test.each(['patch', 'time'] as const)(
-  'projects %s gaps as non-interactive dashed spans without filling missing values',
+  'breaks the %s line at gaps and missing values without filling them',
   async (axis) => {
     const seed = harness(axis)
     const base = seed.result.points[0]
@@ -405,19 +508,16 @@ test.each(['patch', 'time'] as const)(
       const buttons = () =>
         f.all().filter((node) => node.type === 'g' && node.props.role === 'button')
       const lines = () => f.all().filter((node) => node.type === 'line')
-      const dashed = () => lines().filter((node) => node.props['stroke-dasharray'])
+      const series = () => lines().filter((node) => node.props.class === 'series')
       expect(buttons()).toHaveLength(points.length)
       expect(f.all().filter((node) => node.type === 'circle')).toHaveLength(6)
-      expect(lines()).toHaveLength(9) // Five grid lines, two real spans, two gaps.
-      expect(dashed()).toHaveLength(2)
-      const legend = f.all().find((node) => node.type === 'span' && node.text === 'gapLegend')!
-      expect(legend).toBeDefined()
-      expect(f.all().find((node) => node.type === 'svg')?.props['aria-describedby']).toBe(
-        legend.props.id
-      )
+      // Five grid lines and the two connected spans; gaps and missing values draw nothing.
+      expect(lines()).toHaveLength(7)
+      expect(lines().some((node) => node.props['stroke-dasharray'])).toBe(false)
+      expect(f.all().find((node) => node.type === 'svg')?.props['aria-describedby']).toBeUndefined()
       for (const [line, from, to] of [
-        [dashed()[0], 1, 2],
-        [dashed()[1], 5, 6]
+        [series()[0], 0, 1],
+        [series()[1], 4, 5]
       ] as const) {
         const first = buttons()[from].children.find((node) => node.type === 'circle')!
         const last = buttons()[to].children.find((node) => node.type === 'circle')!
@@ -436,7 +536,7 @@ test.each(['patch', 'time'] as const)(
       buttons()[2].props.onClick()
       await nextTick()
       expect(buttons()[2].props['aria-pressed']).toBe(true)
-      expect(dashed()).toHaveLength(2)
+      expect(series()).toHaveLength(2)
       expect(f.result.points.map((point) => point.value)).toEqual([0, 0.2, 0.6, null, 0.8, 0, 0.4])
       expect(f.updates).not.toHaveBeenCalled()
     } finally {
@@ -445,29 +545,261 @@ test.each(['patch', 'time'] as const)(
   }
 )
 
-test('metric menu preserves complete metric names and canonical selection', () => {
+test('a chosen metric becomes the matching trend of the member', () => {
   const f = harness('patch')
   try {
-    const control = f
-      .all()
-      .find((node) => node.props.kind === 'NSelect' && node.props.value === request.metric)!
-    const longest = trendMetrics
-      .filter((metric) =>
-        control.props.options.some(
-          (option: { value: string; disabled: boolean }) =>
-            option.value === metric.key && !option.disabled
-        )
-      )
-      .reduce((longest, metric) => (metric.label.length > longest.label.length ? metric : longest))
-    const option = control.props.options.find(
-      (option: { value: string }) => option.value === longest.key
+    const control = metricPicker(f.all(), 'wcpm')
+    const options = metricLeaves(control.props.options)
+    expect(options).toContainEqual(
+      expect.objectContaining({ value: 'pingsPG', label: '场均信号', disabled: false })
     )
-    expect(option.label).toBe(longest.label)
-    const renderLabel = control.props['render-label']
-    expect(renderLabel(option, false).children).toBe(longest.label)
-    expect(renderLabel(option, true)).toBe(longest.label)
-    control.props['onUpdate:value'](longest.key)
-    expect(f.updates).toHaveBeenLastCalledWith(expect.objectContaining({ metric: longest.key }))
+    expect(options).toContainEqual(
+      expect.objectContaining({ value: 'allInPings', label: '场均开团信号', disabled: false })
+    )
+    // The member's own value, a whole-team value over the member's matches, or the member's
+    // team's event results.
+    for (const [id, metric] of [
+      ['allInPings', 'player:allInPings'],
+      ['damageTakenPerDeath', 'native:damageTakenPerDeath'],
+      ['gold15', 'teamOf:gold15'],
+      ['gameDuration', 'native:gameDuration'],
+      ['killConversionRate', 'team:killConversionRate']
+    ]) {
+      control.props['onUpdate:value'](id)
+      expect(f.updates).toHaveBeenLastCalledWith(expect.objectContaining({ metric }))
+    }
+  } finally {
+    f.dispose()
+  }
+})
+
+test.each(['TOP', 'JUNGLE'] as const)(
+  'personal metrics are the member list of every picker, greyed out by lane for %s',
+  (role) => {
+    const f = harness('patch', false, { role })
+    try {
+      const options: MetricEntry[] = metricPicker(f.all(), 'wcpm').props.options
+      expect(metricGroups(options).every((group) => group.children.length > 0)).toBe(true)
+      expect(metricLeaves(options)).toHaveLength(112)
+      const leaf = (value: string) => metricLeaves(options).find((entry) => entry.value === value)
+      expect(options[0]).toMatchObject({ value: 'winRate', disabled: false })
+      expect(leaf('damageTakenPerDeath')?.disabled).toBe(false)
+      expect(leaf('ownStartRate')?.disabled).toBe(role !== 'JUNGLE')
+      expect(leaf('laneGankDeathsPG')?.disabled).toBe(role === 'JUNGLE')
+      // Match counts are context, not metrics.
+      expect(leaf('games')).toBeUndefined()
+    } finally {
+      f.dispose()
+    }
+  }
+)
+
+test('team metrics are grouped and do not present player-only filters', async () => {
+  const f = harness('patch', false, { metric: 'squad:teamGoldDiffEnd' })
+  try {
+    const selects = f.all().filter((n) => n.props.kind === 'NSelect')
+    for (const value of [request.memberId, request.role, null])
+      expect(selects.some((n) => n.props.value === value)).toBe(false)
+    expect(f.all().some((n) => n.props.kind === 'Segments' && n.props.ariaLabel === 'role')).toBe(
+      false
+    )
+    const metric = metricPicker(f.all(), 'teamGoldDiffEnd')
+    expect(metricLeaves(metric.props.options)).toHaveLength(46)
+    expect(metricGroups(metric.props.options).map((group) => group.label)).toEqual([
+      '资源控制',
+      '前期差值',
+      '基础与资源',
+      '击杀后的兑现',
+      '死亡代价',
+      '资源团',
+      '跨图交换'
+    ])
+    expect(metricLeaves(metric.props.options).some((option) => option.disabled)).toBe(false)
+    metric.props['onUpdate:value']('voidgrubsPG')
+    expect(f.updates).toHaveBeenLastCalledWith(
+      expect.objectContaining({ metric: 'squad:voidgrubsPG' })
+    )
+    f.all()
+      .find((n) => n.props.kind === 'NButton' && n.children.some((c) => c.text === 'filters'))!
+      .props.onClick()
+    await nextTick()
+    const lineup = f
+      .all()
+      .filter((n) => n.props.kind === 'NSelect' && Object.hasOwn(n.props, 'multiple'))
+    expect(lineup).toHaveLength(2)
+    for (const control of lineup)
+      expect(control.props.options).toContainEqual(
+        expect.objectContaining({
+          value: request.memberId,
+          disabled: false
+        })
+      )
+  } finally {
+    f.dispose()
+  }
+})
+
+test('scope control switches both the metric catalog and request, and remembers each selection', async () => {
+  const f = harness('time', false, { controlled: true })
+  try {
+    const group = () =>
+      f.all().find((n) => n.props.kind === 'Segments' && n.props.ariaLabel === 'metricScope')!
+    const picker = (value: string) => metricPicker(f.all(), value)
+    expect(group().props.modelValue).toBe('personal')
+    expect(group().props.options.map((option: { value: string }) => option.value)).toEqual([
+      'personal',
+      'team'
+    ])
+    // 个人 lists every member metric, whole-team ones included (over the member's matches).
+    const personal = metricLeaves(picker('wcpm').props.options).map((option) => option.value)
+    expect(personal).toEqual(expect.arrayContaining(['wcpm', 'gameDuration', 'killConversionRate']))
+    // Single-member metrics have no one value for a whole team.
+    group().props['onUpdate:modelValue']('team')
+    await nextTick()
+    expect(group().props.modelValue).toBe('team')
+    expect(f.updates).toHaveBeenLastCalledWith(
+      expect.objectContaining({ metric: 'squad:winRate', axis: 'time' })
+    )
+    expect(
+      metricLeaves(picker('winRate').props.options).some((option) => option.value === 'wcpm')
+    ).toBe(false)
+    picker('winRate').props['onUpdate:value']('gameDuration')
+    await nextTick()
+    group().props['onUpdate:modelValue']('personal')
+    await nextTick()
+    expect(picker('wcpm')).toBeTruthy()
+    group().props['onUpdate:modelValue']('team')
+    await nextTick()
+    expect(picker('gameDuration')).toBeTruthy()
+    expect(f.updates).toHaveBeenLastCalledWith(
+      expect.objectContaining({ metric: 'squad:gameDuration', axis: 'time' })
+    )
+  } finally {
+    f.dispose()
+  }
+})
+
+test('axis and time bucket switches update only offered values and show buckets for time', async () => {
+  const f = harness('patch', false, { controlled: true })
+  const segments = (label: string) =>
+    f.all().find((n) => n.props.kind === 'Segments' && n.props.ariaLabel === label)
+  try {
+    expect(segments('axis')!.props.modelValue).toBe('patch')
+    expect(segments('timeBucket')).toBeUndefined()
+    segments('axis')!.props['onUpdate:modelValue']('patch')
+    segments('axis')!.props['onUpdate:modelValue']('hour')
+    expect(f.updates).not.toHaveBeenCalled()
+    segments('axis')!.props['onUpdate:modelValue']('time')
+    await nextTick()
+    expect(f.updates).toHaveBeenLastCalledWith(expect.objectContaining({ axis: 'time' }))
+    expect(segments('timeBucket')!.props.modelValue).toBe('day')
+    expect(
+      segments('timeBucket')!.props.options.map((option: { value: string }) => option.value)
+    ).toEqual(['day', 'week', 'month'])
+    segments('timeBucket')!.props['onUpdate:modelValue']('year')
+    expect(f.updates).toHaveBeenCalledTimes(1)
+    segments('timeBucket')!.props['onUpdate:modelValue']('month')
+    await nextTick()
+    expect(f.updates).toHaveBeenLastCalledWith(
+      expect.objectContaining({ axis: 'time', timeBucket: 'month' })
+    )
+    expect(segments('timeBucket')!.props.modelValue).toBe('month')
+  } finally {
+    f.dispose()
+  }
+})
+
+test.each([
+  { key: 'squad:gameDuration', values: [32, 35], floor: 30, ceiling: 37, scaled: true },
+  { key: 'squad:bloodiness', values: [1.4, 1.4], floor: 1, ceiling: 2, scaled: true },
+  { key: 'squad:killConversionRate', values: [0.79, 0.8], floor: 78, ceiling: 82, scaled: true },
+  { key: 'squad:killConversionRate', values: [1, 1], floor: 90, ceiling: 100, scaled: true },
+  {
+    key: 'squad:killConversionRate',
+    values: [0.91, 0.910000000001],
+    floor: 90,
+    ceiling: 92,
+    scaled: true
+  },
+  { key: 'jungle:redStartRate', values: [0.95, 1], floor: 0, ceiling: 100, scaled: false },
+  { key: 'player:damageConversion', values: [1, 1.4], floor: 0, ceiling: 160, scaled: false },
+  { key: 'player:counter', values: [-0.5, 0.5], floor: -50, ceiling: 50, scaled: false },
+  { key: 'squad:teamDragonsPG', values: [0, null], floor: 0, ceiling: 1, scaled: false },
+  { key: 'squad:gameDuration', values: [null, null], floor: 0, ceiling: 1, scaled: false },
+  { key: 'squad:winRate', values: [0.79, 0.8], floor: 0, ceiling: 100, scaled: false },
+  { key: 'squad:gold20', values: [500, 800], floor: 0, ceiling: 900, scaled: false }
+])('uses meaningful chart bounds for $key with $values', ({ key, values, floor, ceiling }) => {
+  const f = harness('patch', false, {
+    metric: key,
+    resultMetric: trendMetrics.find((metric) => metric.key === key)!,
+    values
+  })
+  try {
+    const ticks = f
+      .all()
+      .filter((node) => node.type === 'text' && node.props['text-anchor'] === 'end')
+    expect(ticks).toHaveLength(5)
+    // Negative ticks use U+2212 and durations read 分:秒; read them back as numbers.
+    const labels = ticks.map((node) => {
+      const [minutes, seconds] = node.text.trim().split(':')
+      return seconds === undefined
+        ? Number.parseFloat(node.text.replace('−', '-'))
+        : Number(minutes) + Number(seconds) / 60
+    })
+    expect(labels[0]).toBeGreaterThanOrEqual(floor)
+    expect(labels.at(-1)).toBeLessThanOrEqual(ceiling)
+    expect(new Set(labels).size).toBe(labels.length)
+  } finally {
+    f.dispose()
+  }
+})
+
+test('out-of-range percentage remains inspectable in the table without plotting a clamped point', () => {
+  const key = 'jungle:redStartRate'
+  const f = harness('patch', false, {
+    metric: key,
+    role: 'JUNGLE',
+    resultMetric: trendMetrics.find((metric) => metric.key === key)!,
+    values: [1, 1.25]
+  })
+  try {
+    expect(f.all().filter((node) => node.type === 'circle')).toHaveLength(1)
+    expect(f.all().some((node) => node.type === 'td' && node.text === '125.0%')).toBe(true)
+    const labels = f
+      .all()
+      .filter((node) => node.type === 'text' && node.props['text-anchor'] === 'end')
+    expect(labels.at(-1)?.text).toBe('100.0%')
+  } finally {
+    f.dispose()
+  }
+})
+
+test.each([
+  ['player:gd15', '0'],
+  ['player:winRate', '50%'],
+  ['team:objectiveFightWinRate', '50%'],
+  ['team:killConversionRate', null]
+])('plots only the semantic reference for %s', (key, value) => {
+  const f = harness('patch', false, {
+    metric: key,
+    resultMetric: trendMetrics.find((metric) => metric.key === key)!
+  })
+  try {
+    const chart = f.all().find((n) => n.props.role === 'img')!
+    const line = chart.children.find((node) => node.type === 'line')
+    if (value === null) {
+      expect(line).toBeUndefined()
+      expect(chart.props['aria-describedby']).toBeUndefined()
+      return
+    }
+    expect(line?.props['stroke-dasharray']).toBeTruthy()
+    expect(line?.props.x1).not.toBe(line?.props.x2)
+    expect(line?.props.y1).toBe(line?.props.y2)
+    const circle = f.all().find((n) => n.type === 'circle')!
+    if (value === '0') expect(line?.props.y1).toBeGreaterThan(circle.props.cy)
+    else expect(line?.props.y1).toBe(circle.props.cy) // The observation is exactly 0.5.
+    const legend = f.all().find((n) => n.props.id === chart.props['aria-describedby'])
+    expect(legend?.text).toBe(`Reference: ${value}`)
   } finally {
     f.dispose()
   }
@@ -480,18 +812,47 @@ test('preserves real loading, failure and retained-result status without coverag
     stale: true
   })
   try {
-    const statuses = f
-      .all()
-      .filter((node) => node.props.role === 'status')
-      .map((node) => node.text)
-    expect(statuses).toContain('loading')
-    expect(statuses).toContain('stale')
+    // Loading and a retained, outdated result share the one spinner; no status prose.
+    expect(f.all().filter((node) => node.props.kind === 'StateLoading')).toHaveLength(1)
+    expect(f.all().some((node) => node.text === 'loading' || node.text === 'stale')).toBe(false)
     expect(f.all().find((node) => node.props.role === 'alert')?.text).toBe(
       'Synthetic calculation failure'
     )
     expect(f.all().some((node) => node.type === 'table')).toBe(true)
   } finally {
     f.dispose()
+  }
+})
+
+test('with nothing to show the page-level spinner fills the page; a retained chart keeps its place', () => {
+  const spinners = (f: ReturnType<typeof harness>) =>
+    f.all().filter((node) => node.props.kind === 'StateLoading')
+  const cold = harness('patch', false, { loading: true, noResult: true })
+  try {
+    expect(spinners(cold).map((node) => node.props.page)).toEqual([true])
+  } finally {
+    cold.dispose()
+  }
+  const retained = harness('patch', false, { loading: true, stale: true })
+  try {
+    // The chart and its table stay; the one spinner sits beside the chart's title.
+    const [spinner] = spinners(retained)
+    expect(spinner.props.page).toBe(false)
+    expect(spinner.parent?.children.some((node) => node.type === 'h3')).toBe(true)
+    expect(retained.all().some((node) => node.props.role === 'img')).toBe(true)
+    expect(retained.all().some((node) => node.type === 'table')).toBe(true)
+  } finally {
+    retained.dispose()
+  }
+  // An earlier "no matches" is not shown under the spinner while the new result is read.
+  const emptied = harness('patch', false, { loading: true, stale: true, points: [] })
+  try {
+    expect(spinners(emptied).map((node) => node.props.page)).toEqual([true])
+    expect(emptied.all().some((node) => node.type === 'p' && node.props.role === 'status')).toBe(
+      false
+    )
+  } finally {
+    emptied.dispose()
   }
 })
 
@@ -512,6 +873,10 @@ test('champion labels follow client resources while canonical filtering and sele
       ['虚空掠夺者', 'Khazix'],
       ['UnknownSyntheticHero', 'UnknownSyntheticHero']
     ])
+    // Each row shows its champion's avatar; an unknown champion shows the empty one.
+    expect(options().map((option: { championId: number }) => option.championId)).toEqual([
+      266, 121, -1
+    ])
     expect(select().props.filter('剑魔', options()[0])).toBe(true)
     expect(select().props.filter('ayjm', options()[0])).toBe(true)
     expect(select().props.filter('测试昵称', options()[0])).toBe(true)
@@ -526,13 +891,13 @@ test('champion labels follow client resources while canonical filtering and sele
       '121': { alias: 'Khazix', name: 'Kha’Zix' }
     }
     await nextTick()
-    expect(options()[0]).toEqual({ label: 'Aatrox', value: 'Aatrox' })
-    expect(options()[1]).toEqual({ label: 'Kha’Zix', value: 'Khazix' })
+    expect(options()[0]).toMatchObject({ label: 'Aatrox', value: 'Aatrox' })
+    expect(options()[1]).toMatchObject({ label: 'Kha’Zix', value: 'Khazix' })
     expect(f.updates).toHaveBeenCalledTimes(updateCount)
     expect(select().props.value).toBe('Aatrox')
     leagueState.gameData.champions = {}
     await nextTick()
-    expect(options()[1]).toEqual({ label: 'Khazix', value: 'Khazix' })
+    expect(options()[1]).toMatchObject({ label: 'Khazix', value: 'Khazix' })
     expect(select().props.value).toBe('Aatrox')
   } finally {
     f.dispose()
@@ -546,19 +911,21 @@ test.each(['patch', 'time'] as const)(
     const f = harness(axis)
     try {
       const selects = f.all().filter((n) => n.props.kind === 'NSelect')
+      const segments = f.all().filter((n) => n.props.kind === 'Segments')
       const member = selects.find((n) => n.props.value === request.memberId)!
-      const axisControl = selects.find((n) => n.props.value === axis)!
+      const axisControl = segments.find((n) => n.props.ariaLabel === 'axis')!
+      expect(axisControl.props.modelValue).toBe(axis)
       const more = f
         .all()
         .find((n) => n.props.kind === 'NButton' && n.children.some((c) => c.text === 'filters'))!
       expect(axisControl.parent?.parent).toBe(member.parent?.parent)
       expect(more.parent).toBe(member.parent?.parent)
       if (axis === 'time')
-        expect(selects.find((n) => n.props.value === 'day')?.parent?.parent).toBe(more.parent)
+        expect(segments.find((n) => n.props.modelValue === 'day')?.parent?.parent).toBe(more.parent)
       more.props.onClick()
       await nextTick()
       expect(f.all().some((n) => n.props.kind === 'NInput')).toBe(true)
-      axisControl.props['onUpdate:value'](axis === 'patch' ? 'time' : 'patch')
+      axisControl.props['onUpdate:modelValue'](axis === 'patch' ? 'time' : 'patch')
       expect(f.updates).toHaveBeenLastCalledWith(
         expect.objectContaining({ axis: axis === 'patch' ? 'time' : 'patch' })
       )
@@ -568,7 +935,7 @@ test.each(['patch', 'time'] as const)(
   }
 )
 
-test('long failure copy and scoped retry action share one status row without losing loading/stale semantics', async () => {
+test('long failure copy and scoped retry action share one notice bar without losing loading/stale semantics', async () => {
   const message =
     'Synthetic TEST_ONLY: ' + 'Unavailable observation details with a long identifier. '.repeat(8)
   const state = Vue.reactive({ error: message, loading: true, stale: true, withRetry: true })
@@ -577,18 +944,17 @@ test('long failure copy and scoped retry action share one status row without los
     const alert = () => f.all().find((n) => n.props.role === 'alert')!
     const action = () => f.all().find((n) => n.type === 'retry-action')!
     expect(alert().text).toBe(message)
-    expect(action().parent?.parent).toBe(alert().parent)
+    // The page's retry action sits in the same notice bar as the summary.
+    expect(action().parent).toBe(alert().parent)
+    expect(alert().parent?.props.kind).toBe('StateAlert')
     expect(action().props.disabled).toBe(true)
-    expect(
-      f
-        .all()
-        .filter((n) => n.props.role === 'status')
-        .map((n) => n.text)
-    ).toEqual(expect.arrayContaining(['loading', 'stale']))
+    expect(f.all().some((n) => n.props.kind === 'StateLoading')).toBe(true)
     state.loading = false
     await nextTick()
     expect(action().props.disabled).toBe(false)
     expect(alert().text).toBe(message)
+    // A retained result for older filters still shows the spinner.
+    expect(f.all().some((n) => n.props.kind === 'StateLoading')).toBe(true)
     state.error = ''
     await nextTick()
     expect(f.all().some((n) => n.type === 'retry-action')).toBe(false)
@@ -600,7 +966,8 @@ test('long failure copy and scoped retry action share one status row without los
 vi.mock('@renderer-shared/providers/akari-resource', () => ({
   useAkariResourceProvider: () => ({
     champions: {
-      name: () => '',
+      // As in the app, a champion's name is the client's own.
+      name: (id: number) => leagueState.gameData.champions[id]?.name ?? '',
       searchKeywords: (id: number) => (id === 1 || id === 266 ? ['合成别名', '测试昵称'] : [])
     }
   })
@@ -609,3 +976,19 @@ vi.mock('@renderer-shared/providers/akari-resource', () => ({
 vi.mock('@renderer-shared/shards/extra-assets/store', () => ({
   useExtraAssetsStore: () => ({ heroListMap: {} })
 }))
+
+test('the chart title is the metric name alone; the scope switch says whose value it is', () => {
+  for (const key of ['squad:gold15', 'teamOf:gold15']) {
+    const f = harness('patch', false, {
+      metric: key,
+      resultMetric: trendMetrics.find((metric) => metric.key === key)!
+    })
+    try {
+      const heading = f.all().find((node) => node.type === 'h3')!
+      const title = heading.children.map((node) => node.text || node.children[0]?.text).join('')
+      expect(title).toBe('团队经济差@15')
+    } finally {
+      f.dispose()
+    }
+  }
+})

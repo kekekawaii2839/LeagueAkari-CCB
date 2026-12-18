@@ -52,7 +52,7 @@
     {
       "id": "member-analysis-main-registration",
       "upstreamFile": "src/main/bootstrap/index.ts",
-      "purpose": "Register the isolated, degradable main shard",
+      "purpose": "Register the isolated, degradable main shard and localize user-visible native startup error titles",
       "replacementIfUpstreamChanges": "Use an upstream shard contribution API"
     },
     {
@@ -398,6 +398,12 @@
       "replacementIfUpstreamChanges": "Use an upstream settings contribution and before-leave guard while preserving unsaved-edit confirmation and feature ownership"
     },
     {
+      "id": "feature-intro-settings-row",
+      "upstreamFile": "src/renderer/src-main-window/components/settings-modal/AppSettings.vue",
+      "purpose": "Add the 功能介绍「重新显示」 row to the native 主界面 settings group; the reset, overview and navigation logic stays in the fork-owned feature-intro shard",
+      "replacementIfUpstreamChanges": "Use an upstream settings contribution point for the fork-owned feature-intro row"
+    },
+    {
       "id": "ccb-030-20-navigation",
       "upstreamFile": "src/renderer/src-main-window/components/settings-modal/navigation.ts",
       "purpose": "Host member-analysis settings in the native global settings modal and route existing feature entry points there; guard unsaved edits across tab, navigation, menu and close transitions",
@@ -576,6 +582,114 @@
       "upstreamFile": "src/shared/types/opgg/index.ts",
       "purpose": "Add the typed cancellable OP.GG lane-kill-rate request and snapshot contract; unsupported sources retain null and service regressions preserve source/cancellation semantics",
       "replacementIfUpstreamChanges": "Adopt an upstream typed lane-counter capability while retaining bounded sender-owned cancellation and nullable rates"
+    },
+    {
+      "id": "startup-ui-locale-before-profile",
+      "upstreamFile": "src/main/i18n/index.ts",
+      "purpose": "Choose an available system locale when startup errors precede loading user preferences",
+      "replacementIfUpstreamChanges": "Use an upstream pre-settings locale resolver without reading an unavailable profile"
+    },
+    {
+      "id": "shared-main-system-locale-default",
+      "upstreamFile": "src/main/shards/app-common/index.ts",
+      "purpose": "Use the same supported system locale for startup messages and initial app settings",
+      "replacementIfUpstreamChanges": "Use the upstream shared locale default helper"
+    },
+    {
+      "id": "pricing-bilingual-ui",
+      "upstreamFile": "src/renderer-shared/components/easter-eggs/FunnyPricing.vue",
+      "purpose": "Localize the product-accessible pricing easter egg without changing plan data or amounts",
+      "replacementIfUpstreamChanges": "Use the upstream bilingual equivalent with reactive locale switching"
+    },
+    {
+      "id": "renderer-document-language",
+      "upstreamFile": "src/renderer-shared/shards/app-common/locale-watcher.ts",
+      "purpose": "Synchronize document language with the applied locale across renderer windows",
+      "replacementIfUpstreamChanges": "Use upstream document language synchronization tied to the applied locale"
+    },
+    {
+      "id": "tencent-server-help-i18n",
+      "upstreamFile": "src/renderer/src-main-window/components/search-pane/summoner-search/CombinedTencentServers.vue",
+      "purpose": "Localize explanatory copy while preserving official Tencent server names",
+      "replacementIfUpstreamChanges": "Use the upstream bilingual equivalent with reactive locale switching"
+    },
+    {
+      "id": "pricing-reactive-window-title",
+      "upstreamFile": "src/renderer/src-main-window/shards/simple-notifications/funny-pricing-modal.tsx",
+      "purpose": "Keep the selected plan identity while updating its translated window title",
+      "replacementIfUpstreamChanges": "Use the upstream bilingual equivalent with reactive locale switching"
+    },
+    {
+      "id": "auto-gameflow-delay-placeholder-i18n",
+      "upstreamFile": "src/renderer/src-main-window/views/automation/AutoGameflow.vue",
+      "purpose": "Localize the auto-match delay field unit placeholder",
+      "replacementIfUpstreamChanges": "Use the upstream bilingual equivalent with reactive locale switching"
+    },
+    {
+      "id": "ranked-more-tooltip-i18n",
+      "upstreamFile": "src/renderer/src-main-window/views/player-tabs/components/player-tab/widgets/RankedPane.vue",
+      "purpose": "Use the maintained ranked tooltip key without an inline Chinese default",
+      "replacementIfUpstreamChanges": "Use the upstream bilingual equivalent with reactive locale switching"
+    },
+    {
+      "id": "diagnostic-ui-i18n-shortcuts",
+      "upstreamFile": "src/renderer/src-main-window/views/test/KeyboardShortcutsTest.vue",
+      "purpose": "Localize controls, headings and event display labels without changing shortcut identifiers",
+      "replacementIfUpstreamChanges": "Use the upstream bilingual equivalent with reactive locale switching"
+    },
+    {
+      "id": "diagnostic-ui-i18n-markdown",
+      "upstreamFile": "src/renderer/src-main-window/views/test/MarkdownTest.vue",
+      "purpose": "Apply the localized sample to untouched inputs without overwriting a draft",
+      "replacementIfUpstreamChanges": "Use the upstream bilingual equivalent with reactive locale switching"
+    },
+    {
+      "id": "diagnostic-ui-i18n-history-filters",
+      "upstreamFile": "src/renderer/src-main-window/views/test/MatchHistoryFiltersTest.vue",
+      "purpose": "Localize the title of the accessible match-history filter diagnostic",
+      "replacementIfUpstreamChanges": "Use the upstream bilingual equivalent with reactive locale switching"
+    },
+    {
+      "id": "diagnostic-ui-i18n-update",
+      "upstreamFile": "src/renderer/src-main-window/views/test/SelfUpdateTest.vue",
+      "purpose": "Localize update diagnostic controls and status labels without changing raw diagnostics",
+      "replacementIfUpstreamChanges": "Use the upstream bilingual equivalent with reactive locale switching"
+    },
+    {
+      "id": "diagnostic-ui-i18n-navigation",
+      "upstreamFile": "src/renderer/src-main-window/views/test/Test.vue",
+      "purpose": "Localize reachable diagnostics navigation and tab names",
+      "replacementIfUpstreamChanges": "Use the upstream bilingual equivalent with reactive locale switching"
+    },
+    {
+      "id": "diagnostic-ui-i18n-markdown-sample",
+      "upstreamFile": "src/renderer/src-main-window/views/test/example-markdown.ts",
+      "purpose": "Provide an English Markdown example alongside the original sample",
+      "replacementIfUpstreamChanges": "Use the upstream bilingual equivalent with reactive locale switching"
+    },
+    {
+      "id": "automation-delay-ui-copy-en",
+      "upstreamFile": "src/shared/i18n/en/renderer/automation.yaml",
+      "purpose": "Supply the localized delay control placeholder",
+      "replacementIfUpstreamChanges": "Use the upstream bilingual equivalent with reactive locale switching"
+    },
+    {
+      "id": "tencent-server-ui-copy-en",
+      "upstreamFile": "src/shared/i18n/en/renderer/player.yaml",
+      "purpose": "Supply localized Tencent server help and ranked tooltip text",
+      "replacementIfUpstreamChanges": "Use the upstream bilingual equivalent with reactive locale switching"
+    },
+    {
+      "id": "automation-delay-ui-copy-zh-CN",
+      "upstreamFile": "src/shared/i18n/zh-CN/renderer/automation.yaml",
+      "purpose": "Supply the localized delay control placeholder",
+      "replacementIfUpstreamChanges": "Use the upstream bilingual equivalent with reactive locale switching"
+    },
+    {
+      "id": "tencent-server-ui-copy-zh-CN",
+      "upstreamFile": "src/shared/i18n/zh-CN/renderer/player.yaml",
+      "purpose": "Supply localized Tencent server help and ranked tooltip text",
+      "replacementIfUpstreamChanges": "Use the upstream bilingual equivalent with reactive locale switching"
     }
   ]
 }

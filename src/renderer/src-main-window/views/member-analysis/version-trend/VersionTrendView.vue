@@ -1,56 +1,70 @@
 <template>
-  <section ref="root" class="version-trend ma-panel ma-workspace">
+  <section ref="root" class="version-trend ma-panel ma-workspace ma-page-narrow">
     <div class="controls">
-      <label
+      <div class="segment-control">
+        <span aria-hidden="true">{{ text('metricScope') }}</span>
+        <MemberAnalysisSegments
+          :model-value="metricScope"
+          :options="scopeOptions"
+          :slot-width="80"
+          :ariaLabel="text('metricScope')"
+          @update:model-value="switchScope"
+        />
+      </div>
+      <label v-if="!squadSelected" class="member-control"
         >{{ text('member')
         }}<NSelect
           :value="request.memberId"
           :options="members"
           @update:value="update({ memberId: $event, includeMemberIds: [], excludeMemberIds: [] })"
       /></label>
-      <label class="role-control"
-        >{{ text('role')
-        }}<NSelect
-          :value="request.role"
+      <div v-if="!squadSelected" class="segment-control">
+        <span aria-hidden="true">{{ text('role') }}</span>
+        <MemberAnalysisSegments
+          :model-value="request.role"
           :options="roles"
-          :render-label="renderRoleSelectLabel"
-          :render-tag="renderRoleSelectTag"
-          @update:value="update({ role: $event })"
-      /></label>
+          :render-label="renderRoleSegmentLabel"
+          :slot-width="96"
+          :ariaLabel="text('role')"
+          @update:model-value="selectRole"
+        />
+      </div>
       <label class="metric-control"
         >{{ text('metric')
-        }}<NSelect
-          :value="request.metric"
-          :options="metricOptions"
-          :consistent-menu-width="false"
-          :render-label="renderMetricLabel"
-          filterable
-          @update:value="update({ metric: $event })"
+        }}<MetricSelect
+          :value="trendMetricId(request.metric)"
+          :metrics="trendMetricIds[metricScope]"
+          :disabled="laneDisabledMetrics"
+          @update:value="selectMetric"
       /></label>
-      <label
+      <label v-if="!squadSelected" class="champion-control"
         >{{ text('champion')
-        }}<NSelect
+        }}<ChampionSelect
           :value="request.champion"
           :options="championOptions"
           clearable
-          filterable
-          :filter="filterChampion"
           @update:value="update({ champion: $event })"
       /></label>
-      <label class="axis-control"
-        >{{ text('axis')
-        }}<NSelect
-          :value="request.axis"
+      <div class="segment-control">
+        <span aria-hidden="true">{{ text('axis') }}</span>
+        <MemberAnalysisSegments
+          :model-value="request.axis"
           :options="axisOptions"
-          @update:value="update({ axis: $event })"
-      /></label>
-      <label v-if="request.axis === 'time'" class="bucket-control"
-        >{{ text('timeBucket')
-        }}<NSelect
-          :value="request.timeBucket"
+          :slot-width="80"
+          :ariaLabel="text('axis')"
+          @update:model-value="selectAxis"
+        />
+      </div>
+      <div v-if="request.axis === 'time'" class="segment-control">
+        <span aria-hidden="true">{{ text('timeBucket') }}</span>
+        <MemberAnalysisSegments
+          :model-value="request.timeBucket"
           :options="timeBucketOptions"
-          @update:value="update({ timeBucket: $event })"
-      /></label>
+          :slot-width="80"
+          :ariaLabel="text('timeBucket')"
+          @update:model-value="selectTimeBucket"
+        />
+      </div>
       <NButton :aria-expanded="advanced" @click="advanced = !advanced">{{
         text('filters')
       }}</NButton>
@@ -78,14 +92,14 @@
           placeholder="YYYY-MM-DD"
           @update:value="update({ dateTo: $event })"
       /></label>
-      <label
+      <label class="side-control"
         >{{ text('side')
         }}<NSelect
           :value="request.side"
           :options="sideOptions"
           @update:value="update({ side: $event })"
       /></label>
-      <label
+      <label class="outcome-control"
         >{{ text('outcome')
         }}<NSelect
           :value="request.outcome"
@@ -124,35 +138,34 @@
           :options="excludeOptions"
           @update:value="update({ excludeMemberIds: $event })"
       /></label>
-      <label
-        >{{ text('completeness')
-        }}<NSelect
-          :value="request.completeness"
-          :options="completenessOptions"
-          @update:value="update({ completeness: $event })"
-      /></label>
     </div>
-    <p v-if="loading" class="trend-status-copy trend-status-standalone" role="status">
-      {{ text('loading') }}
-    </p>
-    <div v-if="error" class="trend-status-row">
-      <p class="trend-status-copy" role="alert">{{ error }}</p>
-      <div v-if="$slots['error-action']" class="trend-status-action">
+    <MemberAnalysisAlert v-if="error" class="trend-status-alert" :title="error">
+      <template v-if="$slots['error-action']" #action>
         <slot name="error-action" :loading="loading" />
-      </div>
-    </div>
-    <p v-if="result && !current" class="trend-status-copy trend-status-standalone" role="status">
-      {{ text('stale') }}
-    </p>
+      </template>
+    </MemberAnalysisAlert>
+    <!-- Nothing to show yet: the spinner takes the middle of the free area below the controls.
+         A retained chart stays put and shows the spinner beside its title instead. -->
+    <MemberAnalysisLoading v-if="updating && !result?.points.length" page />
     <template v-if="result">
-      <p v-if="!result.points.length" class="ma-empty">{{ text('empty') }}</p>
-      <template v-else>
+      <MemberAnalysisEmpty
+        v-if="!result.points.length && !updating"
+        :text="text(result.metric.scope === 'squad' ? 'squadEmpty' : 'empty')"
+      />
+      <template v-else-if="result.points.length">
         <div class="chart-heading">
-          <h3>{{ result.metric.label }}</h3>
-          <span class="unit">{{ displayUnit(result.metric.unit) }}</span>
-          <span v-if="gapSegments.length" :id="gapLegendId" class="unit">{{
-            text('gapLegend')
-          }}</span>
+          <h3>
+            <MetricHelp
+              v-if="resultHelp"
+              :label="trendMetricLabel(result.metric)"
+              :definition="resultHelp"
+            />
+            <template v-else>{{ trendMetricLabel(result.metric) }}</template>
+          </h3>
+          <span v-if="referenceLabel" :id="referenceLegendId" class="unit reference-legend">
+            {{ referenceLabel }}
+          </span>
+          <MemberAnalysisLoading v-if="updating" />
         </div>
         <div ref="plotArea" class="plot-scroll" tabindex="0" :aria-label="text('chart')">
           <svg
@@ -160,12 +173,12 @@
             width="100%"
             :height="plotHeight"
             role="img"
-            :aria-label="`${result.metric.label} · ${text('chart')}`"
-            :aria-describedby="gapSegments.length ? gapLegendId : undefined"
+            :aria-label="`${trendMetricLabel(result.metric)} · ${text('chart')}`"
+            :aria-describedby="chartDescription"
           >
             <g class="grid">
               <line
-                v-for="tick in ticks"
+                v-for="tick in gridTicks"
                 :key="tick"
                 x1="78"
                 :x2="plotWidth - 28"
@@ -174,6 +187,17 @@
                 :class="{ zero: tick === 0 }"
               />
             </g>
+            <line
+              v-if="referenceValue !== undefined"
+              class="reference-line"
+              stroke-dasharray="7 4"
+              x1="78"
+              :x2="plotWidth - 28"
+              :y1="y(referenceValue)"
+              :y2="y(referenceValue)"
+              aria-hidden="true"
+              pointer-events="none"
+            />
             <g class="axis">
               <text v-for="tick in ticks" :key="tick" x="70" :y="y(tick) + 4" text-anchor="end">
                 {{ axisLabel(tick) }}
@@ -191,45 +215,41 @@
             </g>
             <g aria-hidden="true" pointer-events="none">
               <line
-                v-for="segment in gapSegments"
-                :key="segment.key"
-                class="series"
-                stroke-dasharray="5 5"
-                :x1="x(segment.from)"
-                :y1="y(visiblePoints[segment.from].value!)"
-                :x2="x(segment.to)"
-                :y2="y(visiblePoints[segment.to].value!)"
-              />
-            </g>
-            <g aria-hidden="true" pointer-events="none">
-              <line
-                v-for="segment in solidSegments"
+                v-for="segment in segments"
                 :key="segment.key"
                 class="series"
                 :x1="x(segment.from)"
-                :y1="y(visiblePoints[segment.from].value!)"
+                :y1="y(plotPoints[segment.from].value!)"
                 :x2="x(segment.to)"
-                :y2="y(visiblePoints[segment.to].value!)"
+                :y2="y(plotPoints[segment.to].value!)"
               />
             </g>
             <g
-              v-for="(point, index) in visiblePoints"
+              v-for="(point, index) in plotPoints"
               :key="point.bucketKey"
               role="button"
               tabindex="0"
-              :aria-label="`${point.bucketKey} · ${point.value === null ? text('missing') : formatted(point.value)} · ${point.validGames}/${point.games}`"
+              :aria-label="`${point.bucketKey} · ${point.value === null ? text('missing') : formatted(point.value)} · ${point.validGames}`"
               :aria-pressed="selectedBucket === point.bucketKey"
               @click="select(point.bucketKey)"
               @keydown.enter.prevent="select(point.bucketKey)"
               @keydown.space.prevent="select(point.bucketKey)"
             >
+              <rect
+                v-if="point.value !== null"
+                class="point-hit"
+                :x="x(index) - 12"
+                :y="y(point.value) - 12"
+                width="24"
+                height="24"
+              />
               <circle
                 v-if="point.value !== null"
                 class="point"
                 :class="{ selected: selectedBucket === point.bucketKey }"
                 :cx="x(index)"
                 :cy="y(point.value)"
-                r="6"
+                :r="selectedBucket === point.bucketKey ? 4 : 3"
               />
               <text v-else class="axis" :x="x(index)" :y="plotHeight / 2" text-anchor="middle">
                 —
@@ -260,9 +280,8 @@
             <thead>
               <tr>
                 <th>{{ text(result.axis === 'time' ? 'time' : 'patch') }}</th>
-                <th>{{ result.metric.label }}</th>
+                <th>{{ trendMetricLabel(result.metric) }}</th>
                 <th>{{ text('sample') }}</th>
-                <th>{{ text('denominator') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -274,6 +293,7 @@
                 <th>
                   <NButton
                     text
+                    class="ma-text-hit"
                     :aria-pressed="selectedBucket === point.bucketKey"
                     @click="select(point.bucketKey)"
                     >{{ point.label }}</NButton
@@ -282,23 +302,14 @@
                   }}</span>
                 </th>
                 <td
+                  :class="winRateMetric ? winRateClass(point.value) : undefined"
                   :title="point.interval ? intervalLabel(point) : undefined"
                   :tabindex="point.interval ? 0 : undefined"
                   :aria-label="point.interval ? intervalLabel(point) : undefined"
                 >
                   {{ point.value === null ? text('missing') : formatted(point.value) }}
                 </td>
-                <td>{{ point.validGames }}/{{ point.games }}</td>
-                <td>
-                  {{
-                    point.denominator === null
-                      ? '—'
-                      : text('exposure', {
-                          value: point.denominator,
-                          unit: displayUnit(point.denominatorUnit)
-                        })
-                  }}
-                </td>
+                <td>{{ point.validGames }}</td>
               </tr>
             </tbody>
           </table>
@@ -339,37 +350,45 @@ export function calculateTrendPlotHeight(
 <script setup lang="ts">
 import { useMemberAnalysisChampionMatch } from '../useMemberAnalysisChampionMatch'
 
-import { computed, h, ref, useId, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { computed, ref, useId, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { NButton, NInput, NInputNumber, NSelect, NPagination } from 'naive-ui'
+import MetricHelp from '../MetricHelp.vue'
+import ChampionSelect from '../components/ChampionSelect.vue'
+import MetricSelect from '../components/MetricSelect.vue'
+import MemberAnalysisSegments from '../components/MemberAnalysisSegments.vue'
+import MemberAnalysisAlert from '../components/MemberAnalysisAlert.vue'
+import MemberAnalysisEmpty from '../components/MemberAnalysisEmpty.vue'
+import MemberAnalysisLoading from '../components/MemberAnalysisLoading.vue'
+import { formatAxisTick, formatDecimal } from '../metric-defs'
 import {
-  NButton,
-  NInput,
-  NInputNumber,
-  NSelect,
-  NPagination,
-  useThemeVars,
-  type SelectOption
-} from 'naive-ui'
-import { useLeagueClientStore } from '@renderer-shared/shards/league-client/store'
-import { formatMetric } from '../metric-defs'
-import { renderRoleSelectLabel, renderRoleSelectTag } from '../role-select-label'
-import { trendMetrics, trendRequestKey, type TrendRequest, type TrendResult } from './domain'
+  formatMetricValue,
+  metricById,
+  metricHelp,
+  metricLaneDisabled,
+  metricName
+} from '../metrics'
+import { renderRoleSegmentLabel } from '../role-select-label'
+import { isWinRateKey, winRateClass } from '../visualization'
+import { trendAxisExtent, trendValueInRange, trendValueRange } from './axis'
+import {
+  trendMetrics,
+  isSquadTrend,
+  trendRequestKey,
+  type TrendMetric,
+  type TrendRequest,
+  type TrendResult
+} from './domain'
+import { trendKey, trendMetricId, trendMetricIds } from './metric-ids'
 
 export type TrendCopyKey =
   | 'patchNotesTitle'
-  | 'gapLegend'
-  | 'unitGames'
-  | 'unitMinutes'
-  | 'unitCount'
-  | 'unitGold'
-  | 'unitWeight'
-  | 'unitShare'
-  | 'unitCountPerGame'
-  | 'unitSeconds'
-  | 'unitRatio'
-  | 'method'
+  | 'referenceLine'
   | 'member'
   | 'role'
   | 'metric'
+  | 'metricScope'
+  | 'personalScope'
+  | 'teamScope'
   | 'champion'
   | 'filters'
   | 'patchFrom'
@@ -382,39 +401,25 @@ export type TrendCopyKey =
   | 'durationMax'
   | 'includeMembers'
   | 'excludeMembers'
-  | 'completeness'
-  | 'population'
-  | 'confounding'
-  | 'loading'
-  | 'stale'
-  | 'coverage'
-  | 'teamContext'
   | 'empty'
-  | 'axisNote'
+  | 'squadEmpty'
   | 'unit'
   | 'chart'
-  | 'wilson'
-  | 'uncertainty'
   | 'exactValues'
   | 'patch'
   | 'sample'
-  | 'denominator'
   | 'missing'
-  | 'exposure'
   | 'all'
   | 'blue'
   | 'red'
   | 'win'
   | 'loss'
-  | 'metricKnown'
   | 'axis'
   | 'time'
   | 'timeBucket'
   | 'day'
   | 'week'
   | 'month'
-  | 'timeAxisNote'
-  | 'unknownTimes'
 const props = defineProps<{
   request: TrendRequest
   result: TrendResult | null
@@ -427,29 +432,9 @@ const props = defineProps<{
   text: (key: TrendCopyKey, values?: Record<string, string | number>) => string
 }>()
 const emit = defineEmits<{ 'update:request': [request: TrendRequest] }>()
-const league = useLeagueClientStore()
-const { matchChampion } = useMemberAnalysisChampionMatch()
-const statusTheme = useThemeVars()
-const championSearchText = (value: string) => value.toLowerCase().replace(/[^a-z0-9\p{L}]/gu, '')
-// Display labels follow the same client game-data source as the hero pool.
-// Canonical option values remain stable as client language/resources change.
-const championLabels = computed(() => {
-  const labels = new Map<string, string>()
-  for (const champion of Object.values(league.gameData.champions)) {
-    if (!champion.name.trim()) continue
-    labels.set(championSearchText(champion.alias), champion.name)
-    labels.set(championSearchText(champion.name), champion.name)
-  }
-  return labels
-})
-const championOptions = computed(() =>
-  props.champions.map((option) => ({
-    ...option,
-    label: championLabels.value.get(championSearchText(option.value)) ?? option.value
-  }))
-)
-const filterChampion = (pattern: string, option: SelectOption) =>
-  matchChampion(pattern, String(option.value ?? ''), String(option.label ?? ''))
+const { championOption } = useMemberAnalysisChampionMatch()
+// Labels follow the client's names; canonical values stay stable as language/resources change.
+const championOptions = computed(() => props.champions.map(({ value }) => championOption(value)))
 const advanced = ref(false)
 const root = ref<HTMLElement | null>(null)
 const plotArea = ref<HTMLElement | null>(null)
@@ -526,38 +511,61 @@ const intervalLabel = (point: TrendResult['points'][number]) =>
   point.interval
     ? `${point.value === null ? props.text('missing') : formatted(point.value)} · 95%: ${formatted(point.interval.low)} – ${formatted(point.interval.high)}`
     : ''
-const displayUnit = (unit: string) => {
-  const keys: Record<string, TrendCopyKey> = {
-    games: 'unitGames',
-    minutes: 'unitMinutes',
-    count: 'unitCount',
-    gold: 'unitGold',
-    weight: 'unitWeight',
-    share: 'unitShare',
-    'count/game': 'unitCountPerGame',
-    seconds: 'unitSeconds',
-    ratio: 'unitRatio'
-  }
-  return keys[unit] ? props.text(keys[unit]) : unit
+// The metric's one name and i, as in every other picker; the scope switch says whose value it is.
+// The unit is in the i, not beside the heading (design-spec §4.7).
+function trendMetricLabel(metric: TrendMetric) {
+  const id = trendMetricId(metric.key)
+  return id ? metricName(id) : metric.key
 }
+const resultHelp = computed(() => (resultMetricId.value ? metricHelp(resultMetricId.value) : ''))
 const selectedBucket = ref<string | null>(null)
-const gapLegendId = useId()
+const referenceLegendId = useId()
 const page = ref(1)
 const visiblePoints = computed(
   () => props.result?.points.slice((page.value - 1) * 50, page.value * 50) ?? []
 )
+const legalRange = computed(() =>
+  props.result ? trendValueRange(props.result.metric) : { min: -Infinity, max: Infinity }
+)
+const plotPoints = computed(() =>
+  visiblePoints.value.map((point) =>
+    point.value === null || trendValueInRange(point.value, legalRange.value)
+      ? point
+      : { ...point, value: null }
+  )
+)
 const segments = computed(() =>
-  visiblePoints.value.flatMap((point, index) => {
-    const previous = visiblePoints.value[index - 1]
-    // A missing value is not an observed endpoint. Dashed spans only distinguish
-    // gaps between two real observations; they add no values or interactive marks.
-    if (!previous || previous.value === null || point.value === null) return []
-    return [{ key: point.bucketKey, from: index - 1, to: index, gap: !point.connectPrevious }]
+  plotPoints.value.flatMap((point, index) => {
+    const previous = plotPoints.value[index - 1]
+    // Missing values and unobserved intervals break the line (design-spec §6).
+    if (!previous || previous.value === null || point.value === null || !point.connectPrevious)
+      return []
+    return [{ key: point.bucketKey, from: index - 1, to: index }]
   })
 )
-const gapSegments = computed(() => segments.value.filter((segment) => segment.gap))
-const solidSegments = computed(() => segments.value.filter((segment) => !segment.gap))
+const referenceValue = computed(() => props.result?.metric.referenceValue)
+const winRateMetric = computed(() => isWinRateKey(props.result?.metric.key ?? ''))
+const referenceLabel = computed(() =>
+  referenceValue.value === undefined
+    ? null
+    : props.text('referenceLine', { value: referenceValue.value === 0 ? '0' : '50%' })
+)
+const chartDescription = computed(() => (referenceLabel.value ? referenceLegendId : undefined))
 const current = computed(() => props.result?.requestKey === trendRequestKey(props.request))
+// Reading, or showing a result for earlier selections while the new one is computed.
+const updating = computed(() => props.loading || Boolean(props.result && !current.value))
+const squadSelected = computed(() => isSquadTrend(props.request.metric))
+const metricScope = computed(() => (squadSelected.value ? 'team' : 'personal'))
+const scopeOptions = computed(() => [
+  { value: 'personal', label: props.text('personalScope') },
+  { value: 'team', label: props.text('teamScope') }
+])
+const rememberedMetric = { personal: 'player:winRate', team: 'squad:winRate' }
+function switchScope(scope: string | number) {
+  if ((scope !== 'personal' && scope !== 'team') || scope === metricScope.value) return
+  rememberedMetric[metricScope.value] = props.request.metric
+  update({ metric: rememberedMetric[scope] })
+}
 const metricAvailable = (metric: (typeof trendMetrics)[number], role: TrendRequest['role']) =>
   !(metric.scope === 'jungle' && role !== 'JUNGLE') &&
   !(metric.key.startsWith('player:laneGank') && role === 'JUNGLE')
@@ -565,13 +573,33 @@ const update = (change: Partial<TrendRequest>) => {
   const next = { ...props.request, ...change }
   const metric = trendMetrics.find((metric) => metric.key === next.metric)
   if (metric && !metricAvailable(metric, next.role)) next.metric = 'player:winRate'
+  if (squadSelected.value && !isSquadTrend(next.metric)) {
+    next.includeMemberIds = next.includeMemberIds.filter((id) => id !== next.memberId)
+    next.excludeMemberIds = next.excludeMemberIds.filter((id) => id !== next.memberId)
+  }
   emit('update:request', next)
+}
+// Segment events carry plain values; only the offered options become request fields.
+function selectRole(value: string | number) {
+  const role = props.roles.find((option) => option.value === value)?.value
+  if (role && role !== props.request.role) update({ role })
+}
+function selectAxis(value: string | number) {
+  if ((value === 'patch' || value === 'time') && value !== props.request.axis)
+    update({ axis: value })
+}
+function selectTimeBucket(value: string | number) {
+  if (
+    (value === 'day' || value === 'week' || value === 'month') &&
+    value !== props.request.timeBucket
+  )
+    update({ timeBucket: value })
 }
 const includeOptions = computed(() =>
   props.members.map((member) => ({
     ...member,
     disabled:
-      member.value === props.request.memberId ||
+      (!squadSelected.value && member.value === props.request.memberId) ||
       props.request.excludeMemberIds.includes(member.value)
   }))
 )
@@ -579,33 +607,21 @@ const excludeOptions = computed(() =>
   props.members.map((member) => ({
     ...member,
     disabled:
-      member.value === props.request.memberId ||
+      (!squadSelected.value && member.value === props.request.memberId) ||
       props.request.includeMemberIds.includes(member.value)
   }))
 )
-const metricOptions = computed(() =>
-  trendMetrics.map((metric) => ({
-    label: metric.label,
-    value: metric.key,
-    disabled: !metricAvailable(metric, props.request.role)
-  }))
-)
-const renderMetricLabel = (option: SelectOption, selected: boolean) => {
-  const label = String(option.label ?? '')
-  return selected
-    ? label
-    : h(
-        'span',
-        {
-          style: {
-            display: 'block',
-            whiteSpace: 'normal',
-            overflowWrap: 'anywhere',
-            maxWidth: 'min(520px, calc(100vw - 80px))'
-          }
-        },
-        label
+// 个人 offers every member metric; those the chosen lane rules out stay listed, greyed out.
+const laneDisabledMetrics = computed(() =>
+  squadSelected.value
+    ? []
+    : trendMetricIds.personal.filter((id) =>
+        metricLaneDisabled(metricById(id)!, props.request.role, 'member')
       )
+)
+function selectMetric(id: string) {
+  const key = trendKey(id, metricScope.value)
+  if (key) update({ metric: key })
 }
 const sideOptions = computed(() => [
   { label: props.text('all'), value: 'all' },
@@ -615,10 +631,6 @@ const sideOptions = computed(() => [
 const outcomeOptions = computed(() =>
   ['all', 'win', 'loss'].map((value) => ({ label: props.text(value as TrendCopyKey), value }))
 )
-const completenessOptions = computed(() => [
-  { label: props.text('all'), value: 'all' },
-  { label: props.text('metricKnown'), value: 'metric-known' }
-])
 const axisOptions = computed(() =>
   ['patch', 'time'].map((value) => ({ label: props.text(value as TrendCopyKey), value }))
 )
@@ -651,33 +663,45 @@ const visibleLabels = computed(() => {
   })
   return visible
 })
-const extent = computed(() => {
-  if (props.result?.metric.key.endsWith(':winRate')) return { min: 0, max: 1 }
-  const values =
-    props.result?.points.flatMap((point) => (point.value === null ? [] : [point.value])) ?? []
-  const min = Math.min(0, ...values),
-    max = Math.max(0, ...values)
-  const padding = (max - min) * 0.1 || 1
-  return { min: min < 0 ? min - padding : 0, max: max + padding }
-})
-const ticks = computed(() =>
-  Array.from(
-    { length: 5 },
-    (_, index) => extent.value.min + ((extent.value.max - extent.value.min) * index) / 4
-  )
+const extent = computed(() =>
+  props.result
+    ? trendAxisExtent(
+        props.result.metric,
+        props.result.points.map(({ value }) => value)
+      )
+    : { min: 0, max: 1 }
 )
-const y = (value: number) =>
-  plotHeight.value -
-  60 -
-  ((value - extent.value.min) / (extent.value.max - extent.value.min)) * (plotHeight.value - 80)
+const ticks = computed(() => {
+  const { min, max } = extent.value
+  return [min, min * 0.75 + max * 0.25, min / 2 + max / 2, min * 0.25 + max * 0.75, max]
+})
+const gridTicks = computed(() => ticks.value.filter((tick) => tick !== referenceValue.value))
+const y = (value: number) => {
+  const { min, max } = extent.value
+  const span = max - min
+  const ratio = Number.isFinite(span)
+    ? (value - min) / span
+    : (value / 2 - min / 2) / (max / 2 - min / 2)
+  return plotHeight.value - 60 - ratio * (plotHeight.value - 80)
+}
+// Each metric's one format (design-spec §4.7), as in its tables and details.
+const resultMetricId = computed(() => props.result && trendMetricId(props.result.metric.key))
 const formatted = (value: number) =>
-  formatMetric(value, props.result?.metric.format === 'int' ? 'num' : props.result?.metric.format)
+  resultMetricId.value ? formatMetricValue(resultMetricId.value, value) : String(value)
 const axisLabel = (value: number) => {
   const percent = props.result?.metric.format === 'pct' || props.result?.metric.format === 'pp'
   const scale = percent ? 100 : 1
-  const step = ((extent.value.max - extent.value.min) * scale) / 4
+  const step = (extent.value.max / 4 - extent.value.min / 4) * scale
   const digits = Math.min(10, Math.max(percent ? 1 : 0, Math.ceil(-Math.log10(step)) + 1))
-  return `${(value * scale).toFixed(digits)}${props.result?.metric.format === 'pct' ? '%' : ''}`
+  const format = props.result?.metric.format
+  const text = formatDecimal(value * scale, digits, format === 'pct' ? '%' : '')
+  // Whole-gold ticks group their digits (fractional steps keep their precision); durations
+  // read 分:秒.
+  return formatAxisTick(
+    value,
+    text,
+    digits === 0 || format === 'time' || format === 'minutes' ? format : undefined
+  )
 }
 const select = (patch: string) => {
   selectedBucket.value = selectedBucket.value === patch ? null : patch
@@ -708,8 +732,6 @@ watch(
 .version-trend.ma-workspace {
   /* Controls/headings already own their spacing; do not add shared panel gaps. */
   gap: 0;
-  max-width: 1160px;
-  margin-inline: auto;
   font-size: 14px;
   line-height: 1.5;
   color: var(--la-color-text-primary);
@@ -720,7 +742,7 @@ watch(
   align-items: end;
   gap: 8px 12px;
 }
-.controls label {
+.controls > :is(label, .segment-control) {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -729,51 +751,29 @@ watch(
   color: var(--la-color-text-secondary);
   font-size: 12px;
 }
+.controls > .segment-control {
+  width: auto;
+  min-width: 0;
+}
+/* Dropdowns take their kind's shared width; text and number fields keep 148. */
 .controls .metric-control {
-  width: 260px;
+  width: var(--ma-select-metric);
 }
-.controls .role-control {
-  width: 148px;
+.controls .member-control {
+  width: var(--ma-select-member);
 }
-.controls .axis-control,
-.controls .bucket-control {
-  width: 116px;
+.controls .champion-control {
+  width: var(--ma-select-champion);
+}
+.controls .side-control {
+  width: var(--ma-select-side);
+}
+.controls .outcome-control {
+  width: var(--ma-select-outcome);
 }
 .controls > .n-button {
   flex: none;
   align-self: end;
-}
-.trend-status-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin: 12px 0;
-  min-width: 0;
-}
-.trend-status-copy {
-  min-width: 0;
-  margin: 0;
-  font-family: v-bind('statusTheme.fontFamily');
-  font-size: 14px;
-  font-weight: 400;
-  line-height: 1.6;
-  color: var(--la-color-text-primary);
-  overflow-wrap: anywhere;
-}
-.trend-status-row > .trend-status-copy {
-  flex: 1 1 22rem;
-  max-width: 100%;
-}
-.trend-status-standalone {
-  margin: 12px 0;
-  color: var(--ma-muted);
-}
-.trend-status-action {
-  flex: none;
-}
-.trend-status-action :deep(.n-button) {
-  min-height: 32px;
 }
 .advanced {
   margin-top: 12px;
@@ -787,15 +787,22 @@ watch(
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 16px;
-  margin: 16px 0 8px;
+  /* Chart and exact values are separate blocks: 24 from the block above (design-spec §3.4). */
+  margin: 24px 0 8px;
 }
 .chart-heading {
   justify-content: flex-start;
   gap: 8px;
 }
+.trend-status-alert,
+.version-trend > :is(.ma-state-loading, .ma-state-empty) {
+  margin-top: 24px;
+}
+/* Beside the chart title without making the heading taller, so the retained chart never moves. */
+.chart-heading > .ma-state-loading {
+  height: 0;
+}
 h3 {
-  font-size: 14px;
-  font-weight: 600;
   margin: 0;
 }
 .unit {
@@ -820,8 +827,22 @@ svg {
 .grid line {
   stroke: var(--ma-grid);
 }
+/* Zero line 1px dashed; line 2, points 3 (selected 4) (design-spec §3.4 尺寸表, §6). */
 .grid .zero {
   stroke: var(--ma-grid-strong);
+  stroke-dasharray: 3 3;
+}
+.reference-line {
+  stroke: var(--ma-muted);
+  stroke-opacity: 0.75;
+}
+.reference-legend::before {
+  display: inline-block;
+  width: 18px;
+  border-top: 1px dashed var(--ma-muted);
+  margin-inline-end: 5px;
+  vertical-align: 0.25em;
+  content: '';
 }
 .axis {
   fill: var(--ma-muted);
@@ -834,11 +855,15 @@ svg {
 .point {
   fill: var(--la-color-link);
   stroke: var(--la-color-bg-primary);
-  stroke-width: 2;
+  stroke-width: 1;
 }
 .point.selected {
   stroke: var(--la-color-text-primary);
-  stroke-width: 3;
+  stroke-width: 2;
+}
+/* The visible point is small; this keeps the click target at 24×24 (design-spec §3.4). */
+.point-hit {
+  fill: transparent;
 }
 svg g[role='button'] {
   cursor: pointer;
@@ -848,7 +873,7 @@ svg g[role='button']:focus-visible {
 }
 svg g[role='button']:focus-visible .point {
   stroke: var(--la-color-text-primary);
-  stroke-width: 4;
+  stroke-width: 2;
 }
 svg g[role='button']:focus-visible text {
   text-decoration: underline;
@@ -871,13 +896,12 @@ thead th {
   top: 0;
   z-index: 1;
   background: var(--la-color-bg-primary);
-  font-weight: 500;
 }
 th:first-child {
   text-align: left;
 }
 tr.selected {
-  background: var(--ma-hover);
+  background: var(--ma-selected);
 }
 .bucket-patches {
   display: block;
@@ -891,7 +915,7 @@ td:focus-visible {
   outline-offset: 2px;
 }
 @media (max-width: 640px) {
-  .controls label {
+  .controls > label {
     width: 160px;
   }
   .controls .metric-control {

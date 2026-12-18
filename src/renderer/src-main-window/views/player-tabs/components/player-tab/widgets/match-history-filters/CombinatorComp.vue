@@ -6,6 +6,7 @@
     </div>
 
     <NDropdown
+      v-bind="dropdownProps"
       v-if="canInsertSibling"
       trigger="click"
       :options="siblingCombinators"
@@ -35,11 +36,7 @@ import { computed } from 'vue'
 import { useMatchHistoryFilterEditor } from './context'
 import { CombinatorNode } from './combinator-nodes'
 import { getScope } from './combinator-runtime'
-import {
-  createCombinatorNode,
-  getCombinatorComponent,
-  createCombinatorDropdownOptions
-} from './registry'
+import { useCombinatorEditorRegistry } from './registry'
 
 const props = defineProps<{
   node: CombinatorNode
@@ -47,6 +44,12 @@ const props = defineProps<{
 
 const { t } = useTranslation()
 const { nodeMap, insertSiblingWithOr } = useMatchHistoryFilterEditor()
+const {
+  dropdownProps,
+  getCombinatorComponent,
+  createCombinatorDropdownOptions,
+  createCombinatorNode
+} = useCombinatorEditorRegistry()
 
 const nodeComponent = computed(() => getCombinatorComponent(props.node.type))
 

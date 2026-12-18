@@ -17,6 +17,7 @@ import {
   ssrContextKey
 } from 'vue'
 import { useMemberAnalysisStore } from '@main-window/shards/member-analysis/store'
+import { i18next } from '@renderer-shared/i18n'
 import MatchesView from './MatchesView.vue'
 import MatchListPage from './MatchListPage.vue'
 
@@ -54,7 +55,7 @@ vi.mock('./MatchNativeDetails.vue', () => ({
 // Card data/loading is covered separately; this host exercises scope delivery.
 vi.mock('./MemberMatchOverview.vue', () => ({
   default: defineComponent({
-    props: ['game', 'expanded'],
+    props: ['game', 'expanded', 'timeLabel', 'expandLabel'],
     emits: ['toggle'],
     setup(props, { emit }) {
       const instance = ++mounts.summary
@@ -66,6 +67,8 @@ vi.mock('./MemberMatchOverview.vue', () => ({
           {
             'data-summary-game': props.game.gameId,
             'data-instance': instance,
+            'data-time': props.timeLabel,
+            'aria-label': props.expandLabel,
             'aria-expanded': props.expanded,
             onClick: () => emit('toggle')
           },
@@ -250,6 +253,37 @@ describe('multi-match scope delivers focus to the retained toolbar once', () => 
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
+  })
+
+  test('language switch refreshes match disclosure, local time and announcements without remounting', async () => {
+    const host = harness()
+    try {
+      await settled()
+      const summary = () => host.all().find((n) => n.props['data-summary-game'] === 1)!
+      const chineseTime = summary().props['data-time']
+      expect(summary().props['aria-label']).toContain('展开')
+      summary().props.onClick()
+      await settled()
+      expect(summary().props['aria-label']).toContain('收起')
+      const details = host.all().find((n) => n.props['data-detail-game'] === 1)
+      navigation.options.settled(null, 'located')
+      await settled()
+      const announcement = () => host.all().find((n) => n.props.role === 'status')!
+      expect(announcement().text).toContain('已定位')
+
+      await i18next.changeLanguage('en')
+      await settled()
+      expect(host.all().some((n) => n.props['aria-label'] === 'Match list')).toBe(true)
+      expect(summary().props['data-time']).not.toBe(chineseTime)
+      expect(summary().props['aria-label']).toBe(
+        `Collapse details for the match at ${summary().props['data-time']}`
+      )
+      expect(announcement().text).toContain('Match located')
+      expect(host.all().find((n) => n.props['data-detail-game'] === 1)).toBe(details)
+    } finally {
+      host.dispose()
+      await i18next.changeLanguage('zh-CN')
+    }
   })
   test('scrolls and focuses the retained connected toolbar, without expanding an arbitrary match', async () => {
     const host = harness()

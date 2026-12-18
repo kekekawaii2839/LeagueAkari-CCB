@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 
 // Private worker/main contract. Never part of a renderer IPC response.
@@ -9,3 +10,7 @@ export const ProfileIconLookupSchema = z
   })
   .strict()
 export type ProfileIconLookup = z.infer<typeof ProfileIconLookupSchema>
+
+export function profileIconIdentity(token: string, serverId: string, puuid: string): string {
+  return createHash('sha256').update(JSON.stringify([token, serverId, puuid])).digest('hex')
+}

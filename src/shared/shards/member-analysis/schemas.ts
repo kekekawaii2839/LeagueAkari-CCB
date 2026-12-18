@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { OpponentRanksSchema } from './opponent-ranks'
+import { signalFields } from './signal-fields'
 
 export const MEMBER_ANALYSIS_CONTRACT_VERSION = 1 as const
 export const MEMBER_ANALYSIS_DATA_VERSION = 5 as const
@@ -9,10 +10,12 @@ export const MemberAnalysisRoleSchema = z.enum(['TOP', 'JUNGLE', 'MIDDLE', 'BOTT
 export const MemberAnalysisSideSchema = z.enum(['Blue', 'Red'])
 
 const nullableFiniteNumber = z.number().finite().nullable()
+const signalCount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
 
 export const MemberAnalysisPlayerGameSchema = z
   .object({
     player: z.string().trim().min(1).max(96),
+    accountRiotId: z.string().trim().min(1).max(129).optional(),
     // Exact match-local identity; older derived rows remain readable without it.
     participantId: z.number().int().min(1).max(10).optional(),
     // Publication-scoped identity proof and latest available match profile icon.
@@ -29,6 +32,13 @@ export const MemberAnalysisPlayerGameSchema = z
       .max(Number.MAX_SAFE_INTEGER)
       .nullable()
       .optional(),
+    // Main-owned current primary avatar for a match played on a bound alternate.
+    primaryProfile: z
+      .object({
+        identity: z.string().regex(/^[a-f0-9]{64}$/),
+        iconId: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
+      })
+      .optional(),
     role: MemberAnalysisRoleSchema,
     champion: z.string().trim().min(1).max(64),
     minutes: z.number().finite().nonnegative(),
@@ -43,6 +53,9 @@ export const MemberAnalysisPlayerGameSchema = z
     goldShare: nullableFiniteNumber,
     cs: z.number().finite().nonnegative().nullable(),
     vision: z.number().finite().nonnegative().nullable(),
+    // Older published results have no SGP ping total, not a recorded zero.
+    pings: signalCount.nullable().optional(),
+    signalCounts: z.partialRecord(z.enum(signalFields), signalCount).optional(),
     wardsPlaced: z.number().int().nonnegative().nullable(),
     wardsKilled: z.number().int().nonnegative().nullable(),
     controlWards: z.number().int().nonnegative().nullable(),
@@ -180,7 +193,15 @@ export const MemberAnalysisGameSchema = z
         dragons: z.number().int().nonnegative().nullable(),
         barons: z.number().int().nonnegative().nullable(),
         dragonSouls: z.number().int().nonnegative().nullable(),
-        elderDragons: z.number().int().nonnegative().nullable()
+        elderDragons: z.number().int().nonnegative().nullable(),
+        // Later additive key: absent means not derived yet, null means not computable.
+        goldDiffEnd: nullableFiniteNumber.optional(),
+        // Later additive keys: the team's own objective ownership, whoever played jungle.
+        // Absent means not derived yet (readers use the jungle record); null means not
+        // computable, or for firstDragon also that no team took a dragon.
+        firstDragon: z.boolean().nullable().optional(),
+        voidgrubs: z.number().int().nonnegative().nullable().optional(),
+        heralds: z.number().int().nonnegative().nullable().optional()
       })
       .strict()
       .optional(),
@@ -192,6 +213,7 @@ export const MemberAnalysisGameSchema = z
       .strict()
       .optional(),
     roster: z.string().max(512),
+    sameTeamMemberCount: z.union([z.literal(3), z.literal(4)]).optional(),
     metricSemantics: z.enum(['current-v5', 'legacy-unknown']).optional(),
     // Additive, main-owned current snapshots; absent in legacy worker datasets.
     opponentRanks: OpponentRanksSchema.optional(),
@@ -246,6 +268,7 @@ export const LegacyMemberAnalysisPayloadSchema = z
 
 export const MemberAnalysisFiltersSchema = z
   .object({
+    minimumSameTeam: z.union([z.literal(3), z.literal(4), z.literal(5)]).optional(),
     outcome: z.enum(['all', 'win', 'loss']).default('all'),
     patch: z.string().max(32).default('all'),
     dateFrom: z.union([z.literal(''), z.iso.date()]).default(''),
@@ -312,7 +335,13 @@ export const MemberAnalysisCollectionAuditSchema = z
     sourceUnion: z.number().int().nonnegative(),
     sourceIntersection: z.number().int().nonnegative(),
     fivePresent: z.number().int().nonnegative(),
+    accountConflicts: z.number().int().nonnegative().optional(),
+    accountBindingFingerprint: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
     fiveSameTeam: z.number().int().nonnegative(),
+    sameTeamScopeVersion: z.literal(1).optional(),
     mapEligible: z.number().int().nonnegative(),
     queueEligible: z.number().int().nonnegative(),
     roleEligible: z.number().int().nonnegative(),
@@ -379,6 +408,15 @@ export const MemberAnalysisErrorSchema = z
   })
   .strict()
 
+const alternateAccountSchema = z
+  .object({
+    gameName: z.string().trim().min(1).max(96),
+    tagLine: z.string().trim().min(1).max(32)
+  })
+  .strict()
+
+export const MAX_MEMBER_ANALYSIS_ALTERNATE_ACCOUNTS = 3
+
 export const MemberAnalysisMemberSchema = z
   .object({
     serverId: z
@@ -386,9 +424,42 @@ export const MemberAnalysisMemberSchema = z
       .trim()
       .regex(/^[A-Za-z0-9_-]{1,64}$/),
     gameName: z.string().trim().min(1).max(96),
-    tagLine: z.string().trim().min(1).max(32)
+    tagLine: z.string().trim().min(1).max(32),
+    alternateAccounts: z
+      .array(alternateAccountSchema)
+      .max(MAX_MEMBER_ANALYSIS_ALTERNATE_ACCOUNTS)
+      .optional()
   })
   .strict()
+
+const memberRosterSchema = z
+  .array(MemberAnalysisMemberSchema)
+  .max(20)
+  .superRefine((members, context) => {
+    const seen = new Set<string>()
+    for (const [index, member] of members.entries()) {
+      for (const [accountIndex, account] of [
+        member,
+        ...(member.alternateAccounts ?? [])
+      ].entries()) {
+        const key = JSON.stringify([
+          member.serverId,
+          account.gameName.toLowerCase(),
+          account.tagLine.toLowerCase()
+        ])
+        if (seen.has(key)) {
+          context.addIssue({
+            code: 'custom',
+            message: 'Duplicate Riot ID on this server',
+            path: accountIndex
+              ? [index, 'alternateAccounts', accountIndex - 1, 'gameName']
+              : [index, 'gameName']
+          })
+        }
+        seen.add(key)
+      }
+    }
+  })
 
 export const MEMBER_ANALYSIS_DEFAULT_HISTORY_TAG = 'ranked'
 export const MemberAnalysisHistoryTagSchema = z
@@ -407,7 +478,7 @@ export const MemberAnalysisHistoryDepthSchema = z.union([
 export const MemberAnalysisSettingsSchema = z
   .object({
     enabled: z.boolean(),
-    members: z.array(MemberAnalysisMemberSchema).max(20),
+    members: memberRosterSchema,
     historyDepth: MemberAnalysisHistoryDepthSchema,
     scanLimitPerMember: z.number().int().min(100).max(5000),
     historyTag: MemberAnalysisHistoryTagSchema,
@@ -453,6 +524,8 @@ export const MemberAnalysisCapabilitiesSchema = z
         'getOverview',
         'getMatchDetails',
         'getMatchOverview',
+        'getTeamfightDiagnostics',
+        'getTeamfightOverviewMatch',
         'getRankObservationHistory',
         'refreshCurrentRanks',
         'cancelCurrentRankRefresh',
@@ -486,6 +559,19 @@ export const MemberAnalysisOverviewSchema = z
     gameCount: z.number().int().nonnegative(),
     playerCount: z.number().int().nonnegative(),
     collectionAudit: MemberAnalysisCollectionAuditSchema.nullable(),
+    accountBindingsOutdated: z.boolean().optional(),
+    alternateProfileIcons: z
+      .array(
+        z
+          .object({
+            member: z.string().min(3).max(129),
+            account: z.string().min(3).max(129),
+            iconId: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
+          })
+          .strict()
+      )
+      .max(20 * MAX_MEMBER_ANALYSIS_ALTERNATE_ACCOUNTS)
+      .optional(),
     games: z.array(MemberAnalysisGameSchema),
     pagination: z.object({ nextCursor: z.string().max(256).nullable() }).strict()
   })
@@ -526,6 +612,7 @@ export type MemberAnalysisLaneGankDeathEvent = z.infer<
 export type MemberAnalysisFilters = z.infer<typeof MemberAnalysisFiltersSchema>
 export type MemberAnalysisSettings = z.infer<typeof MemberAnalysisSettingsSchema>
 export type MemberAnalysisSettingsUpdate = z.infer<typeof MemberAnalysisUpdateSettingsRequestSchema>
+export type MemberAnalysisMember = z.infer<typeof MemberAnalysisMemberSchema>
 export type MemberAnalysisStorageStatus = z.infer<typeof MemberAnalysisStorageStatusSchema>
 export type MemberAnalysisCleanupPreview = z.infer<typeof MemberAnalysisCleanupPreviewSchema>
 export type MemberAnalysisCapabilities = z.infer<typeof MemberAnalysisCapabilitiesSchema>

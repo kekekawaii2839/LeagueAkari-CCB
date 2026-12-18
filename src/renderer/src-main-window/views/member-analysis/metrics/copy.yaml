@@ -1,0 +1,684 @@
+zh-CN:
+  group_top: 胜率
+  group_core: 核心表现
+  group_combat: 击杀与死亡
+  group_efficiency: 输出与经济
+  group_lane: 对线发育
+  group_skirmish: 交锋与先手
+  group_vision: 视野
+  group_utility: 承伤与支援
+  group_objectives: 推塔与资源
+  group_gankDeaths: 被抓统计
+  group_jungleOpening: 开野与首轮
+  group_jungleGank: 早期抓人与方向
+  group_jungleObjectives: 资源控制
+  group_early: 前期差值
+  group_basic: 基础与资源
+  group_conversion: 击杀后的兑现
+  group_deathCost: 死亡代价
+  group_fights: 资源团
+  group_trade: 跨图交换
+  group_signals: 信号
+  group_championPool: 英雄池
+  group_synergy: 同队偏差
+  group_championTier: 英雄 Tier
+  group_opponentRanks: 对手段位
+  group_teamfight: 团战
+  group_scatter: 指标对比
+  group_sample: 场次
+  name_winRate: 胜率
+  help_winRate: 胜场数 ÷ 场次。
+  name_kda: KDA
+  help_kda: （击杀 + 助攻）÷ 死亡，死亡为 0 时按 1 计。
+  name_kp: 参团率
+  help_kp: 参与击杀数 ÷ 团队击杀数，按对局平均。
+  name_gd15: 对位经济差@15
+  help_gd15: 15 分钟时己方减对位的经济，单位金币。
+  name_killsPG: 场均击杀
+  help_killsPG: 每场击杀数。
+  name_deathsPG: 场均死亡
+  help_deathsPG: 每场死亡数。
+  name_assistsPG: 场均助攻
+  help_assistsPG: 每场助攻数。
+  name_killShare: 击杀占比
+  help_killShare: 个人击杀数 ÷ 团队击杀数。
+  name_deathShare: 死亡占比
+  help_deathShare: 个人死亡数 ÷ 团队死亡数。
+  name_dpm: 分均英雄伤害
+  help_dpm: 每分钟对英雄造成的伤害。
+  name_damageShare: 伤害占比
+  help_damageShare: 个人英雄伤害 ÷ 团队英雄伤害，按对局平均。
+  name_gpm: 分均经济
+  help_gpm: 每分钟获得的经济，单位金币。
+  name_goldShare: 经济占比
+  help_goldShare: 个人经济 ÷ 团队经济，按对局平均。
+  name_damageConversion: 伤害转化率
+  help_damageConversion: 伤害占比 ÷ 经济占比；100% 表示两者相同。
+  name_damagePerGold: 单位经济伤害
+  help_damagePerGold: 对英雄造成的伤害 ÷ 获得的经济。
+  name_cspm: 分均补刀
+  help_cspm: 每分钟补刀数。
+  name_gd10: 对位经济差@10
+  help_gd10: 10 分钟时己方减对位的经济，单位金币。
+  name_csd15: 补刀差@15
+  help_csd15: 15 分钟时己方减对位的补刀数。
+  name_xpd15: 经验差@15
+  help_xpd15: 15 分钟时己方减对位的经验值。
+  name_damageDiff15: 英雄伤害差@15
+  help_damageDiff15: 15 分钟前己方减对位的英雄伤害。
+  name_soloDiff15: 单杀差@15
+  help_soloDiff15: 15 分钟前单杀对位的次数减被对位单杀的次数。
+  name_soloKillsPG: 场均单杀
+  help_soloKillsPG: 每场单杀次数。
+  name_fbRate: 一血参与率
+  help_fbRate: 参与本方一血击杀的对局占比。
+  name_counter: OP.GG 线杀率差
+  help_counter: 按 OP.GG 对位数据的线杀率差，单位百分点。
+  name_counterMean: 两人 OP.GG 线杀率差
+  help_counterMean: 两人 OP.GG 线杀率差的平均，单位百分点。
+  name_vspm: 分均视野得分
+  help_vspm: 每分钟视野得分。
+  name_wpm: 分均放置守卫
+  help_wpm: 每分钟放置的守卫数。
+  name_wcpm: 分均排除守卫
+  help_wcpm: 每分钟排除的守卫数。
+  name_cwpm: 分均购买控制守卫
+  help_cwpm: 每分钟购买的控制守卫数。
+  name_takenShare: 承伤占比
+  help_takenShare: 个人承受伤害 ÷ 团队承受伤害，按对局平均。
+  name_damageTakenPM: 分均承伤
+  help_damageTakenPM: 每分钟承受的伤害。
+  name_damageTakenPerDeath: 每死承伤
+  help_damageTakenPerDeath: 承受的总伤害 ÷ 死亡次数。
+  name_mitigatedPM: 分均减伤
+  help_mitigatedPM: 每分钟自身减免的伤害。
+  name_healPM: 分均队友治疗
+  help_healPM: 每分钟为队友恢复的生命值。
+  name_shieldPM: 分均队友护盾
+  help_shieldPM: 每分钟为队友提供的护盾值。
+  name_ccPM: 分均控制时长
+  help_ccPM: 每分钟对敌方英雄造成的控制时长，单位秒。
+  name_objectiveDamagePM: 分均目标伤害
+  help_objectiveDamagePM: 每分钟对建筑和史诗野怪造成的伤害，不含英雄伤害。
+  name_turretDamagePM: 分均塔伤
+  help_turretDamagePM: 每分钟对防御塔造成的伤害。
+  name_ftRate: 一塔参与率
+  help_ftRate: 参与摧毁本方第一座防御塔的对局占比。
+  name_laneGankDeathsPG: 场均被抓死亡
+  help_laneGankDeathsPG: 每场 14:00 前在本路被敌方打野参与击杀的次数。
+  name_laneGankDeaths: 被抓死亡次数
+  help_laneGankDeaths: 14:00 前在本路被敌方打野参与击杀的次数。
+  name_laneGankBefore3: 0–3 分钟被抓次数
+  help_laneGankBefore3: 0–3 分钟在本路被敌方打野参与击杀的次数。
+  name_laneGankMinute3: 3–4 分钟被抓次数
+  help_laneGankMinute3: 3–4 分钟在本路被敌方打野参与击杀的次数。
+  name_laneGankMinute4: 4–5 分钟被抓次数
+  help_laneGankMinute4: 4–5 分钟在本路被敌方打野参与击杀的次数。
+  name_laneGankMinute5To10: 5–10 分钟被抓次数
+  help_laneGankMinute5To10: 5–10 分钟在本路被敌方打野参与击杀的次数。
+  name_laneGankMinute10To14: 10–14 分钟被抓次数
+  help_laneGankMinute10To14: 10–14 分钟在本路被敌方打野参与击杀的次数。
+  name_laneGankAffectedRate: 被抓死亡对局率
+  help_laneGankAffectedRate: 14:00 前至少被抓一次的对局占比。
+  name_laneGankAffectedGames: 被抓死亡对局数
+  help_laneGankAffectedGames: 14:00 前至少被抓一次的对局数。
+  name_ownStartRate: 己方野区开率
+  help_ownStartRate: 首个营地在己方野区的对局占比。
+  name_invadeStartRate: 入侵开野率
+  help_invadeStartRate: 首个营地在敌方野区的对局占比。
+  name_redStartRate: 红开率
+  help_redStartRate: 首个营地为红 BUFF 的对局占比。
+  name_blueStartRate: 蓝开率
+  help_blueStartRate: 首个营地为蓝 BUFF 的对局占比。
+  name_grompStartRate: 魔沼蛙开率
+  help_grompStartRate: 首个营地为魔沼蛙的对局占比。
+  name_raptorsStartRate: F6开率
+  help_raptorsStartRate: 首个营地为 F6 的对局占比。
+  name_wolvesStartRate: 三狼开率
+  help_wolvesStartRate: 首个营地为三狼的对局占比。
+  name_krugsStartRate: 石甲虫开率
+  help_krugsStartRate: 首个营地为石甲虫的对局占比。
+  name_level3GankRate: 3级抓人率
+  help_level3GankRate: 3 分钟时为 3 级且已参与交战的对局占比。
+  name_level4GankRate: 4级抓人率
+  help_level4GankRate: 3–4 分钟间参与交战的对局占比。
+  name_topGanksPG: 场均上路抓人
+  help_topGanksPG: 14 分钟内每场参与上路击杀或助攻的次数。
+  name_midGanksPG: 场均中路抓人
+  help_midGanksPG: 14 分钟内每场参与中路击杀或助攻的次数。
+  name_botGanksPG: 场均下路抓人
+  help_botGanksPG: 14 分钟内每场参与下路击杀或助攻的次数。
+  name_topZoneRate: 上半区亲和度
+  help_topZoneRate: 前 14 分钟在上半区活动的占比。
+  name_midZoneRate: 中路亲和度
+  help_midZoneRate: 前 14 分钟在中路活动的占比。
+  name_botZoneRate: 下半区亲和度
+  help_botZoneRate: 前 14 分钟在下半区活动的占比。
+  name_firstDragonRate: 首龙控制率
+  help_firstDragonRate: 首条小龙由我方取得的对局占比。
+  name_soloDragonsPG: 场均独控小龙
+  help_soloDragonsPG: 打野补掉且无队友助攻的小龙，按场平均。
+  name_voidgrubsPG: 场均巢虫
+  help_voidgrubsPG: 我方每场击杀的虚空巢虫数。
+  name_heraldsPG: 场均先锋
+  help_heraldsPG: 我方每场击杀的峡谷先锋数。
+  name_gold15: 团队经济差@15
+  help_gold15: 五个分路 15 分钟对位经济差之和，单位金币。
+  name_upperGold15: 上半区经济差@15
+  help_upperGold15: 上野中三路 15 分钟己方减敌方的经济，单位金币。
+  name_botGold15: 下半区经济差@15
+  help_botGold15: 下辅两路 15 分钟己方减敌方的经济，单位金币。
+  name_gold20: 团队经济差@20
+  help_gold20: 20 分钟时己方减敌方的经济，单位金币。
+  name_tower20Diff: 防御塔差@20
+  help_tower20Diff: 20 分钟前己方减敌方摧毁的防御塔数。
+  name_objectiveFight15: 资源团净击杀@15
+  help_objectiveFight15: 15 分钟前资源附近己方击杀数减死亡数。
+  name_dragon15: 小龙差@15
+  help_dragon15: 15 分钟前己方减敌方取得的小龙数。
+  name_grub15: 巢虫差@15
+  help_grub15: 15 分钟前己方减敌方取得的虚空巢虫数。
+  name_gameDuration: 对局时长
+  help_gameDuration: 对局时长，按场平均。
+  name_bloodiness: 血腥程度
+  help_bloodiness: 双方总击杀 ÷ 对局分钟数。
+  name_firstDragonTime: 首条小龙时间
+  help_firstDragonTime: 己方首条小龙的游戏时间，按有记录的场次计算。
+  name_firstTowerTime: 首座防御塔时间
+  help_firstTowerTime: 己方首座防御塔的游戏时间，按有记录的场次计算。
+  name_teamDragonsPG: 场均小龙
+  help_teamDragonsPG: 己方每场击杀的小龙数。
+  name_teamBaronsPG: 场均大龙
+  help_teamBaronsPG: 己方每场击杀的纳什男爵数。
+  name_teamDragonSoulsPG: 场均龙魂
+  help_teamDragonSoulsPG: 己方每场获得的龙魂数。
+  name_teamElderDragonsPG: 场均远古龙
+  help_teamElderDragonsPG: 己方每场击杀的远古龙数。
+  name_teamGoldDiffEnd: 终局经济差
+  help_teamGoldDiffEnd: 对局结束时己方减敌方的经济，单位金币。
+  name_killConversionRate: 总兑现率
+  help_killConversionRate: 击杀后取得资源或防御塔的击杀波次占比。
+  name_killToEpicRate: 转资源率
+  help_killToEpicRate: 击杀后取得史诗资源的击杀波次占比。
+  name_killToTowerRate: 转推塔率
+  help_killToTowerRate: 击杀后取得防御塔的击杀波次占比。
+  name_conversionDelaySec: 平均延迟
+  help_conversionDelaySec: 从击杀到取得资源或防御塔的平均间隔。
+  name_killEpisodes: 击杀波次
+  help_killEpisodes: 己方取得击杀的波次数。
+  name_convertedKillEpisodes: 兑现波次
+  help_convertedKillEpisodes: 击杀后取得资源或防御塔的波次数。
+  name_killToEpicEpisodes: 转资源波次
+  help_killToEpicEpisodes: 击杀后取得史诗资源的波次数。
+  name_killToTowerEpisodes: 转推塔波次
+  help_killToTowerEpisodes: 击杀后取得防御塔的波次数。
+  name_highCostDeathRate: 高代价死亡率
+  help_highCostDeathRate: 造成明显资源损失的阵亡波次占比。
+  name_deathCostPointsPG: 场均代价点
+  help_deathCostPointsPG: 死亡后丢失资源、塔和镀层的加权点数，按场平均。
+  name_deathCostEpicsPG: 场均丢资源
+  help_deathCostEpicsPG: 死亡后丢失的史诗资源，按场平均。
+  name_deathCostTowersPG: 场均丢塔
+  help_deathCostTowersPG: 死亡后丢失的防御塔，按场平均。
+  name_shutdownBountyLostPG: 场均终结赏金
+  help_shutdownBountyLostPG: 死亡丢失的终结赏金，按场平均，单位金币。
+  name_deathEpisodes: 阵亡波次
+  help_deathEpisodes: 己方出现阵亡的波次数。
+  name_highCostDeathEpisodes: 高代价阵亡波次
+  help_highCostDeathEpisodes: 造成明显资源损失的阵亡波次数。
+  name_cleanObjectiveRate: 干净资源率
+  help_cleanObjectiveRate: 不需团战就取得的资源占全部取得资源的比例。
+  name_objectiveFightWinRate: 资源团胜率
+  help_objectiveFightWinRate: 资源附近团战的获胜比例。
+  name_objectivesTaken: 取得资源
+  help_objectivesTaken: 取得史诗资源的次数。
+  name_cleanObjectives: 干净资源次数
+  help_cleanObjectives: 不需团战就取得资源的次数。
+  name_objectiveFightSamples: 资源团次数
+  help_objectiveFightSamples: 资源附近发生团战的次数。
+  name_objectiveFightWins: 资源团获胜次数
+  help_objectiveFightWins: 资源附近团战获胜的次数。
+  name_crossMapTradeRate: 交换率
+  help_crossMapTradeRate: 敌方拿资源时我方在别处取得收益的占比。
+  name_tradeDelaySec: 交换延迟
+  help_tradeDelaySec: 我方收益与敌方资源的时间差，负数为提前交换。
+  name_enemyObjectives: 敌方资源事件
+  help_enemyObjectives: 敌方取得史诗资源的次数。
+  name_tradedEnemyObjectives: 跨图交换次数
+  help_tradedEnemyObjectives: 敌方拿资源时我方在别处取得收益的次数。
+  name_pingsPG: 场均信号
+  help_pingsPG: 每场发出的信号次数。
+  name_allInPings: 场均开团信号
+  help_allInPings: 每场发出的开团信号次数。
+  name_assistMePings: 场均请求协助信号
+  help_assistMePings: 每场发出的请求协助信号次数。
+  name_basicPings: 场均基础信号
+  help_basicPings: 每场发出的基础信号次数。
+  name_commandPings: 场均命令信号
+  help_commandPings: 每场发出的命令信号次数。
+  name_dangerPings: 场均危险信号
+  help_dangerPings: 每场发出的危险信号次数。
+  name_enemyMissingPings: 场均敌人消失信号
+  help_enemyMissingPings: 每场发出的敌人消失信号次数。
+  name_enemyVisionPings: 场均敌方视野信号
+  help_enemyVisionPings: 每场发出的敌方视野信号次数。
+  name_getBackPings: 场均后退信号
+  help_getBackPings: 每场发出的后退信号次数。
+  name_holdPings: 场均等待信号
+  help_holdPings: 每场发出的等待信号次数。
+  name_needVisionPings: 场均需要视野信号
+  help_needVisionPings: 每场发出的需要视野信号次数。
+  name_onMyWayPings: 场均正在路上信号
+  help_onMyWayPings: 每场发出的正在路上信号次数。
+  name_pushPings: 场均推进信号
+  help_pushPings: 每场发出的推进信号次数。
+  name_retreatPings: 场均撤退信号
+  help_retreatPings: 每场发出的撤退信号次数。
+  name_visionClearedPings: 场均视野清除信号
+  help_visionClearedPings: 每场发出的视野清除信号次数。
+  name_championPickRate: 英雄选取率
+  help_championPickRate: 成员在该分路选用该英雄的对局占比。
+  name_championWinRate: 英雄胜率
+  help_championWinRate: 成员使用该英雄的胜率。
+  name_championGames: 英雄对局数
+  help_championGames: 成员使用该英雄的对局数。
+  name_championWins: 英雄胜局数
+  help_championWins: 成员使用该英雄获胜的对局数。
+  name_championBlueGames: 英雄蓝方对局数
+  help_championBlueGames: 成员在蓝方使用该英雄的对局数。
+  name_championBlueWins: 英雄蓝方胜局数
+  help_championBlueWins: 成员在蓝方使用该英雄获胜的对局数。
+  name_championRedGames: 英雄红方对局数
+  help_championRedGames: 成员在红方使用该英雄的对局数。
+  name_championRedWins: 英雄红方胜局数
+  help_championRedWins: 成员在红方使用该英雄获胜的对局数。
+  name_synergyBaseline: 两人各自胜率
+  help_synergyBaseline: 两名成员各自胜率的平均。
+  name_synergyObservedDifference: 同队胜率差
+  help_synergyObservedDifference: 两人同队时的胜率减两人各自胜率，单位百分点。
+  name_tierPickRate: Tier 选取率
+  help_tierPickRate: 该英雄在该分路的选取率。
+  name_tierWinRate: Tier 胜率
+  help_tierWinRate: 该英雄在该分路的胜率。
+  name_tierScore: Tier 得分
+  help_tierScore: 英雄 Tier 按胜率和选取率算出的得分。
+  name_tierGrade: Tier 档次
+  help_tierGrade: 英雄 Tier 的分档，0 为 OP。
+  name_rankTierAppearances: 对手段位出现次数
+  help_rankTierAppearances: 该段位在对手中出现的次数。
+  name_rankTierWinRate: 对阵该段位胜率
+  help_rankTierWinRate: 对手中有该段位时的胜率。
+  name_rankRatedGames: 有对手段位的对局数
+  help_rankRatedGames: 查到对手段位的对局数。
+  name_rankProvisional: 对手定级中人数
+  help_rankProvisional: 正在定级的对手人次。
+  name_rankUnranked: 对手未定级人数
+  help_rankUnranked: 没有段位的对手人次。
+  name_fightWaves: 团战波数
+  help_fightWaves: 所选时段的团战次数。
+  name_fightWavesPerGame: 场均团战波数
+  help_fightWavesPerGame: 所选时段每场的团战次数。
+  name_fightAverageKillDiff: 团战平均击杀差
+  help_fightAverageKillDiff: 所选时段每波团战己方减敌方击杀数的平均。
+  name_fightAhead: 击杀领先团战波数
+  help_fightAhead: 所选时段己方击杀多于敌方的团战次数。
+  name_fightEven: 击杀持平团战波数
+  help_fightEven: 所选时段双方击杀相同的团战次数。
+  name_fightBehind: 击杀落后团战波数
+  help_fightBehind: 所选时段己方击杀少于敌方的团战次数。
+  name_scatterPearson: 相关系数
+  help_scatterPearson: −1 到 1，越接近 1 两项越一起变大，越接近 −1 越一个大另一个小。
+  name_scatterSlope: 趋势线斜率
+  help_scatterSlope: 横轴每增加 1，纵轴平均变化的量。
+  name_scatterRSquared: 解释程度
+  help_scatterRSquared: 0 到 1，越大表示横轴越能说明纵轴的变化。
+  name_scatterLogisticFit: 相关程度
+  help_scatterLogisticFit: 0 到 1，越大表示这项指标和胜负关系越大。
+  name_games: 场次
+  help_games: 当前条件下的对局数。
+  name_laneGankEligibleGames: 被抓统计有效场次
+  help_laneGankEligibleGames: 能判断敌方打野的对局数。
+  name_versionGames: 版本场次
+  help_versionGames: 该版本的对局数。
+en:
+  group_top: Win rate
+  group_core: Core performance
+  group_combat: Kills and deaths
+  group_efficiency: Damage and economy
+  group_lane: Laning
+  group_skirmish: Combat and first plays
+  group_vision: Vision
+  group_utility: Damage taken and utility
+  group_objectives: Turrets and objectives
+  group_gankDeaths: Gank deaths
+  group_jungleOpening: Opening and first clear
+  group_jungleGank: Early ganks and pathing
+  group_jungleObjectives: Objective control
+  group_early: Early game differences
+  group_basic: Overview and objectives
+  group_conversion: Kill conversions
+  group_deathCost: Death costs
+  group_fights: Objective fights
+  group_trade: Cross-map trades
+  group_signals: Signals
+  group_championPool: Champion pools
+  group_synergy: Teammate differences
+  group_championTier: Champion tiers
+  group_opponentRanks: Opponent ranks
+  group_teamfight: Teamfights
+  group_scatter: Metric comparison
+  group_sample: Games
+  name_winRate: Win rate
+  help_winRate: Wins divided by games.
+  name_kda: KDA
+  help_kda: (Kills + assists) ÷ deaths, counting zero deaths as 1.
+  name_kp: Kill participation
+  help_kp: Kills participated in ÷ team kills, averaged over games.
+  name_gd15: Lane gold difference @15
+  help_gd15: Gold minus the lane opponent's at 15 minutes, in gold.
+  name_killsPG: Kills per game
+  help_killsPG: Kills per game.
+  name_deathsPG: Deaths per game
+  help_deathsPG: Deaths per game.
+  name_assistsPG: Assists per game
+  help_assistsPG: Assists per game.
+  name_killShare: Kill share
+  help_killShare: Individual kills ÷ team kills.
+  name_deathShare: Death share
+  help_deathShare: Individual deaths ÷ team deaths.
+  name_dpm: Champion damage per minute
+  help_dpm: Damage dealt to champions per minute.
+  name_damageShare: Damage share
+  help_damageShare: Individual champion damage ÷ team champion damage, averaged over games.
+  name_gpm: Gold per minute
+  help_gpm: Gold earned per minute.
+  name_goldShare: Gold share
+  help_goldShare: Individual gold ÷ team gold, averaged over games.
+  name_damageConversion: Damage conversion
+  help_damageConversion: Damage share ÷ gold share; 100% means they are equal.
+  name_damagePerGold: Damage per gold
+  help_damagePerGold: Damage dealt to champions ÷ gold earned.
+  name_cspm: CS per minute
+  help_cspm: Creep score per minute.
+  name_gd10: Lane gold difference @10
+  help_gd10: Gold minus the lane opponent's at 10 minutes, in gold.
+  name_csd15: CS difference @15
+  help_csd15: Creep score minus the lane opponent's at 15 minutes.
+  name_xpd15: XP difference @15
+  help_xpd15: Experience minus the lane opponent's at 15 minutes.
+  name_damageDiff15: Champion damage difference @15
+  help_damageDiff15: Champion damage minus the lane opponent's by 15 minutes.
+  name_soloDiff15: Solo-kill difference @15
+  help_soloDiff15: Solo kills on the lane opponent minus solo deaths to them by 15 minutes.
+  name_soloKillsPG: Solo kills per game
+  help_soloKillsPG: Solo kills per game.
+  name_fbRate: First blood participation
+  help_fbRate: Share of games with a part in your team's first blood.
+  name_counter: OP.GG lane kill-rate difference
+  help_counter: Lane kill-rate difference from OP.GG matchup data, in percentage points.
+  name_counterMean: Pair OP.GG lane kill-rate difference
+  help_counterMean: Mean of the two members' OP.GG lane kill-rate differences, in percentage points.
+  name_vspm: Vision score per minute
+  help_vspm: Vision score per minute.
+  name_wpm: Wards placed per minute
+  help_wpm: Wards placed per minute.
+  name_wcpm: Wards cleared per minute
+  help_wcpm: Wards cleared per minute.
+  name_cwpm: Control wards per minute
+  help_cwpm: Control wards purchased per minute.
+  name_takenShare: Damage taken share
+  help_takenShare: Individual damage taken ÷ team damage taken, averaged over games.
+  name_damageTakenPM: Damage taken per minute
+  help_damageTakenPM: Damage taken per minute.
+  name_damageTakenPerDeath: Damage taken per death
+  help_damageTakenPerDeath: Total damage taken ÷ deaths.
+  name_mitigatedPM: Damage mitigated per minute
+  help_mitigatedPM: Damage mitigated per minute.
+  name_healPM: Ally healing per minute
+  help_healPM: Health restored to teammates per minute.
+  name_shieldPM: Ally shielding per minute
+  help_shieldPM: Shields given to teammates per minute.
+  name_ccPM: Crowd control per minute
+  help_ccPM: Crowd control applied to enemy champions per minute, in seconds.
+  name_objectiveDamagePM: Objective damage per minute
+  help_objectiveDamagePM: Damage to structures and epic monsters per minute, excluding champion damage.
+  name_turretDamagePM: Turret damage per minute
+  help_turretDamagePM: Damage to turrets per minute.
+  name_ftRate: First turret participation
+  help_ftRate: Share of games with a part in destroying your team's first turret.
+  name_laneGankDeathsPG: Gank deaths per game
+  help_laneGankDeathsPG: Deaths before 14:00 in the lane involving the enemy jungler, per game.
+  name_laneGankDeaths: Gank deaths
+  help_laneGankDeaths: Deaths before 14:00 in the lane involving the enemy jungler.
+  name_laneGankBefore3: Gank deaths at 0–3 min
+  help_laneGankBefore3: Deaths in the lane involving the enemy jungler at 0–3 minutes.
+  name_laneGankMinute3: Gank deaths at 3–4 min
+  help_laneGankMinute3: Deaths in the lane involving the enemy jungler at 3–4 minutes.
+  name_laneGankMinute4: Gank deaths at 4–5 min
+  help_laneGankMinute4: Deaths in the lane involving the enemy jungler at 4–5 minutes.
+  name_laneGankMinute5To10: Gank deaths at 5–10 min
+  help_laneGankMinute5To10: Deaths in the lane involving the enemy jungler at 5–10 minutes.
+  name_laneGankMinute10To14: Gank deaths at 10–14 min
+  help_laneGankMinute10To14: Deaths in the lane involving the enemy jungler at 10–14 minutes.
+  name_laneGankAffectedRate: Share of games with gank deaths
+  help_laneGankAffectedRate: Share of games with at least one gank death before 14:00.
+  name_laneGankAffectedGames: Games with gank deaths
+  help_laneGankAffectedGames: Games with at least one gank death before 14:00.
+  name_ownStartRate: Own-jungle start rate
+  help_ownStartRate: Share of games starting at a camp in your own jungle.
+  name_invadeStartRate: Invade start rate
+  help_invadeStartRate: Share of games starting at a camp in the enemy jungle.
+  name_redStartRate: Red buff start rate
+  help_redStartRate: Share of games starting at the red buff.
+  name_blueStartRate: Blue buff start rate
+  help_blueStartRate: Share of games starting at the blue buff.
+  name_grompStartRate: Gromp start rate
+  help_grompStartRate: Share of games starting at Gromp.
+  name_raptorsStartRate: Raptors start rate
+  help_raptorsStartRate: Share of games starting at the raptors.
+  name_wolvesStartRate: Wolves start rate
+  help_wolvesStartRate: Share of games starting at the wolves.
+  name_krugsStartRate: Krugs start rate
+  help_krugsStartRate: Share of games starting at the krugs.
+  name_level3GankRate: Level 3 gank rate
+  help_level3GankRate: Share of games at level 3 with a fight joined by 3 minutes.
+  name_level4GankRate: Level 4 gank rate
+  help_level4GankRate: Share of games with a fight joined between 3 and 4 minutes.
+  name_topGanksPG: Top ganks per game
+  help_topGanksPG: Kills or assists in the top lane within 14 minutes, per game.
+  name_midGanksPG: Mid ganks per game
+  help_midGanksPG: Kills or assists in the mid lane within 14 minutes, per game.
+  name_botGanksPG: Bot ganks per game
+  help_botGanksPG: Kills or assists in the bot lane within 14 minutes, per game.
+  name_topZoneRate: Upper-zone share
+  help_topZoneRate: Share of the first 14 minutes spent in the upper half.
+  name_midZoneRate: Middle-zone share
+  help_midZoneRate: Share of the first 14 minutes spent around mid.
+  name_botZoneRate: Lower-zone share
+  help_botZoneRate: Share of the first 14 minutes spent in the lower half.
+  name_firstDragonRate: First dragon control
+  help_firstDragonRate: Share of games in which your team took the first dragon.
+  name_soloDragonsPG: Solo dragons per game
+  help_soloDragonsPG: Dragons the jungler last-hit with no assisting teammate, per game.
+  name_voidgrubsPG: Voidgrubs per game
+  help_voidgrubsPG: Voidgrubs your team killed per game.
+  name_heraldsPG: Heralds per game
+  help_heraldsPG: Rift Heralds your team killed per game.
+  name_gold15: Team gold difference @15
+  help_gold15: Sum of the five lane gold differences at 15 minutes, in gold.
+  name_upperGold15: Top-side gold difference @15
+  help_upperGold15: Top, jungle and mid gold minus the enemy's at 15 minutes, in gold.
+  name_botGold15: Bot-side gold difference @15
+  help_botGold15: Bot and support gold minus the enemy's at 15 minutes, in gold.
+  name_gold20: Team gold difference @20
+  help_gold20: Team gold minus enemy gold at 20 minutes, in gold.
+  name_tower20Diff: Turret difference @20
+  help_tower20Diff: Turrets destroyed by your team minus the enemy's by 20 minutes.
+  name_objectiveFight15: Net objective-fight kills @15
+  help_objectiveFight15: Your kills minus deaths near objectives by 15 minutes.
+  name_dragon15: Dragon difference @15
+  help_dragon15: Your dragons minus the enemy's by 15 minutes.
+  name_grub15: Voidgrub difference @15
+  help_grub15: Your Voidgrubs minus the enemy's by 15 minutes.
+  name_gameDuration: Game duration
+  help_gameDuration: Game duration, averaged per game.
+  name_bloodiness: Kill frequency
+  help_bloodiness: Total kills from both teams ÷ game minutes.
+  name_firstDragonTime: First dragon time
+  help_firstDragonTime: Game time of your team's first dragon, over games with a record.
+  name_firstTowerTime: First turret time
+  help_firstTowerTime: Game time of your team's first turret, over games with a record.
+  name_teamDragonsPG: Dragons per game
+  help_teamDragonsPG: Dragons your team killed per game.
+  name_teamBaronsPG: Barons per game
+  help_teamBaronsPG: Baron Nashors your team killed per game.
+  name_teamDragonSoulsPG: Dragon souls per game
+  help_teamDragonSoulsPG: Dragon souls your team secured per game.
+  name_teamElderDragonsPG: Elder dragons per game
+  help_teamElderDragonsPG: Elder dragons your team killed per game.
+  name_teamGoldDiffEnd: End gold difference
+  help_teamGoldDiffEnd: Team gold minus enemy gold at game end, in gold.
+  name_killConversionRate: Kill conversion rate
+  help_killConversionRate: Share of kill waves followed by an objective or turret.
+  name_killToEpicRate: Kill-to-objective rate
+  help_killToEpicRate: Share of kill waves followed by an epic objective.
+  name_killToTowerRate: Kill-to-turret rate
+  help_killToTowerRate: Share of kill waves followed by a turret.
+  name_conversionDelaySec: Mean conversion delay
+  help_conversionDelaySec: Mean time from the kills to the objective or turret.
+  name_killEpisodes: Kill waves
+  help_killEpisodes: Waves in which your team got kills.
+  name_convertedKillEpisodes: Converted waves
+  help_convertedKillEpisodes: Kill waves followed by an objective or turret.
+  name_killToEpicEpisodes: Kill-to-objective waves
+  help_killToEpicEpisodes: Kill waves followed by an epic objective.
+  name_killToTowerEpisodes: Kill-to-turret waves
+  help_killToTowerEpisodes: Kill waves followed by a turret.
+  name_highCostDeathRate: High-cost death rate
+  help_highCostDeathRate: Share of death waves that cost significant objectives.
+  name_deathCostPointsPG: Death cost points per game
+  help_deathCostPointsPG: Weighted points of objectives, turrets and plates lost after deaths, per game.
+  name_deathCostEpicsPG: Objectives lost per game
+  help_deathCostEpicsPG: Epic objectives lost after deaths, per game.
+  name_deathCostTowersPG: Turrets lost per game
+  help_deathCostTowersPG: Turrets lost after deaths, per game.
+  name_shutdownBountyLostPG: Shutdown gold lost per game
+  help_shutdownBountyLostPG: Shutdown gold lost on death, per game, in gold.
+  name_deathEpisodes: Death waves
+  help_deathEpisodes: Waves in which your team lost members.
+  name_highCostDeathEpisodes: High-cost death waves
+  help_highCostDeathEpisodes: Death waves that cost significant objectives.
+  name_cleanObjectiveRate: Clean objective rate
+  help_cleanObjectiveRate: Share of objectives secured without a fight.
+  name_objectiveFightWinRate: Objective fight win rate
+  help_objectiveFightWinRate: Share of fights won near objectives.
+  name_objectivesTaken: Objectives secured
+  help_objectivesTaken: Epic objectives your team secured.
+  name_cleanObjectives: Clean objectives
+  help_cleanObjectives: Objectives secured without a fight.
+  name_objectiveFightSamples: Objective fights
+  help_objectiveFightSamples: Fights near objectives.
+  name_objectiveFightWins: Objective fights won
+  help_objectiveFightWins: Fights won near objectives.
+  name_crossMapTradeRate: Cross-map trade rate
+  help_crossMapTradeRate: Share of enemy objectives answered by a gain elsewhere on the map.
+  name_tradeDelaySec: Cross-map trade delay
+  help_tradeDelaySec: Time between your gain and the enemy objective; negative means earlier.
+  name_enemyObjectives: Enemy objective events
+  help_enemyObjectives: Epic objectives the enemy secured.
+  name_tradedEnemyObjectives: Cross-map trades
+  help_tradedEnemyObjectives: Enemy objectives answered by a gain elsewhere on the map.
+  name_pingsPG: Pings per game
+  help_pingsPG: Pings sent per game.
+  name_allInPings: All-in pings per game
+  help_allInPings: All-in pings sent per game.
+  name_assistMePings: Assist-me pings per game
+  help_assistMePings: Assist-me pings sent per game.
+  name_basicPings: Basic pings per game
+  help_basicPings: Basic pings sent per game.
+  name_commandPings: Command pings per game
+  help_commandPings: Command pings sent per game.
+  name_dangerPings: Danger pings per game
+  help_dangerPings: Danger pings sent per game.
+  name_enemyMissingPings: Enemy-missing pings per game
+  help_enemyMissingPings: Enemy-missing pings sent per game.
+  name_enemyVisionPings: Enemy-vision pings per game
+  help_enemyVisionPings: Enemy-vision pings sent per game.
+  name_getBackPings: Get-back pings per game
+  help_getBackPings: Get-back pings sent per game.
+  name_holdPings: Hold pings per game
+  help_holdPings: Hold pings sent per game.
+  name_needVisionPings: Need-vision pings per game
+  help_needVisionPings: Need-vision pings sent per game.
+  name_onMyWayPings: On-my-way pings per game
+  help_onMyWayPings: On-my-way pings sent per game.
+  name_pushPings: Push pings per game
+  help_pushPings: Push pings sent per game.
+  name_retreatPings: Retreat pings per game
+  help_retreatPings: Retreat pings sent per game.
+  name_visionClearedPings: Vision-cleared pings per game
+  help_visionClearedPings: Vision-cleared pings sent per game.
+  name_championPickRate: Champion pick rate
+  help_championPickRate: Share of the member's games in the role on the champion.
+  name_championWinRate: Champion win rate
+  help_championWinRate: The member's win rate on the champion.
+  name_championGames: Champion games
+  help_championGames: The member's games on the champion.
+  name_championWins: Champion wins
+  help_championWins: The member's wins on the champion.
+  name_championBlueGames: Champion blue-side games
+  help_championBlueGames: The member's blue-side games on the champion.
+  name_championBlueWins: Champion blue-side wins
+  help_championBlueWins: The member's blue-side wins on the champion.
+  name_championRedGames: Champion red-side games
+  help_championRedGames: The member's red-side games on the champion.
+  name_championRedWins: Champion red-side wins
+  help_championRedWins: The member's red-side wins on the champion.
+  name_synergyBaseline: Individual win rates
+  help_synergyBaseline: Mean of the two members' own win rates.
+  name_synergyObservedDifference: Together win rate difference
+  help_synergyObservedDifference: Win rate together minus their own win rates, in percentage points.
+  name_tierPickRate: Tier pick rate
+  help_tierPickRate: The champion's pick rate in the role.
+  name_tierWinRate: Tier win rate
+  help_tierWinRate: The champion's win rate in the role.
+  name_tierScore: Tier score
+  help_tierScore: Champion tier score from win rate and pick rate.
+  name_tierGrade: Tier grade
+  help_tierGrade: Champion tier grade; 0 is OP.
+  name_rankTierAppearances: Opponent rank appearances
+  help_rankTierAppearances: Times the rank appears among opponents.
+  name_rankTierWinRate: Win rate against the rank
+  help_rankTierWinRate: Win rate in games with an opponent of the rank.
+  name_rankRatedGames: Games with opponent ranks
+  help_rankRatedGames: Games with opponent ranks found.
+  name_rankProvisional: Opponents in placements
+  help_rankProvisional: Opponent entries still in placements.
+  name_rankUnranked: Unranked opponents
+  help_rankUnranked: Opponent entries without a rank.
+  name_fightWaves: Teamfight waves
+  help_fightWaves: Teamfights in the selected period.
+  name_fightWavesPerGame: Teamfight waves per game
+  help_fightWavesPerGame: Teamfights per game in the selected period.
+  name_fightAverageKillDiff: Average teamfight kill difference
+  help_fightAverageKillDiff: Mean kills minus enemy kills per teamfight in the selected period.
+  name_fightAhead: Teamfights ahead on kills
+  help_fightAhead: Teamfights with more kills than the enemy in the selected period.
+  name_fightEven: Teamfights even on kills
+  help_fightEven: Teamfights with equal kills in the selected period.
+  name_fightBehind: Teamfights behind on kills
+  help_fightBehind: Teamfights with fewer kills than the enemy in the selected period.
+  name_scatterPearson: Correlation
+  help_scatterPearson: From −1 to 1; near 1 both rise together, near −1 one rises as the other falls.
+  name_scatterSlope: Trend line slope
+  help_scatterSlope: Average change on the Y axis for each 1 on the X axis.
+  name_scatterRSquared: Explained
+  help_scatterRSquared: From 0 to 1; higher means the X axis explains more of the Y-axis changes.
+  name_scatterLogisticFit: Strength
+  help_scatterLogisticFit: From 0 to 1; higher means this metric is more closely tied to winning.
+  name_games: Games
+  help_games: Games under the current filters.
+  name_laneGankEligibleGames: Games eligible for gank-death stats
+  help_laneGankEligibleGames: Games where the enemy jungler can be identified.
+  name_versionGames: Patch games
+  help_versionGames: Games on the patch.

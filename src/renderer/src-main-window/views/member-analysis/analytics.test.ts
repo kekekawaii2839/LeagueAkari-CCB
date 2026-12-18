@@ -1,3 +1,6 @@
+// sort-imports-ignore
+import './test-i18n'
+import { MemberAnalysisFiltersSchema } from '@shared/shards/member-analysis'
 import type {
   MemberAnalysisFilters,
   MemberAnalysisGame,
@@ -31,7 +34,8 @@ import {
   earlyGroupMatches,
   earlyResultRows
 } from './early-results'
-import { eventGameCells, eventMetricCell, eventSections, eventSideGames } from './event-results'
+import { type EventMetric, eventMetricValue, eventSections, eventSideGames } from './event-results'
+import { formatMetricValue } from './metrics'
 import { type TeamLineup, buildPredictionDataset } from './prediction/model'
 import { predictionObservations } from './prediction/observations'
 
@@ -136,6 +140,36 @@ const game = (gameId: number, win: boolean, side: 'Blue' | 'Red'): MemberAnalysi
 })
 
 const games = [game(1, true, 'Blue'), game(2, false, 'Red')]
+
+test('signal counts keep recorded zeros and use only observed member matches', async () => {
+  const { matchScatterRows } = await import('./scatter-analysis')
+  const { patchScatterRows } = await import('./scatter-patch')
+  const { summarizeSignals } = await import('./signal-metrics')
+  const input = [game(1, true, 'Blue'), game(2, false, 'Red'), game(3, true, 'Blue')]
+  const member = input[0].players[0]
+  input[0].players[0].pings = 0
+  input[1].players[0].pings = 11
+  input[0].players[0].signalCounts = { allInPings: 0 }
+  input[2].players[0].signalCounts = { allInPings: 5 }
+  expect(summarizeSignals(input.map((game) => game.players[0]))).toMatchObject({
+    allInPings: { total: 5, mean: 2.5, count: 2 },
+    pingsPG: { total: 11, mean: 5.5, count: 2 },
+    holdPings: { total: null, mean: null, count: 0 }
+  })
+  expect(matchScatterRows(input, member.role, member.player).map((row) => row.pingsPG)).toEqual([
+    0,
+    11,
+    null
+  ])
+  expect(
+    patchScatterRows(input, member.role, member.player, 'pingsPG', 'allInPings')[0]
+  ).toMatchObject({ pingsPG: 5.5, allInPings: 2.5, validX: 2, validY: 2 })
+  expect(matchScatterRows(input, member.role, member.player).map((row) => row.allInPings)).toEqual([
+    0,
+    null,
+    5
+  ])
+})
 
 test('member-role damage per death aggregates only known positive-death observations', () => {
   const input = [game(1, true, 'Blue'), game(2, false, 'Red'), game(3, true, 'Blue')]
@@ -655,6 +689,40 @@ describe('member analysis Phase 4 anonymous golden metrics', () => {
     )
   })
 
+  test('includes cumulative teammate counts before taking the latest sample', () => {
+    const defaults = MemberAnalysisFiltersSchema.parse({})
+    const fixture = Array.from({ length: 25 }, (_, index) => ({
+      ...games[0],
+      gameId: index + 100,
+      timestamp: index + 100,
+      sameTeamMemberCount: (index >= 23 ? undefined : index >= 21 ? 4 : 3) as 3 | 4 | undefined
+    }))
+    expect(
+      selectMemberAnalysisSample(fixture, defaults, 'all', 20).sample.map((game) => game.gameId)
+    ).toEqual([124, 123])
+    expect(
+      selectMemberAnalysisSample(
+        fixture,
+        { ...defaults, minimumSameTeam: 4 },
+        'all',
+        20
+      ).sample.map((game) => game.gameId)
+    ).toEqual([124, 123, 122, 121])
+    expect(
+      selectMemberAnalysisSample(
+        fixture,
+        { ...defaults, minimumSameTeam: 3 },
+        'all',
+        20
+      ).sample.map((game) => game.gameId)
+    ).toEqual(
+      fixture
+        .slice(5)
+        .reverse()
+        .map((game) => game.gameId)
+    )
+  })
+
   test('applies global side filters before exactly one sample-size window and keeps all unbounded', () => {
     const large = Array.from({ length: 150 }, (_, index) => ({
       ...games[index % 2],
@@ -674,13 +742,47 @@ describe('member analysis Phase 4 anonymous golden metrics', () => {
       query: ''
     } satisfies MemberAnalysisFilters
     const blue100 = selectMemberAnalysisSample(large, defaults, 'Blue', 100)
-    expect(blue100.globallyFiltered).toHaveLength(75)
+    expect(blue100.availableSampleCount).toBe(75)
     expect(blue100.sample).toHaveLength(75)
     expect(blue100.sample.every((game) => game.side === 'Blue')).toBe(true)
     expect(selectMemberAnalysisSample(large, defaults, 'all', 20).sample).toHaveLength(20)
     expect(selectMemberAnalysisSample(large, defaults, 'all', 50).sample).toHaveLength(50)
     expect(selectMemberAnalysisSample(large, defaults, 'all', 100).sample).toHaveLength(100)
     expect(selectMemberAnalysisSample(large, defaults, 'all', 'all').sample).toHaveLength(150)
+  })
+
+  test.each([
+    { participant: 'Alice' },
+    { matchRole: 'TOP' as const },
+    { champion: 'Gwen' },
+    { patch: '26.1' },
+    { dateFrom: '2026-01-02', dateTo: '2026-01-03' },
+    { durationMin: 30, durationMax: 40 }
+  ])('applies %j inside the recent window without pulling in older matches', (advanced) => {
+    const defaults = MemberAnalysisFiltersSchema.parse({})
+    const matching = (id: number) => ({
+      ...games[0],
+      gameId: id,
+      timestamp: id,
+      date: '2026-01-02',
+      patch: '26.1',
+      duration: 1800
+    })
+    const newest = {
+      ...matching(4),
+      players: [],
+      date: '2026-01-04',
+      patch: '26.2',
+      duration: 1200
+    }
+    const fixture = [matching(1), newest, matching(2), matching(3)]
+    const filters = { ...defaults, ...advanced }
+    const sampleIds = (size: number | 'all') =>
+      selectMemberAnalysisSample(fixture, filters, 'all', size).sample.map((game) => game.gameId)
+    expect(selectMemberAnalysisSample(fixture, filters, 'all', 1).availableSampleCount).toBe(4)
+    expect(sampleIds(1)).toEqual([])
+    expect(sampleIds(2)).toEqual([3])
+    expect(sampleIds('all')).toEqual([3, 2, 1])
   })
 
   test('excludes games under 15 minutes before recent-N selection, even with relaxed filters', () => {
@@ -705,7 +807,7 @@ describe('member analysis Phase 4 anonymous golden metrics', () => {
       duration
     }))
     const selection = selectMemberAnalysisSample([...eligible, ...short], defaults, 'all', 20)
-    expect(selection.globallyFiltered).toHaveLength(25)
+    expect(selection.availableSampleCount).toBe(25)
     expect(selection.sample).toHaveLength(20)
     expect(selection.sample.every((row) => row.duration >= 900)).toBe(true)
     expect(selection.sample.map((row) => row.gameId)).toEqual(
@@ -775,69 +877,47 @@ test('prediction side scope applies to profiles, training and exact lineup histo
   expect(predictionObservations([input[0]], members, 'Red')).toEqual([])
 })
 
-describe('event result presentation and matching games', () => {
+describe('event result values', () => {
   const metric = eventSections[0].metrics[0]
-  test('keeps each side denominator and per-match evidence consistent without mutating observations', () => {
+  const value = (event: EventMetric, games: MemberAnalysisGame[]) =>
+    eventMetricValue(event, aggregateConversion(games)[0], games)
+  test('keeps each side value consistent without mutating observations', () => {
     const sample = [game(401, true, 'Blue'), game(402, false, 'Red'), game(403, true, 'Blue')]
     const before = structuredClone(sample)
-    const rows = aggregateConversion(sample)
-    for (const row of rows) {
+    for (const row of aggregateConversion(sample)) {
       const selected = eventSideGames(sample, row.sideLabel)
-      expect(eventMetricCell(metric, row, selected)).toEqual({
-        value: '50.0%',
-        sample: `${selected.length * 2} / ${selected.length * 4} 次`,
-        missing: false
-      })
-      const cells = eventGameCells(metric, selected)
-      expect([...cells.keys()]).toEqual(selected.map((g) => g.gameId))
-      expect([...cells.values()].every((cell) => cell.sample === '2 / 4 次')).toBe(true)
+      expect(formatMetricValue(metric.key, eventMetricValue(metric, row, selected))).toBe('50.0%')
     }
     expect(sample).toEqual(before)
   })
   test('distinguishes zero results from no event windows and missing observations', () => {
     const observed = structuredClone(game(404, false, 'Blue'))
     observed.eventDecision!.convertedKillEpisodes = 0
-    expect(eventMetricCell(metric, aggregateConversion([observed])[0], [observed]).value).toBe(
-      '0.0%'
-    )
+    // An exact zero rate reads 0%.
+    expect(formatMetricValue(metric.key, value(metric, [observed]))).toBe('0%')
     observed.eventDecision!.killEpisodes = 0
-    expect(eventMetricCell(metric, aggregateConversion([observed])[0], [observed])).toMatchObject({
-      value: '—',
-      sample: '无击杀窗口',
-      missing: false
-    })
+    expect(value(metric, [observed])).toBeNull()
     // Defensive rendering of legacy/malformed missingness, not a new source contract.
     const missing = structuredClone(game(405, true, 'Red'))
     missing.eventDecision = null
-    const sample = [observed, missing]
-    expect(eventMetricCell(metric, aggregateConversion(sample)[0], sample)).toMatchObject({
-      value: '—',
-      sample: '无击杀窗口 · 有效 1/2 场',
-      missing: false
-    })
+    expect(value(metric, [observed, missing])).toBeNull()
+    expect(value(metric, [missing])).toBeNull()
   })
-  test('delay sample counts come from delay records rather than converted episodes', () => {
+  test('delays read 分:秒 from delay records rather than converted episodes', () => {
     const sample = structuredClone(game(406, true, 'Blue'))
     sample.eventDecision!.convertedKillEpisodes = 4
     sample.eventDecision!.conversionDelaySamples = 1
     const delay = eventSections[0].metrics[3]
-    expect(eventMetricCell(delay, aggregateConversion([sample])[0], [sample])).toMatchObject({
-      value: '60.00 秒',
-      sample: '延迟记录 1 次'
-    })
+    expect(formatMetricValue(delay.key, value(delay, [sample]))).toBe('1:00')
     sample.eventDecision!.conversionDelaySamples = 0
-    expect(eventMetricCell(delay, aggregateConversion([sample])[0], [sample])).toMatchObject({
-      value: '—',
-      sample: '无延迟记录'
-    })
+    expect(formatMetricValue(delay.key, value(delay, [sample]))).toBe('—')
   })
   test('preserves signed extreme trade delay and weighted totals', () => {
     const sample = structuredClone(game(407, true, 'Red'))
     sample.eventDecision!.tradeDelayTotalSec = -123456
     sample.eventDecision!.tradeDelaySamples = 2
-    expect(
-      eventMetricCell(eventSections[3].metrics[1], aggregateConversion([sample])[0], [sample]).value
-    ).toBe('−61728.0 秒')
+    const trade = eventSections[3].metrics[1]
+    expect(formatMetricValue(trade.key, value(trade, [sample]))).toBe('−1028:48')
   })
 })
 

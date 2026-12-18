@@ -29,7 +29,13 @@
       </div>
 
       <div class="flex gap-1">
-        <NDropdown trigger="click" :options="combinators" size="small" @select="handleAddNode">
+        <NDropdown
+          v-bind="dropdownProps"
+          trigger="click"
+          :options="combinators"
+          size="small"
+          @select="handleAddNode"
+        >
           <NButton tertiary size="tiny" type="primary">
             <template #icon>
               <NIcon size="14"><Add20Regular /></NIcon>
@@ -59,13 +65,19 @@
     </div>
 
     <div class="mt-2 space-y-1">
-      <CombinatorComp v-for="childNode of childNodes" :node="childNode" />
+      <CombinatorComp v-for="childNode of childNodes" :key="childNode.id" :node="childNode" />
 
       <div
         v-if="childNodes.length === 0"
         class="flex h-14 items-center justify-center rounded border border-dashed border-black/20 dark:border-white/20"
       >
-        <NDropdown trigger="click" :options="combinators" size="small" @select="handleAddNode">
+        <NDropdown
+          v-bind="dropdownProps"
+          trigger="click"
+          :options="combinators"
+          size="small"
+          @select="handleAddNode"
+        >
           <NButton tertiary size="tiny" type="primary">
             <template #icon>
               <NIcon size="14"><Add20Regular /></NIcon>
@@ -89,7 +101,7 @@ import { useMatchHistoryFilterEditor } from '../context'
 import CombinatorComp from '../CombinatorComp.vue'
 import { AndCombinator, OrCombinator } from '../combinator-nodes'
 import { getScope } from '../combinator-runtime'
-import { createCombinatorDropdownOptions, createCombinatorNode } from '../registry'
+import { useCombinatorEditorRegistry } from '../registry'
 
 const { t } = useTranslation()
 
@@ -98,6 +110,8 @@ const { nodeId } = defineProps<{
 }>()
 
 const { nodeMap, addNodeAndUpdateNode, updateNode, deleteNode } = useMatchHistoryFilterEditor()
+const { dropdownProps, createCombinatorDropdownOptions, createCombinatorNode } =
+  useCombinatorEditorRegistry()
 
 const node = computed(() => nodeMap.value[nodeId] as AndCombinator | OrCombinator)
 

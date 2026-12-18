@@ -220,103 +220,201 @@ backgroundTasks:
   emptyPlaceholder: No background tasks
 
 championPool:
-  title: Champion Pool
-  info: About the data
-  stale: Old cache
-  loadingShort: Fetching data…
-  referenceProgress: 'Preparing Top-3 z ranking · {{completed}} / {{total}}'
-  top3Help: 'Top-3 z: standardize interaction deltas using the equal-weight mean and population SD of all estimable picks in your role, then average your best 3 (or fewer for smaller pools). No score is shown while the reference scan is incomplete or pool data is missing. The reference may include rare off-role picks.'
-  top3Column: '{{target}} · Top-{{count}} z {{score}} · Estimable reference {{reference}} / {{total}}'
-  top3ColumnWithReason: '{{target}} · Top-{{count}} z {{score}} · Estimable reference {{reference}} / {{total}} · {{reason}}'
-  top3Reasons:
-    pending: Reference collection incomplete
-    missing-pool: Missing pool interaction
-    insufficient-reference: Insufficient reference
-    zero-variance: No reference variation
-    no-picks: No eligible picks
+  title: Draft Recommendations
+  bp:
+    automatic: Assigned by client
+    chooseRole: Not selected
+    enemies: Enemy picks
+    keptDraft: Champion select has ended
+    unrevealed: Unrevealed
+    laneConfirmed: Confirmed
+    laneTentative: Unconfirmed
+    moveHere: 'Move to {{role}}'
+    moveLane: 'Change the lane of {{name}}'
+    moveLaneKeys: Use the left and right arrow keys to move to the next lane, Home or End to move to either end, and Enter or Space to confirm the current lane.
+    movedLane: '{{name}} moved to {{role}}'
+    enemyLaneLabel: '{{name}}, {{role}}, {{status}}'
+    myPool: My champion pool
+    matchup: 'Matchup: {{name}}'
+    tentativeMatchup: 'Matchup: {{name}} (unconfirmed)'
+    readFailed: 'Could not read {{parts}}'
+    readPart:
+      pool: your champion pool
+      opgg: OP.GG data
+      history: match history
+    poolSaveFailed: Could not save your champion pool
+    save: Save
+    cancel: Cancel
+    discard: Discard unsaved changes?
+    discardConfirm: Discard changes
+    keepEditing: Keep editing
+    settingsFold: Filters
+    chipRemove: 'Remove {{label}}'
+    chooseRoleHint: No position selected
+    emptyPool: '{{role}} champion pool is empty'
+    allies: Ally picks
+    waitingPick: Not locked
+    mySlot: '{{role}} · Me'
+    playerSlot: '{{role}} · {{player}}'
+    unknownRole: Position unknown
+    unknownChampion: Unknown champion
+    frontline:
+      primary: Reliable frontline
+      situational: Situational frontline
+    damage:
+      magic: Magic damage
+      physical: Physical damage
+      mixed: Mixed damage
+      variable: Build-dependent damage
+      low: Low damage
+    control:
+      reliable: Reliable crowd control
+      unreliable: Unreliable crowd control
+    noControl: No crowd control
+    carry: Main carry
+    simulation:
+      enter: Simulate draft
+      exit: Exit simulation
+      active: Simulation active
+      activeEdit: Simulation active, edit picks and bans
+      edit: Edit simulated picks and bans
+      sample1: Example 1 · Jungle
+      sample2: Example 2 · Bottom
+      reset: Clear simulation
+      chooseChampion: Select champion
+      allies: Ally picks
+      allyRole: 'Ally {{role}} champion'
+      field:
+        enemies: Enemy picks
+        bans: Banned champions
+    duration:
+      toggle: Win rate by duration
+      heading: Win rate by duration
+      firstRange: '<{{end}} min'
+      range: '{{start}}–{{end}} min'
+      lastRange: '{{start}}+ min'
+    banned: Banned
+    occupied: Already picked
+    opggWin: OP.GG win rate
+    historyWin: Player win rate
+    historyRange: History
+    historyWindow: 'Last {{count}}'
+    tone:
+      favorable: ' (favorable)'
+      unfavorable: ' (unfavorable)'
+    laneKill: OP.GG lane kill rate
+    retryStats: Retry
+    sampleGames_one: '{{games}} game'
+    sampleGames: '{{games}} games'
+    dataSource: 'Source: OP.GG KR ranked solo/duo, Emerald+'
+    patch: Game patch
   edit: Edit champion pool
   role: Your role
-  champions: Pool
   selectChampions: Search and add champions
-  analyze: Start analysis
-  cancel: Cancel
-  refresh: Refresh data
-  retry: Retry
-  source: 'Lolalytics · {{patch}} · Global · Emerald+ · Ranked solo/duo'
-  method: Raw interaction residual (percentage points, unshrunk), not a win probability. ≥0 indicates the model neutral line; small samples may be unstable.
-  matchup: Matchups
-  synergy: Synergies
-  targetRole: Target role
-  search: Search target champion
-  commonOnly: Role pick share ≥0.5% only
-  updated: 'Baseline data fetched at {{time}}'
-  tableLabel: Champion pool coverage heatmap, horizontally scrollable
-  heatmap:
-    delta: Interaction delta (percentage points)
-    scale: 'Negative / 0 / positive; color saturates at ±10, values are not truncated'
-    help: '— No estimate · × Champion taken. Click or press Enter for samples. Arrow keys move focus.'
-    caption: Champion pool coverage heatmap, pool champions in rows and targets in columns
-    axes: Your champion / Target
-    value: '{{delta}} percentage points'
-    unknownSample: Sample size unknown
-    detailsHint: Select a cell for pair sample, target pick share and coverage status.
-    details: '{{champion}} → {{target}} · {{result}} · {{sample}} · Target role pick share {{pickRate}}% · {{status}}'
-  target: Target champion
-  status: Coverage
-  pickRate: Role pick share
-  partial: Partial data
-  games: 'Pair sample: {{count}}'
-  best: Best or tied response
-  occupied: Champion already taken
-  missing: No estimable data
-  noTargets: No champions match these filters
-  changed: Pool changed. Run the analysis again.
-  empty: Select a role and champions, then start the analysis.
-  states:
-    covered: Covered
-    uncovered: Uncovered
-    unknown: Unknown
-    not-applicable: No eligible pick
   roles:
     TOP: Top
     JUNGLE: Jungle
     MID: Mid
     ADC: Bot
     SUP: Support
-  cellDetails:
-    open: 'View pair details for {{champion}} and {{target}}'
-    matchup: Matchup details
-    synergy: Synergy details
-    close: Close pair details
-    own: Your pick
-    opponent: Opponent
-    teammate: Teammate
-    split: '{{champion}} {{own}}, {{target}} {{other}}'
-    winRate: Win rate
-    overall: Overall
-    versus: Against each other
-    together: On the same team
-    notCollected: — Not collected
-    notApplicable: — Not applicable
-    delta: Interaction delta
-    deltaValue: '{{value}} percentage points'
-    sample: Pair games
-    games_one: '{{count}} game'
-    games_other: '{{count}} games'
-    unknownSample: Unknown
-    missing: — No estimate
-    unavailable: × Champion taken
-    missingHelp: No interaction-delta estimate is available; this does not imply zero or a disadvantage.
-    unavailableHelp: The same champion cannot occupy both places in this pair.
-    updated: 'Baseline data for this batch fetched at {{time}}'
-  errors:
-    storage: Could not read or save pool settings. The original file is retained. Retry.
-    cacheWrite: Analysis is available, but saving the disk cache failed. A future load may fetch again.
-    invalidSelection: Some saved champions are unavailable in this dataset. Adjust the pool before analyzing.
-    network: Could not fetch data. Retry; completed reference heroes can be reused.
-    rate-limit: Source rate limit reached. Retry later.
-    source-changed: Source data is incompatible or incomplete. Refresh and retry.
-    expired: Dataset expired. Refresh data before analyzing again.
-    cancelled: Fetch cancelled. Existing results are unchanged.
-    busy: Another request is running or ending. Retry shortly.
-    transport: Could not connect to the analysis service. Retry.
+easterEggPricing:
+  heading: Choose your plan
+  appTitle: '{{app}} {{plan}}'
+  balanceLine: 'Balance: {balance}'
+  pointsAmount: '{amount} {unit}'
+  points_one: point
+  points_other: points
+  topUp: Top up
+  monthlyPrice: '{amount}{unit}'
+  pointsPerMonth: points / month
+  free: Free
+  currentPlan: Current plan
+  subscribe: Subscribe
+  features:
+    matchHistory: Match history and cross-region lookups
+    playerLookup: Player ID lookup
+    matchAnalysis: Match analysis
+    spectate: Spectate players
+    automation: Auto pick/ban, accept, queue, honor, and return to lobby
+    toolkit: Profile backgrounds, rank spoofing, rewards, and more
+  plans:
+    basic:
+      title: Basic
+      description: The best deal!
+    pro:
+      title: ⭐ Pro
+      description: A favorite for power users!
+    max:
+      title: ⭐ Max
+      description: Everything you could want!
+  proExtra: Spend 30 more points
+  maxExtra: Spend another 168 points
+  amazing: Amazing!
+  great: Nice work!
+
+debugTools:
+  markdown:
+    title: Markdown test
+    preview: Preview
+    input: Markdown input
+    placeholder: Enter Markdown…
+  gameData:
+    title: Game data
+    search: Search by ID or name…
+    count_one: '{{count}} result'
+    count_other: '{{count}} results'
+    notConnected: (League client not connected)
+    empty: No data
+    categories:
+      items: Items
+      champions: Champions
+      perks: Runes
+      perkstyles: Rune paths
+      augments: Augments
+      summonerSpells: Summoner spells
+      queues: Queues
+      maps: Maps
+    downloadIcon: Download icon
+  selfUpdate:
+    title: Self-update test
+    force: Force automatic update
+    refresh: Check latest release
+    json: Self-update release info (JSON)
+    wrap: Wrap lines
+    emptyJson: // No self-update release info
+    empty: No release information available
+    status: 'Latest: {{latest}} | Current: {{current}} | New version: {{isNew}} | Update supported: {{supported}}'
+  matchHistoryFilters: Match history filter test
+  shortcuts:
+    title: Keyboard shortcuts
+    platform: Platform
+    permissions: Permissions
+    nativeInput: Native input
+    elevate: Restart as administrator
+    elevated: Elevated
+    notElevated: Not elevated
+    available: Available
+    unavailable: Unavailable
+    activeCombo: Active shortcut
+    noCombo: No standard shortcut pressed
+    none: None
+    pressedState: Pressed keys
+    modifiers: Modifier keys
+    ordinaryKeys: Other keys
+    shortcutEvents: Shortcut events
+    ordinary: Standard
+    lastActive: Last active
+    stateful: Stateful
+    registerStateful: Stateful shortcut test
+    register: Register
+    unregister: Unregister
+    registered: 'Registered: {{shortcut}}'
+    notRegistered: Not registered
+    currentlyPressed: Currently pressed
+    keyboardLayout: Full keyboard layout
+    recentEvents: Recent events
+    noEvents: No recent events
+    shortcutEvent: Shortcut
+    windowsOnly: Shortcut diagnostics are only available on Windows.
+    adminRequired: Shortcut diagnostics require administrator privileges.
+    unsupportedBuild: Native input is unavailable in this build.

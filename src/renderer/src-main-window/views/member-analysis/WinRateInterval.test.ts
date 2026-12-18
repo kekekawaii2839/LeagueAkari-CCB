@@ -17,8 +17,8 @@ describe('WinRateInterval', () => {
     const html = await renderToString(
       createSSRApp({ render: () => h(WinRateInterval, { wins: 0, games: 0 }) })
     )
-    expect(html).toContain('无有效样本')
-    expect(html).not.toContain('胜率 0.0%')
+    expect(html).toMatch(/class="no-rate"[^>]*>—</)
+    expect(html).not.toContain('胜率 0%')
     expect(html).not.toContain('<em')
   })
   test('renders the sample estimate, Wilson range and 50% reference', async () => {
@@ -38,7 +38,8 @@ describe('WinRateInterval', () => {
       createSSRApp({ render: () => h(WinRateInterval, { wins: 0, games: 3, low: true }) })
     )
 
-    expect(html).toContain('胜率 0.0%')
+    // A real zero win rate reads 0%.
+    expect(html).toContain('胜率 0%')
     expect(html).toContain('class="low"')
     expect(html).toContain('left:0%')
   })
@@ -72,7 +73,7 @@ describe('WinRateInterval', () => {
             h(WinRateInterval, { wins: rate * 10, games: 10, reference: rate, scaleGrid: true })
         })
       )
-      expect(html).toContain(`胜率 ${(rate * 100).toFixed(1)}%`)
+      expect(html).toContain(`胜率 ${rate === 0 ? '0' : (rate * 100).toFixed(1)}%`)
       expect(html).toContain(`class="reference" style="left:${rate * 100}%;"`)
       expect(html).toMatch(new RegExp(`<em[^>]*style="left:${rate * 100}%;"`))
     }
@@ -103,7 +104,7 @@ describe('WinRateInterval', () => {
           })
       })
     )
-    expect(html).toContain('无有效样本')
+    expect(html).toMatch(/class="no-rate"[^>]*>—</)
     expect(html).not.toContain('must not replace missing')
     expect(html).not.toContain('class="reference"')
     expect(html).not.toContain('class="scale-grid"')

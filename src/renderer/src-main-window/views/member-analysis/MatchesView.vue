@@ -1,9 +1,9 @@
 <template>
   <div
     ref="list"
-    class="ma-panel ma-workspace match-list"
+    class="ma-panel ma-workspace ma-page-narrow match-list"
     role="region"
-    aria-label="对局列表"
+    :aria-label="uiText('matchListTitle')"
     tabindex="-1"
   >
     <div
@@ -11,7 +11,7 @@
       ref="scopeBanner"
       class="ma-view-toolbar match-list-toolbar"
       role="group"
-      aria-label="对局列表"
+      :aria-label="uiText('matchListTitle')"
       tabindex="-1"
     >
       <NButton
@@ -36,7 +36,7 @@
           :page="paging.page"
           :page-size="MEMBER_ANALYSIS_MATCH_PAGE_SIZE"
           :item-count="scopedGames.length"
-          :page-slot="3"
+          :page-slot="7"
           @update:page="changePage"
         />
       </div>
@@ -45,15 +45,15 @@
       <span class="ma-view-meta">{{
         uiText('matchScopeSummary', {
           source: store.matchListScope.source,
-          visible: scopedGames.length,
-          requested: listScope.requested,
-          sample: games.length
+          visible: scopedGames.length
         })
       }}</span>
     </div>
-    <p v-if="listScope.expired" class="ma-chart-note" role="status">
-      {{ uiText('matchScopeExpired') }}
-    </p>
+    <MemberAnalysisAlert
+      v-if="listScope.expired"
+      type="neutral"
+      :title="uiText('matchScopeExpired')"
+    />
     <p
       v-if="navigationSource || store.matchNavigationFeedback"
       ref="navigationFeedback"
@@ -63,7 +63,7 @@
       aria-live="polite"
       tabindex="-1"
     >
-      {{ store.matchNavigationFeedback || uiText('matchNavigationPending') }}
+      {{ uiText(store.matchNavigationFeedback || 'matchNavigationPending') }}
     </p>
     <KeepAlive :key="pageCacheEpoch" :max="2">
       <MatchListPage
@@ -75,9 +75,12 @@
         @toggle="toggle"
       />
     </KeepAlive>
-    <div v-if="!scopedGames.length && !listScope.expired" class="ma-empty">
-      {{ store.matchListScope ? uiText('matchScopeEmpty') : '当前筛选条件下没有固定五人对局。' }}
-    </div>
+    <MemberAnalysisEmpty
+      v-if="!scopedGames.length && !listScope.expired"
+      :text="uiText(store.matchListScope ? 'matchScopeEmpty' : 'matchListNoFixedTeam')"
+      :action="store.matchListScope ? undefined : uiText('resetFilterConditions')"
+      @action="store.resetFilters()"
+    />
   </div>
 </template>
 <script lang="ts">
@@ -86,7 +89,7 @@
 const consumedMatchScopes = new WeakMap<object, number>()
 </script>
 <script setup lang="ts">
-import { uiText } from './ui-text'
+import { uiLocale, uiText } from './ui-text'
 import { NButton, NPagination } from 'naive-ui'
 import {
   KeepAlive,
@@ -101,6 +104,8 @@ import {
 import { useMemberAnalysisData } from './useMemberAnalysisData'
 import { useMemberMatchDetailsPageOrder } from './useMemberMatchDetails'
 import MatchListPage from './MatchListPage.vue'
+import MemberAnalysisAlert from './components/MemberAnalysisAlert.vue'
+import MemberAnalysisEmpty from './components/MemberAnalysisEmpty.vue'
 import {
   useMemberAnalysisStore,
   type MemberAnalysisMatchNavigation
@@ -119,9 +124,7 @@ const navigationSource = ref('')
 const navigationHasError = computed(() =>
   Boolean(
     store.matchNavigationFeedback &&
-    ![uiText('matchNavigationPending'), uiText('matchNavigationLocated')].includes(
-      store.matchNavigationFeedback
-    )
+    !['matchNavigationPending', 'matchNavigationLocated'].includes(store.matchNavigationFeedback)
   )
 )
 const navigationFeedback = ref<HTMLElement | null>(null)
@@ -241,7 +244,7 @@ const navigation = createMatchNavigation<MemberAnalysisMatchNavigation>({
       missing: 'matchNavigationMissing',
       unavailable: 'matchNavigationUnavailable'
     } as const
-    store.matchNavigationFeedback = uiText(messages[result])
+    store.matchNavigationFeedback = messages[result]
   }
 })
 watch(
@@ -269,25 +272,35 @@ watch(games, (value) => {
   for (const id of expanded) if (!ids.has(id)) expanded.delete(id)
 })
 const toggle = (id: number) => (expanded.has(id) ? expanded.delete(id) : expanded.add(id))
-const formatter = new Intl.DateTimeFormat('zh-CN', {
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23'
-})
+const formatter = computed(
+  () =>
+    new Intl.DateTimeFormat(uiLocale(), {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23'
+    })
+)
 const formatTime = (timestamp: number, fallback: string) =>
-  timestamp > 0 ? formatter.format(new Date(timestamp)).replaceAll('/', '-') : fallback
+  timestamp > 0
+    ? uiLocale().startsWith('zh')
+      ? formatter.value.format(timestamp).replaceAll('/', '-')
+      : formatter.value.format(timestamp)
+    : fallback
 </script>
 <style scoped>
+/* Match cards are direct items of this list (their page wrapper is display: contents) and keep
+   their own 8 apart; the page toolbar and status lines sit 24 above them (design-spec §3.4). */
 .match-list {
   gap: 0;
   overflow-x: auto;
-  width: 100%;
-  max-width: 1160px;
-  margin-inline: auto;
-  box-sizing: border-box;
+}
+.match-list > .match-list-toolbar,
+.match-list > p.ma-chart-note,
+.match-list > .ma-state-alert {
+  margin-bottom: 24px;
 }
 .match-list-toolbar {
   flex-wrap: nowrap;

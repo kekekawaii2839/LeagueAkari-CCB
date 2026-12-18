@@ -15,6 +15,7 @@ import { predictionFeatures } from './model'
 import { uiText } from '../ui-text'
 
 const workers = vi.hoisted(() => ({ instances: [] as any[], failStartup: false }))
+const observations = vi.hoisted(() => vi.fn((_games: unknown, _members: unknown) => []))
 const messages = vi.hoisted(() => ({ calls: [] as any[] }))
 const metricTables = vi.hoisted(() => ({ items: [] as any[] }))
 vi.mock('./prediction.worker?worker', () => ({
@@ -29,7 +30,7 @@ vi.mock('./prediction.worker?worker', () => ({
     }
   }
 }))
-vi.mock('./observations', () => ({ predictionObservations: () => [] }))
+vi.mock('./observations', () => ({ predictionObservations: observations }))
 vi.mock('../MemberAnalysisMetricTable.vue', () => ({
   default: (props: any) => {
     metricTables.items.push(props)
@@ -67,6 +68,40 @@ vi.mock('naive-ui', () => ({
     }
   },
   NProgress: (props: any) => h('progress', props)
+}))
+// Shared state templates: the sentence or summary with its one button.
+vi.mock('../components/MemberAnalysisEmpty.vue', () => ({
+  default: {
+    props: ['text', 'action', 'onAction'],
+    setup: (props: any) => () =>
+      h('state-empty', [
+        props.text,
+        props.action ? h('button', { onClick: () => props.onAction?.() }, [props.action]) : null
+      ])
+  }
+}))
+vi.mock('../components/MemberAnalysisAlert.vue', () => ({
+  default: {
+    props: ['title', 'retryDisabled', 'onRetry'],
+    setup: (props: any) => () =>
+      h('state-alert', { role: 'alert' }, [
+        props.title,
+        h('button', { disabled: props.retryDisabled, onClick: () => props.onRetry?.() }, ['重试'])
+      ])
+  }
+}))
+vi.mock('../components/MemberAnalysisSegments.vue', () => ({
+  default: {
+    props: ['modelValue', 'options', 'ariaLabel'],
+    emits: ['update:modelValue'],
+    setup:
+      (props: any, { emit }: any) =>
+      () =>
+        h('segments', {
+          ...props,
+          'onUpdate:modelValue': (value: string) => emit('update:modelValue', value)
+        })
+  }
 }))
 
 // Exercise the real SFC template and lifecycle in a synthetic host (no DOM/CDP).
@@ -239,6 +274,36 @@ const available = () => ({
   support: { usedFeatures: 4, applicableFeatures: 180, supportedRoles: 2, supportedGroups: 3 }
 })
 
+test('prediction keeps the alternate-account five-member game under its canonical member', async () => {
+  const f = harness()
+  const primary = f.store.settings!.members[0]
+  primary.alternateAccounts = [{ gameName: 'Alternate', tagLine: 'TEST_ONLY' }]
+  const fullGame = {
+    gameId: 1,
+    players: [
+      { player: `${primary.gameName}#${primary.tagLine}`, accountRiotId: 'Alternate#TEST_ONLY' }
+    ]
+  }
+  f.store.overview = {
+    games: [fullGame, { gameId: 2, sameTeamMemberCount: 4 }, { gameId: 3, sameTeamMemberCount: 3 }]
+  } as NonNullable<typeof f.store.overview>
+  try {
+    await nextTick()
+    f.start()
+    expect(observations).toHaveBeenLastCalledWith(
+      [fullGame],
+      f.store.settings!.members.map(({ gameName, tagLine }) => `${gameName}#${tagLine}`)
+    )
+    expect(workers.instances[0].postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lineup: expect.objectContaining({ TOP: `${primary.gameName}#${primary.tagLine}` })
+      })
+    )
+  } finally {
+    f.app.unmount()
+  }
+})
+
 test.each([true, false])(
   'continues across hidden tabs and cached routes; completion visible=%s never focuses or scrolls',
   async (finishVisible) => {
@@ -277,7 +342,7 @@ test.each([true, false])(
       expect(workers.instances).toHaveLength(1)
       expect(worker.postMessage).toHaveBeenCalledTimes(1)
       expect(messages.calls).toHaveLength(finishVisible ? 1 : 2)
-      expect(f.all().some((n) => n.text.includes('已完成'))).toBe(true)
+      expect(f.all().some((n) => n.text.includes('已完成'))).toBe(false)
       for (const n of f.captured) {
         expect(n.focus).not.toHaveBeenCalled()
         expect(n.scrollIntoView).not.toHaveBeenCalled()
@@ -332,13 +397,11 @@ test('unavailable data retains recovery without the removed support link; failur
         .map((n) => n.text)
         .join(' ')
     expect(text()).toContain(uiText('predictionReasonHistory'))
-    expect(text()).not.toContain(uiText('predictionViewSupport'))
     const action = f
       .all()
       .find(
         (n) =>
-          n.type === 'button' &&
-          n.children.some((c) => c.text.includes(uiText('openCollectionSettings')))
+          n.type === 'button' && n.children.some((c) => c.text.includes(uiText('openSettings')))
       )!
     action.props.onClick()
     expect(f.store.settingsDrawerVisible).toBe(true)
@@ -454,23 +517,42 @@ test('English inputs and errors update without resetting a running prediction', 
     const controls = f.all().filter((n) => n.type === 'select')
     expect(controls[0].props['aria-label']).toBe('Top member ID')
     expect(controls[4].props['aria-label']).toBe('Support member ID')
-    expect(controls[5].props.options.map((o: any) => o.label)).toEqual([
+    const side = f.all().find((n) => n.type === 'segments')!
+    expect(side.props.ariaLabel).toBe('Estimate side')
+    expect(side.props.options.map((o: any) => o.label)).toEqual([
       'Both sides',
       'Blue side',
       'Red side'
     ])
-    expect(text()).toContain('Calculate entertainment prediction')
+    expect(text()).toContain('Calculate')
+    expect(text()).toContain('Prediction result')
     expect(text()).toContain('Cancel calculation')
     expect(worker.terminate).not.toHaveBeenCalled()
     worker.onerror()
     await nextTick()
-    expect(text()).toContain('Local prediction failed. Please retry.')
+    expect(text()).toContain('Calculation failed.')
     await i18next.changeLanguage('zh-CN')
     await nextTick()
-    expect(text()).toContain('本地预测计算失败，请重试。')
+    expect(text()).toContain('计算失败。')
   } finally {
     f.app.unmount()
     await i18next.changeLanguage('zh-CN')
+  }
+})
+
+test('side switch stores only the offered sides', async () => {
+  const f = harness()
+  const side = () => f.all().find((n) => n.type === 'segments')!
+  try {
+    expect(side().props.modelValue).toBe('all')
+    side().props['onUpdate:modelValue']('Green')
+    expect(f.store.predictionViewState.side).toBe('all')
+    side().props['onUpdate:modelValue']('Red')
+    await nextTick()
+    expect(f.store.predictionViewState.side).toBe('Red')
+    expect(side().props.modelValue).toBe('Red')
+  } finally {
+    f.app.unmount()
   }
 })
 
@@ -534,7 +616,7 @@ test('role logos decorate only the five static headings without altering member 
     f.app.unmount()
   }
 })
-test('entertainment value retains honest labels and exposes support rather than scientific validation', async () => {
+test('entertainment value shows the estimate and reference games without disclaimers or validation statistics', async () => {
   const f = harness()
   try {
     f.start()
@@ -546,7 +628,7 @@ test('entertainment value retains honest labels and exposes support rather than 
         .map((n) => n.text)
         .join(' ')
     expect(text()).toContain('63.0%')
-    expect(text()).toContain(uiText('predictionEntertainmentDisclaimer'))
+    expect(text()).toContain(uiText('predictionReferenceGames'))
     expect(text()).not.toContain('95%')
     expect(text()).not.toContain('Brier')
     expect(f.all().some((n) => n.props.id === 'prediction-features')).toBe(false)
@@ -565,10 +647,9 @@ test('entertainment value retains honest labels and exposes support rather than 
     expect(status.render(table.rows[0])).toBe(uiText('inputUsed'))
     expect(status.render(table.rows[1])).toBe(uiText('predictionStatusMissing'))
     const contribution = table.columns.find((n: any) => n.key === 'contribution')
-    expect(contribution.render(table.rows[0])).toBe('0.00')
+    expect(contribution.render(table.rows[0])).toBe('0')
     expect(contribution.render(table.rows[1])).toBe('—')
-    expect(text()).toContain('2 / 5')
-    expect(text()).not.toContain(uiText('predictionSupportMethodTitle'))
+    expect(text()).not.toContain('2 / 5')
     expect(text()).not.toContain(uiText('predictionEntertainmentMethod'))
   } finally {
     f.app.unmount()
@@ -578,6 +659,12 @@ test('entertainment value retains honest labels and exposes support rather than 
 test('evidence disclosure retains its name, expanded state and decorative chevron direction through repeated toggles', async () => {
   const f = harness()
   try {
+    const toggle = () => f.all().find((node) => node.props['aria-controls'] === 'prediction-method')
+    // Before any result there is nothing to disclose, so there is no toggle to open.
+    expect(toggle()).toBeUndefined()
+    f.start()
+    workers.instances[0].onmessage({ data: { type: 'done', result: available() } })
+    await nextTick()
     const button = () =>
       f
         .all()

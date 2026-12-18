@@ -18,18 +18,22 @@
       @preview-cleanup="previewCleanup"
       @confirm-cleanup="confirmCleanup"
     />
-    <NResult v-else status="error" title="五排分析设置暂时不可用">
-      <template #footer><NButton @click="memberAnalysis.reload()">重试</NButton></template>
-    </NResult>
+    <!-- Same notice bar as every other read failure (design-spec §5 提示条, §4.6). -->
+    <MemberAnalysisAlert
+      v-else
+      :title="uiText('settingsUnavailableTitle')"
+      :on-retry="() => memberAnalysis.reload()"
+    />
   </div>
 </template>
 <script setup lang="ts">
-import { ref } from 'vue'
-import { NButton, NResult, useMessage } from 'naive-ui'
+import { computed, ref } from 'vue'
+import { useMessage } from 'naive-ui'
 import { useInstance } from '@renderer-shared/shards'
 import { MemberAnalysisRenderer } from '@main-window/shards/member-analysis'
 import { useMemberAnalysisStore } from '@main-window/shards/member-analysis/store'
 import MemberAnalysisSettingsDrawer from '@main-window/views/member-analysis/MemberAnalysisSettingsDrawer.vue'
+import MemberAnalysisAlert from '@main-window/views/member-analysis/components/MemberAnalysisAlert.vue'
 import { uiText } from '@main-window/views/member-analysis/ui-text'
 defineProps<{ active: boolean }>()
 const emit = defineEmits<{ discard: [] }>()
@@ -38,8 +42,10 @@ const store = useMemberAnalysisStore()
 const memberAnalysis = useInstance(MemberAnalysisRenderer)
 const form = ref<InstanceType<typeof MemberAnalysisSettingsDrawer> | null>(null)
 const savingSettings = ref(false)
-const settingsError = ref('')
-const cleanupError = ref('')
+const saveFailed = ref(false)
+const cleanupErrorKey = ref<'cleanupPreviewFailed' | 'cleanupFailed' | null>(null)
+const settingsError = computed(() => (saveFailed.value ? uiText('saveFailed') : ''))
+const cleanupError = computed(() => (cleanupErrorKey.value ? uiText(cleanupErrorKey.value) : ''))
 const cleaning = ref(false)
 defineExpose({ canLeave: () => form.value?.requestClose(false) ?? true })
 async function saveSettings(
@@ -52,17 +58,17 @@ async function saveSettings(
   }
   savingSettings.value = true
   try {
-    settingsError.value = ''
+    saveFailed.value = false
     const result = await memberAnalysis.updateSettings(settings)
     if (result.ok) {
       complete(result.value)
       message.success(uiText('settingsSaved'))
     } else {
-      settingsError.value = uiText('saveFailed')
+      saveFailed.value = true
       complete(null)
     }
   } catch {
-    settingsError.value = uiText('saveFailed')
+    saveFailed.value = true
     complete(null)
   } finally {
     savingSettings.value = false
@@ -72,11 +78,11 @@ async function saveSettings(
 async function previewCleanup() {
   cleaning.value = true
   try {
-    cleanupError.value = ''
+    cleanupErrorKey.value = null
     const result = await memberAnalysis.previewCleanup()
-    if (!result.ok) cleanupError.value = uiText('cleanupPreviewFailed')
+    if (!result.ok) cleanupErrorKey.value = 'cleanupPreviewFailed'
   } catch {
-    cleanupError.value = uiText('cleanupPreviewFailed')
+    cleanupErrorKey.value = 'cleanupPreviewFailed'
   } finally {
     cleaning.value = false
   }
@@ -85,11 +91,11 @@ async function previewCleanup() {
 async function confirmCleanup(previewId: string) {
   cleaning.value = true
   try {
-    cleanupError.value = ''
+    cleanupErrorKey.value = null
     const result = await memberAnalysis.confirmCleanup(previewId)
-    if (!result.ok) cleanupError.value = uiText('cleanupFailed')
+    if (!result.ok) cleanupErrorKey.value = 'cleanupFailed'
   } catch {
-    cleanupError.value = uiText('cleanupFailed')
+    cleanupErrorKey.value = 'cleanupFailed'
   } finally {
     cleaning.value = false
   }

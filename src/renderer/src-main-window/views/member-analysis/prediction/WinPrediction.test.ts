@@ -29,8 +29,11 @@ vi.mock('naive-ui', () => ({
   NSelect: defineComponent({ setup: () => () => h('select') }),
   NProgress: defineComponent({ setup: () => () => h('progress') })
 }))
+vi.mock('../components/MemberAnalysisSegments.vue', () => ({
+  default: defineComponent({ setup: () => () => h('segments') })
+}))
 
-test('offers collapsed help before selecting a lineup, without applying review filters', async () => {
+test('shows no empty evidence toggle before selecting a lineup, without applying review filters', async () => {
   const pinia = createPinia()
   setActivePinia(pinia)
   const store = useMemberAnalysisStore()
@@ -41,16 +44,15 @@ test('offers collapsed help before selecting a lineup, without applying review f
   app.use(pinia)
   const html = await renderToString(app)
 
-  expect(html).toContain('aria-expanded="false"')
+  // No result yet, so there is no evidence toggle that would open onto an empty panel.
+  expect(html).not.toContain('aria-expanded')
   expect(html).toContain('阵容配置')
-  expect(html).toContain('娱乐预测')
-  expect(html).toContain('仅供娱乐，非校准获胜概率。')
+  expect(html).toContain('预测结果')
   expect(html).not.toContain('50.0%')
   expect(html).toContain('选择五位不同成员')
-  expect(html).toContain('数据与说明')
+  expect(html).not.toContain('数据与说明')
   expect(html).not.toContain('id="prediction-method"')
-  expect(html).toContain('顶部复盘筛选不影响结果')
-  expect(html).toContain('不是真实胜率或配合评分')
-  expect(html).toMatch(/<button[^>]*disabled[^>]*>计算娱乐预测/)
+  expect(html).toContain('根据所选成员近期在对应分路的数据估算')
+  expect(html).toMatch(/<button[^>]*disabled[^>]*>计算</)
   expect(JSON.stringify({ filters: store.filters, sampleSize: store.sampleSize })).toBe(before)
 })

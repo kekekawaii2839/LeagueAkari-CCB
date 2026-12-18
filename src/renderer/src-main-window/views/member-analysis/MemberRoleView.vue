@@ -1,7 +1,14 @@
 <template>
-  <div ref="roleRoot" class="ma-panel role-view">
-    <MemberRoleComparison />
-    <section class="role-full-metrics" :aria-label="uiText('roleFullMetrics')">
+  <div ref="roleRoot" class="ma-panel ma-page-wide role-view">
+    <!-- When the filters leave no match, one empty state replaces chart and table (design-spec §4.6). -->
+    <MemberAnalysisEmpty
+      v-if="!games.length"
+      :text="uiText('roleCompareEmpty')"
+      :action="uiText('roleCompareClear')"
+      @action="store.resetFilters()"
+    />
+    <MemberRoleComparison v-if="games.length" />
+    <section v-if="games.length" class="role-full-metrics" :aria-label="uiText('roleFullMetrics')">
       <div class="role-comparison">
         <div ref="groupToolbar" class="toolbar">
           <MemberAnalysisSegments
@@ -13,8 +20,12 @@
             @update:model-value="selectGroup"
           />
           <label v-if="store.analysisSide === 'all'" class="side-toggle">
-            <span>蓝红方拆分</span>
-            <NSwitch v-model:value="store.sideBreakdown" size="small" />
+            <span>{{ uiText('roleTableSplitSides') }}</span>
+            <NSwitch
+              v-model:value="store.sideBreakdown"
+              size="small"
+              :aria-label="uiText('roleTableSplitSides')"
+            />
           </label>
         </div>
 
@@ -22,46 +33,46 @@
           class="role-sections"
           id="role-group-panel"
           role="tabpanel"
-          :aria-label="roleMetricGroups[group].label"
+          :aria-label="roleGroupLabel(group)"
         >
-          <p
-            v-if="group === 'gankDeaths' && selectedTableRole === 'JUNGLE'"
-            class="role-table-empty"
-          >
-            被抓统计不适用于打野分路。
-          </p>
-          <p v-else-if="!visibleRoleSections.length" class="role-table-empty">
-            当前筛选下没有分路数据。
-          </p>
-          <NSelect
-            v-if="!visibleRoleSections.length"
-            v-model:value="selectedTableRole"
-            class="role-table-select"
-            size="small"
-            :options="tableRoleOptions"
-            :render-label="renderRoleSelectLabel"
-            :render-tag="renderRoleSelectTag"
-            aria-label="选择表格分路"
-          />
+          <section v-if="!visibleRoleSections.length" class="role-section">
+            <header class="role-heading">
+              <MemberAnalysisSegments
+                :model-value="selectedTableRole"
+                :options="tableRoleOptions"
+                :render-label="renderRoleSegmentLabel"
+                :slot-width="96"
+                :ariaLabel="uiText('roleTableSelectRole')"
+                @update:model-value="selectTableRole"
+              />
+            </header>
+            <MemberAnalysisEmpty
+              :text="uiText('roleTableNoRoleData')"
+              :action="uiText('resetFilterConditions')"
+              @action="store.resetFilters()"
+            />
+          </section>
           <section v-for="section in visibleRoleSections" :key="section.role" class="role-section">
             <header class="role-heading">
-              <NSelect
-                v-model:value="selectedTableRole"
-                class="role-table-select"
-                size="small"
+              <MemberAnalysisSegments
+                :model-value="selectedTableRole"
                 :options="tableRoleOptions"
-                :render-label="renderRoleSelectLabel"
-                :render-tag="renderRoleSelectTag"
-                aria-label="选择表格分路"
+                :render-label="renderRoleSegmentLabel"
+                :slot-width="96"
+                :ariaLabel="uiText('roleTableSelectRole')"
+                @update:model-value="selectTableRole"
               />
-              <p class="role-member-count">{{ section.members }} 名成员</p>
+              <p class="role-member-count">
+                {{ uiText('roleTableMembers', { count: section.members }) }}
+              </p>
             </header>
 
             <div class="role-table-wrap">
               <table
                 class="role-table"
+                data-pinned-header
                 :class="{ 'has-side-breakdown': showSideBreakdown }"
-                :style="{ minWidth: `${tableMinWidth}px` }"
+                :style="{ minWidth: `${tableMinWidth}px`, width: `${tableWidth}px` }"
               >
                 <colgroup>
                   <col class="member-col" />
@@ -103,7 +114,7 @@
                             sortActionLabel(
                               column.key === 'gankWindows' ? gankWindowSort : column.key,
                               column.key === 'gankWindows'
-                                ? roleMetricMeta[gankWindowSort].label
+                                ? metricName(gankWindowSort)
                                 : column.label
                             )
                           "
@@ -156,7 +167,7 @@
                           v-for="(key, index) in gankWindowKeys"
                           :key="key"
                           type="button"
-                          :aria-label="sortActionLabel(key, roleMetricMeta[key].label)"
+                          :aria-label="sortActionLabel(key, metricName(key))"
                           :aria-pressed="currentSort?.key === key"
                           @click="chooseGankWindowSort(key)"
                         >
@@ -167,40 +178,81 @@
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="row in section.rows" :key="rowKey(row)">
+                  <tr v-for="(row, rowIndex) in section.rows" :key="rowKey(row)">
                     <th class="member-cell" scope="row">
                       <span class="member-line">
+                        <MemberProfileAvatar
+                          :icon-id="store.memberProfileIcons[row.player] ?? null"
+                          :size="28"
+                        />
                         <NTooltip
                           trigger="manual"
-                          :show="
-                            focusedMemberName === rowKey(row) || hoveredMemberName === rowKey(row)
+                          :placement="accountsForRow(row).length ? 'right-start' : 'top'"
+                          :theme-overrides="
+                            accountsForRow(row).length ? accountTooltipTheme : undefined
                           "
-                          :style="{ maxWidth: '300px', overflowWrap: 'anywhere' }"
+                          :show="(hoveredMemberName ?? focusedMemberName) === rowKey(row)"
+                          :style="{
+                            maxWidth: 'min(360px, calc(100vw - 32px))',
+                            overflowWrap: 'anywhere'
+                          }"
                         >
                           <template #trigger>
                             <span
                               class="member-name"
                               tabindex="0"
-                              :aria-label="row.player"
+                              :aria-label="masked(row.player)"
+                              :aria-describedby="`${memberTooltipId}-${section.role}-${rowIndex}`"
                               @focus="focusedMemberName = rowKey(row)"
                               @blur="focusedMemberName = null"
-                              @mouseenter="hoveredMemberName = rowKey(row)"
-                              @mouseleave="hoveredMemberName = null"
+                              @mouseenter="showHoveredMember(rowKey(row))"
+                              @mouseleave="scheduleMemberHoverClose(rowKey(row))"
                               @keydown.esc.prevent.stop="closeMemberName"
                               >{{ short(row.player) }}</span
                             >
                           </template>
-                          {{ row.player }}
+                          <div
+                            :id="`${memberTooltipId}-${section.role}-${rowIndex}`"
+                            role="tooltip"
+                            @mouseenter="showHoveredMember(rowKey(row))"
+                            @mouseleave="scheduleMemberHoverClose(rowKey(row))"
+                          >
+                            <ul
+                              v-if="accountsForRow(row).length"
+                              class="member-account-tooltip"
+                              role="list"
+                            >
+                              <li v-for="account in accountsForRow(row)" :key="account.riotId">
+                                <span>{{ masked(account.riotId) }}</span>
+                                <span class="member-account-tooltip__count">{{
+                                  uiText('analysisDisplayGames', { count: account.games })
+                                }}</span>
+                              </li>
+                            </ul>
+                            <template v-else>{{ masked(row.player) }}</template>
+                          </div>
                         </NTooltip>
                       </span>
                     </th>
                     <td class="sample-cell">
                       <div class="sample-main">
-                        <strong>{{ row.games }} 场</strong>
+                        <strong>{{ uiText('analysisDisplayGames', { count: row.games }) }}</strong>
                       </div>
                       <span v-if="showSideBreakdown" class="side-samples">
-                        <b class="blue">蓝 {{ sideGames(row, '蓝方') }} 场</b>
-                        <b class="red">红 {{ sideGames(row, '红方') }} 场</b>
+                        <b class="blue">{{
+                          sideValue(
+                            '蓝方',
+                            uiText('analysisDisplayGames', { count: sideGames(row, '蓝方') }),
+                            true
+                          )
+                        }}</b>
+                        <b class="red">{{
+                          sideValue(
+                            '红方',
+                            uiText('analysisDisplayGames', { count: sideGames(row, '红方') }),
+                            true
+                          )
+                        }}</b>
                       </span>
                     </td>
                     <td
@@ -219,12 +271,12 @@
                             showSideBreakdown
                               ? [
                                   {
-                                    label: '蓝方',
+                                    label: uiText('tableCompareBlueSide'),
                                     tone: 'blue' as const,
                                     values: gankWindowKeys.map((key) => sideRow(row, '蓝方')?.[key])
                                   },
                                   {
-                                    label: '红方',
+                                    label: uiText('tableCompareRedSide'),
                                     tone: 'red' as const,
                                     values: gankWindowKeys.map((key) => sideRow(row, '红方')?.[key])
                                   }
@@ -244,8 +296,15 @@
                               :low="row.games < minimum"
                             />
                             <div class="rate-numbers">
-                              <strong>{{ display(column.key, row[column.key]) }}</strong>
-                              <small>{{ row.wins }} 胜 / {{ row.games - row.wins }} 负</small>
+                              <strong :class="winRateClass(row[column.key])">{{
+                                display(column.key, row[column.key])
+                              }}</strong>
+                              <small>{{
+                                uiText('analysisDisplayWinsLosses', {
+                                  wins: row.wins,
+                                  losses: row.games - row.wins
+                                })
+                              }}</small>
                             </div>
                           </div>
                           <template v-if="showSideBreakdown">
@@ -260,9 +319,9 @@
                                 :games="sideRow(row, side)?.games ?? 0"
                                 :low="(sideRow(row, side)?.games ?? 0) < minimum"
                               />
-                              <b class="rate-numbers" :class="side === '蓝方' ? 'blue' : 'red'"
-                                >{{ side }} {{ sideDisplay(row, side, column.key) }}</b
-                              >
+                              <b class="rate-numbers" :class="side === '蓝方' ? 'blue' : 'red'">{{
+                                sideValue(side, sideDisplay(row, side, column.key))
+                              }}</b>
                             </div>
                           </template>
                         </div>
@@ -278,8 +337,12 @@
                         "
                         class="side-values"
                       >
-                        <b class="blue">蓝 {{ sideDisplay(row, '蓝方', column.key) }}</b>
-                        <b class="red">红 {{ sideDisplay(row, '红方', column.key) }}</b>
+                        <b class="blue">{{
+                          sideValue('蓝方', sideDisplay(row, '蓝方', column.key), true)
+                        }}</b>
+                        <b class="red">{{
+                          sideValue('红方', sideDisplay(row, '红方', column.key), true)
+                        }}</b>
                       </span>
                     </td>
                   </tr>
@@ -296,8 +359,7 @@
         >
           <header class="gank-evidence__header">
             <div>
-              <h3 id="gank-evidence-title">被抓事件明细</h3>
-              <p>14:00 前，成员在对应分路死亡，且敌方打野参与击杀。只统计产生死亡的事件。</p>
+              <h3 id="gank-evidence-title">{{ uiText('roleTableGankEvidence') }}</h3>
             </div>
             <NTooltip
               v-if="evidenceOptions.length"
@@ -308,11 +370,10 @@
                 <NSelect
                   v-model:value="selectedEvidenceKey"
                   class="gank-evidence__select"
-                  size="small"
                   :options="evidenceOptions"
                   :render-label="renderEvidenceLabel"
                   :render-tag="renderEvidenceTag"
-                  aria-label="选择要核查的成员分路"
+                  :aria-label="uiText('roleTableGankSelect')"
                   :aria-description="selectedEvidenceLabel"
                   @focus="evidenceSelectFocused = true"
                   @blur="evidenceSelectFocused = false"
@@ -322,23 +383,21 @@
             </NTooltip>
           </header>
 
-          <div v-if="!availableLaneGankGames" class="gank-evidence__empty">
-            当前分析数据尚未生成被抓事件，请刷新数据。
-          </div>
-          <div v-else-if="!selectedEvidence.length" class="gank-evidence__empty">
-            所选成员分路在当前样本中没有符合规则的被抓死亡。
-          </div>
+          <MemberAnalysisEmpty v-if="!availableLaneGankGames" :text="uiText('dataNeedsRefresh')" />
+          <MemberAnalysisEmpty
+            v-else-if="!selectedEvidence.length"
+            :text="uiText('roleTableGankEmpty')"
+          />
           <div v-else class="gank-evidence__table-wrap">
-            <table class="gank-evidence__table">
+            <table class="gank-evidence__table" data-pinned-header>
               <thead>
                 <tr>
-                  <th>日期 / 边方</th>
-                  <th>对局</th>
-                  <th>成员英雄</th>
-                  <th>分路</th>
-                  <th>时间</th>
-                  <th>敌方打野</th>
-                  <th>参与方式</th>
+                  <th>{{ uiText('roleTableDateSide') }}</th>
+                  <th>{{ uiText('roleTableMemberChampion') }}</th>
+                  <th>{{ uiText('tierRole') }}</th>
+                  <th>{{ uiText('roleTableTime') }}</th>
+                  <th>{{ uiText('roleTableEnemyJungler') }}</th>
+                  <th>{{ uiText('roleTableInvolvement') }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -346,8 +405,12 @@
                   v-for="event in selectedEvidence"
                   :key="`${event.gameId}-${event.timestampSec}-${event.victimPlayer}`"
                 >
-                  <td>{{ event.date }} · {{ event.side === 'Blue' ? '蓝方' : '红方' }}</td>
-                  <td>尾号 {{ String(event.gameId).slice(-6) }}</td>
+                  <td class="ma-row-name">
+                    {{ event.date }} ·
+                    {{
+                      uiText(event.side === 'Blue' ? 'tableCompareBlueSide' : 'tableCompareRedSide')
+                    }}
+                  </td>
                   <td>{{ championLabel(event.victimChampion) }}</td>
                   <td>
                     <span class="gank-victim-role">
@@ -359,14 +422,18 @@
                       />
                       <span>{{
                         isCanonicalRole(event.victimRole)
-                          ? roleName[event.victimRole]
+                          ? analysisRoleName(event.victimRole)
                           : event.victimRole || '—'
                       }}</span>
                     </span>
                   </td>
                   <td>{{ formatEventTime(event.timestampSec) }}</td>
                   <td>{{ championLabel(event.enemyJunglerChampion) }}</td>
-                  <td>{{ event.involvement === 'killer' ? '击杀' : '助攻' }}</td>
+                  <td>
+                    {{
+                      uiText(event.involvement === 'killer' ? 'roleTableKill' : 'roleTableAssist')
+                    }}
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -379,36 +446,54 @@
 
 <script setup lang="ts">
 import { memberOrder } from './visualization'
+import { modernChampionEntries } from './modern-champion-resources'
 import { uiText } from './ui-text'
-import { renderRoleSelectLabel, renderRoleSelectTag } from './role-select-label'
+import { analysisRoleName } from './role-metric-copy'
+import { renderRoleSegmentLabel } from './role-select-label'
 import type { RoleSelectOption } from './role-select-label'
 import type { SelectOption } from 'naive-ui'
 import { NSelect, NSwitch, NTooltip } from 'naive-ui'
 import MemberAnalysisSegments from './components/MemberAnalysisSegments.vue'
+import MemberAnalysisEmpty from './components/MemberAnalysisEmpty.vue'
 import {
   computed,
   h,
   nextTick,
-  onMounted,
   onBeforeUnmount,
-  onActivated,
   onDeactivated,
   ref,
+  useId,
   watch,
   watchEffect
 } from 'vue'
 import { useMemberAnalysisStore } from '@main-window/shards/member-analysis/store'
 import PositionIcon from '@renderer-shared/components/icons/position-icons/PositionIcon.vue'
+import { useStreamerModeMaskedText } from '@renderer-shared/composables/useStreamerModeMaskedText'
 import { useLeagueClientStore } from '@renderer-shared/shards/league-client/store'
 import { aggregateRolesBySide, laneGankDeathEvidence } from './analytics'
-import { formatMetric, roleMetricGroups, roleMetricMeta } from './metric-defs'
+import { roleMetricGroups } from './metric-defs'
+import {
+  formatMetricValue,
+  metricBySource,
+  metricGroupName,
+  metricHelp,
+  metricName,
+  metricSigned
+} from './metrics'
 import { useMemberAnalysisData } from './useMemberAnalysisData'
-import { finiteOrNull, formatSigned } from './visualization'
+import { finiteOrNull, winRateClass } from './visualization'
+import { isSignalMetric } from './signal-metrics'
 import WinRateInterval from './WinRateInterval.vue'
 import MemberRoleComparison from './MemberRoleComparison.vue'
-import LaneGankWindowBars from './LaneGankWindowBars.vue'
+import MemberProfileAvatar from './MemberProfileAvatar.vue'
+import LaneGankWindowBars, {
+  laneGankWindowKeys,
+  laneGankWindowLabels
+} from './LaneGankWindowBars.vue'
 import MetricHelp from './MetricHelp.vue'
 import { nextRoleTableSort, sortRoleTableRows, type RoleTableSort } from './role-table-sort'
+import { barGrowth, fitTableColumns } from './table-columns'
+import { useStickyTableHeader, type StickyTableHeaderFrame } from './useStickyTableHeader'
 
 const store = useMemberAnalysisStore()
 const league = useLeagueClientStore()
@@ -417,7 +502,7 @@ const championKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9\p{L
 // Canonical event identities and aggregation keys remain unchanged.
 const championLabels = computed(() => {
   const labels = new Map<string, string>()
-  for (const champion of Object.values(league.gameData.champions)) {
+  for (const [, champion] of modernChampionEntries(league.gameData.champions)) {
     if (!champion.name.trim()) continue
     labels.set(championKey(champion.alias), champion.name)
     labels.set(championKey(champion.name), champion.name)
@@ -427,135 +512,117 @@ const championLabels = computed(() => {
 const championLabel = (canonical: string) =>
   championLabels.value.get(championKey(canonical)) ?? canonical
 const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true })
-const { windowGames } = useMemberAnalysisData()
+const { games, windowGames } = useMemberAnalysisData()
+const { masked } = useStreamerModeMaskedText()
 const group = ref<keyof typeof roleMetricGroups>('core')
 const focusedMemberName = ref<string | null>(null)
 const hoveredMemberName = ref<string | null>(null)
+const memberTooltipId = useId()
+const accountTooltipTheme = {
+  color: 'rgb(from var(--la-color-select-menu-bg) r g b)',
+  textColor: 'var(--la-color-text-primary)'
+}
+let memberHoverTimer: ReturnType<typeof setTimeout> | undefined
+function showHoveredMember(key: string) {
+  clearTimeout(memberHoverTimer)
+  hoveredMemberName.value = key
+}
+function scheduleMemberHoverClose(key: string) {
+  if (hoveredMemberName.value !== key) return
+  clearTimeout(memberHoverTimer)
+  memberHoverTimer = setTimeout(() => {
+    hoveredMemberName.value = null
+  }, 180)
+}
 function closeMemberName() {
+  clearTimeout(memberHoverTimer)
   focusedMemberName.value = null
   hoveredMemberName.value = null
 }
+watch(
+  () => Boolean(hoveredMemberName.value || focusedMemberName.value),
+  (open, _previous, onCleanup) => {
+    if (!open || typeof document === 'undefined') return
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeMemberName()
+    }
+    document.addEventListener('keydown', dismiss, true)
+    onCleanup(() => document.removeEventListener('keydown', dismiss, true))
+  }
+)
 const roleRoot = ref<HTMLElement | null>(null)
 const groupToolbar = ref<HTMLElement | null>(null)
-const groupOptions = Object.entries(roleMetricGroups).map(([value, meta]) => ({
-  value,
-  label: meta.label
-}))
+const roleGroupLabel = (key: keyof typeof roleMetricGroups) => metricGroupName(key)
+const groupOptions = computed(() =>
+  (Object.keys(roleMetricGroups) as (keyof typeof roleMetricGroups)[]).map((value) => ({
+    value,
+    label: roleGroupLabel(value)
+  }))
+)
 function selectGroup(value: string | number) {
   if (typeof value === 'string' && Object.hasOwn(roleMetricGroups, value)) {
     closeMemberName()
     group.value = value as keyof typeof roleMetricGroups
   }
 }
-let stickyObserver: ResizeObserver | null = null
-let stickyScrollOwner: HTMLElement | null = null
-let stickyFrame = 0
-let syncSticky: (() => void) | null = null
 const availableTableWidth = ref(0)
-const queueSticky = () => {
-  if (!props.active || stickyFrame || !syncSticky) return
-  stickyFrame = requestAnimationFrame(() => {
-    stickyFrame = 0
-    syncSticky?.()
-  })
-}
-function startSticky() {
-  if (!props.active || syncSticky) return
+// Where each role table's header pins: under its role heading, which pins under the toolbar.
+const roleHeaderTops = new WeakMap<HTMLElement, number>()
+function layoutRoleStack({ scrollerTop, stickyBottom }: StickyTableHeaderFrame) {
   const root = roleRoot.value
   const toolbar = groupToolbar.value
-  if (
-    typeof HTMLElement === 'undefined' ||
-    !(root instanceof HTMLElement) ||
-    !(toolbar instanceof HTMLElement)
-  )
-    return
-  if (!root.isConnected || root.getClientRects().length === 0) return
-  stickyScrollOwner = root.closest<HTMLElement>('.member-analysis-scroll')
-  if (!stickyScrollOwner) return
-  const ready = root.closest<HTMLElement>('.member-analysis-ready')
-  const navigation = ready?.querySelector<HTMLElement>('.n-tabs-nav') ?? null
-  syncSticky = () => {
-    if (!stickyScrollOwner || !root.isConnected) return
-    const width = root.querySelector<HTMLElement>('.role-table-wrap')?.clientWidth ?? 0
-    if (width > 0) availableTableWidth.value = width
-    const scrollTop = stickyScrollOwner.getBoundingClientRect().top + stickyScrollOwner.clientTop
-    const navHeight = navigation?.getBoundingClientRect().height ?? 0
-    const toolbarHeight = toolbar.getBoundingClientRect().height
-    root.style.setProperty('--role-tab-offset', `${navHeight}px`)
-    root.style.setProperty('--role-toolbar-height', `${toolbarHeight}px`)
-    for (const section of root.querySelectorAll<HTMLElement>('.role-section')) {
-      const heading = section.querySelector<HTMLElement>('.role-heading')
-      const wrapper = section.querySelector<HTMLElement>('.role-table-wrap')
-      const table = wrapper?.querySelector<HTMLTableElement>('table')
-      const thead = table?.tHead
-      if (!heading || !wrapper || !table || !thead) continue
-      const headingHeight = heading.getBoundingClientRect().height
-      section.style.setProperty('--role-heading-height', `${headingHeight}px`)
-      const header = thead.getBoundingClientRect()
-      const tableRect = table.getBoundingClientRect()
-      const sectionTop = section.getBoundingClientRect().top + section.clientTop
-      const sectionBottom = sectionTop + section.clientHeight
-      const stickyTop = scrollTop + navHeight + toolbarHeight
-      const nativeHeadingTop = Math.min(
-        Math.max(sectionTop, stickyTop),
-        sectionBottom - headingHeight
-      )
-      const groupedHeadingTop = Math.min(
-        Math.max(sectionTop, stickyTop),
-        sectionBottom - headingHeight - header.height
-      )
-      // Leave the section as one heading/header stack, not overlapping rows.
-      heading.style.setProperty(
-        '--role-heading-end-offset',
-        `${groupedHeadingTop - nativeHeadingTop}px`
-      )
-      const targetTop = groupedHeadingTop + headingHeight
-      // The horizontal overflow owner cannot also provide viewport sticky.
-      // Move the existing semantic header only; its columns and horizontal
-      // sticky identity cells remain in the same table (no cloned header).
-      const offset = Math.max(
-        0,
-        Math.min(targetTop - tableRect.top, tableRect.height - header.height)
-      )
-      wrapper.style.setProperty('--role-table-header-offset', `${offset}px`)
-    }
+  if (!root || !toolbar) return
+  const width = root.querySelector<HTMLElement>('.role-table-wrap')?.clientWidth ?? 0
+  if (width > 0) availableTableWidth.value = width
+  const navHeight = stickyBottom - scrollerTop
+  const toolbarHeight = toolbar.getBoundingClientRect().height
+  root.style.setProperty('--role-tab-offset', `${navHeight}px`)
+  root.style.setProperty('--role-toolbar-height', `${toolbarHeight}px`)
+  for (const section of root.querySelectorAll<HTMLElement>('.role-section')) {
+    const heading = section.querySelector<HTMLElement>('.role-heading')
+    const table = section.querySelector<HTMLTableElement>('.role-table-wrap table')
+    const thead = table?.tHead
+    if (!heading || !table || !thead) continue
+    const headingHeight = heading.getBoundingClientRect().height
+    section.style.setProperty('--role-heading-height', `${headingHeight}px`)
+    const header = thead.getBoundingClientRect()
+    const sectionTop = section.getBoundingClientRect().top + section.clientTop
+    const sectionBottom = sectionTop + section.clientHeight
+    const stickyTop = stickyBottom + toolbarHeight
+    const nativeHeadingTop = Math.min(
+      Math.max(sectionTop, stickyTop),
+      sectionBottom - headingHeight
+    )
+    const groupedHeadingTop = Math.min(
+      Math.max(sectionTop, stickyTop),
+      sectionBottom - headingHeight - header.height
+    )
+    // Leave the section as one heading/header stack, not overlapping rows.
+    heading.style.setProperty(
+      '--role-heading-end-offset',
+      `${groupedHeadingTop - nativeHeadingTop}px`
+    )
+    roleHeaderTops.set(table, groupedHeadingTop + headingHeight)
   }
-  stickyObserver = new ResizeObserver(queueSticky)
-  stickyObserver.observe(toolbar)
-  stickyObserver.observe(root)
-  if (navigation) stickyObserver.observe(navigation)
-  stickyScrollOwner.addEventListener('scroll', queueSticky, { passive: true })
-  window.addEventListener('resize', queueSticky, { passive: true })
-  queueSticky()
 }
-function stopSticky() {
-  closeMemberName()
-  stickyObserver?.disconnect()
-  stickyScrollOwner?.removeEventListener('scroll', queueSticky)
-  if (typeof window !== 'undefined') window.removeEventListener('resize', queueSticky)
-  if (stickyFrame) cancelAnimationFrame(stickyFrame)
-  stickyFrame = 0
-  syncSticky = null
-  stickyScrollOwner = null
-  stickyObserver = null
-}
-onMounted(startSticky)
+const { queue: queueSticky } = useStickyTableHeader(roleRoot, {
+  active: () => props.active,
+  observe: () => [groupToolbar.value],
+  beforeSync: layoutRoleStack,
+  // Other tables (the gank evidence) pin under the toolbar while it is pinned.
+  pinTop: (table, line) =>
+    roleHeaderTops.get(table) ??
+    Math.max(line, groupToolbar.value?.getBoundingClientRect().bottom ?? line)
+})
 watch(
   () => props.active,
   (active) => {
-    if (active) nextTick(startSticky)
-    else {
-      closeMemberName()
-      stopSticky()
-    }
+    if (!active) closeMemberName()
   },
   { flush: 'post' }
 )
-onActivated(() => {
-  if (props.active) nextTick(startSticky)
-})
-onDeactivated(stopSticky)
-onBeforeUnmount(stopSticky)
+onDeactivated(closeMemberName)
+onBeforeUnmount(closeMemberName)
 const groupSorts = ref<Partial<Record<keyof typeof roleMetricGroups, RoleTableSort>>>({})
 const currentSort = computed(() => groupSorts.value[group.value] ?? null)
 function toggleSort(key: string) {
@@ -563,9 +630,14 @@ function toggleSort(key: string) {
 }
 function sortActionLabel(key: string, label: string) {
   const next = nextRoleTableSort(currentSort.value, key)
-  return next
-    ? `${label}：按${next.direction === 'descending' ? '降序' : '升序'}排序`
-    : `${label}：取消排序`
+  return uiText(
+    next
+      ? next.direction === 'descending'
+        ? 'roleTableSortDescending'
+        : 'roleTableSortAscending'
+      : 'roleTableSortClear',
+    { label }
+  )
 }
 const rows = computed(() =>
   aggregateRolesBySide(
@@ -573,42 +645,36 @@ const rows = computed(() =>
     store.analysisSide,
     store.filters.matchRole,
     store.filters.participant,
-    store.sideBreakdown
+    store.sideBreakdown,
+    group.value === 'signals'
   )
 )
 watch([group, rows, () => store.sideBreakdown], () => nextTick(queueSticky))
-const minimum = computed(() => (store.sampleSize === 20 ? 3 : store.sampleSize === 50 ? 5 : 8))
+const minimum = computed(() => {
+  const size = store.sampleSize
+  return size === 'all' || size > 50 ? 8 : size > 20 ? 5 : 3
+})
 const roleOrder = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'] as const
 type Role = (typeof roleOrder)[number]
-const roleName: Record<Role, string> = {
-  TOP: '上路',
-  JUNGLE: '打野',
-  MIDDLE: '中路',
-  BOTTOM: '下路',
-  UTILITY: '辅助'
+const isCanonicalRole = (role: unknown): role is Role => roleOrder.some((value) => value === role)
+function sideValue(side: '蓝方' | '红方', value: string, short = false) {
+  return uiText('analysisDisplaySideValue', {
+    side: uiText(
+      side === '蓝方'
+        ? short
+          ? 'roleTableSideBlue'
+          : 'tableCompareBlueSide'
+        : short
+          ? 'roleTableSideRed'
+          : 'tableCompareRedSide'
+    ),
+    value
+  })
 }
-const isCanonicalRole = (role: unknown): role is Role =>
-  typeof role === 'string' && Object.hasOwn(roleName, role)
-const signed = new Set([
-  'gd10',
-  'gd15',
-  'csd15',
-  'xpd15',
-  'damageDiff15',
-  'soloDiff15',
-  'counter',
-  'dragon15',
-  'grub15',
-  'objectiveFight15'
-])
-const gankWindowKeys = [
-  'laneGankBefore3',
-  'laneGankMinute3',
-  'laneGankMinute4',
-  'laneGankMinute5To10',
-  'laneGankMinute10To14'
-] as const
-const gankWindowLabels = gankWindowKeys.map((key) => roleMetricMeta[key].windowLabel!)
+// Columns hold `aggregateRoles` keys; the name, i and format are the catalog metric's.
+const metricId = (key: string) => metricBySource('role', key)?.id ?? key
+const gankWindowKeys = laneGankWindowKeys
+const gankWindowLabels = laneGankWindowLabels
 const gankWindowSort = ref<string>('laneGankBefore3')
 const columnSortKey = (key: string) => (key === 'gankWindows' ? gankWindowSort.value : key)
 function chooseGankWindowSort(key: string) {
@@ -634,30 +700,50 @@ const visualColumns = computed(() =>
         key !== 'games' &&
         !gankWindowKeys.some((window) => window === key && window !== 'laneGankBefore3')
     )
-    .map((key) => ({
-      key: key === 'laneGankBefore3' ? 'gankWindows' : key,
-      label:
-        key === 'laneGankBefore3'
-          ? uiText('roleGankWindows')
-          : (roleMetricMeta[key].shortLabel ?? roleMetricMeta[key].label),
-      displayName:
-        key === 'laneGankBefore3' ? uiText('roleGankWindows') : roleMetricMeta[key].label,
-      unit: key === 'laneGankBefore3' ? '次' : roleMetricMeta[key].unit,
-      description:
-        key === 'laneGankBefore3'
-          ? gankWindowKeys.map((window) => roleMetricMeta[window].description).join('；')
-          : [
-              roleMetricMeta[key].description,
-              roleMetricMeta[key].unit ? `（${roleMetricMeta[key].unit}）` : ''
-            ]
-              .filter(Boolean)
-              .join(' · '),
-      signed: signed.has(key)
-    }))
+    .map((key) => {
+      if (key === 'laneGankBefore3') {
+        const label = uiText('roleGankWindows')
+        return {
+          key: 'gankWindows',
+          label,
+          displayName: label,
+          description: uiText('roleGankWindowsHelp'),
+          signed: false
+        }
+      }
+      const id = metricId(key)
+      const name = metricName(id)
+      return {
+        key,
+        label: name,
+        displayName: name,
+        // The win-rate cell draws the interval: its i says how it is computed, then how to read
+        // the dot and line (user decision 2026-12-18). The 17 signal columns keep no i.
+        description: isSignalMetric(key)
+          ? ''
+          : key === 'winRate'
+            ? uiText('rateColumnHelp', {
+                definition: metricHelp(id),
+                legend: uiText('rateLegend')
+              })
+            : metricHelp(id),
+        signed: metricSigned(id)
+      }
+    })
 )
 const tableColumns = computed(() => [
-  { key: 'player', label: '成员', displayName: '成员', unit: undefined, description: '' },
-  { key: 'games', label: '样本', displayName: '样本', unit: undefined, description: '' },
+  {
+    key: 'player',
+    label: uiText('roleTableMember'),
+    displayName: uiText('roleTableMember'),
+    description: ''
+  },
+  {
+    key: 'games',
+    label: uiText('roleTableSample'),
+    displayName: uiText('roleTableSample'),
+    description: ''
+  },
   ...visualColumns.value
 ])
 function tableColumnWidth(column: { key: string; displayName: string }) {
@@ -674,10 +760,25 @@ const metricColumnsMinWidth = computed(() =>
   visualColumns.value.reduce((sum, column) => sum + tableColumnWidth(column), 0)
 )
 const tableMinWidth = computed(() => 268 + metricColumnsMinWidth.value)
+// Columns keep their content width; only the win-rate bar grows, up to its longest length
+// (design-spec §5 数据表). In that cell the gutters (20 + 20), the gap (20) and the 96 numbers
+// block leave the rest to the bar. Width the table does not need stays on its right.
+const RATE_CELL_FIXED = 156
+const fittedColumnWidths = computed(() =>
+  fitTableColumns(
+    visualColumns.value.map((column) => {
+      const min = tableColumnWidth(column)
+      return { min, grow: column.key === 'winRate' ? barGrowth(min - RATE_CELL_FIXED) : 0 }
+    }),
+    availableTableWidth.value - 268
+  )
+)
+const tableWidth = computed(
+  () => 268 + fittedColumnWidths.value.reduce((sum, width) => sum + width, 0)
+)
 function responsiveTableColumnWidth(column: { key: string; displayName: string }) {
-  const minimum = tableColumnWidth(column)
-  const remaining = Math.max(metricColumnsMinWidth.value, availableTableWidth.value - 268)
-  return (remaining * minimum) / metricColumnsMinWidth.value
+  const index = visualColumns.value.findIndex((candidate) => candidate.key === column.key)
+  return fittedColumnWidths.value[index] ?? tableColumnWidth(column)
 }
 const showSideBreakdown = computed(() => store.analysisSide === 'all' && store.sideBreakdown)
 const sideRows = computed(() => {
@@ -685,9 +786,9 @@ const sideRows = computed(() => {
   for (const row of rows.value) map.set(`${row.role}|${row.player}|${row.sideLabel}`, row)
   return map
 })
+// 被抓统计 for 打野 keeps the normal table; its cells read 「—」 (design-spec §8 成员分路).
 const roleSections = computed(() =>
   roleOrder
-    .filter((role) => group.value !== 'gankDeaths' || role !== 'JUNGLE')
     .map((role) => {
       const sectionRows = rows.value.filter(
         (row) => row.role === role && (!showSideBreakdown.value || row.sideLabel === '总计')
@@ -707,7 +808,13 @@ const roleSections = computed(() =>
     .filter((section) => section.rows.length)
 )
 const selectedTableRole = ref<Role>('TOP')
-const tableRoleOptions = roleOrder.map((role) => ({ value: role, label: roleName[role], role }))
+const tableRoleOptions = computed(() =>
+  roleOrder.map((role) => ({ value: role, label: analysisRoleName(role) }))
+)
+function selectTableRole(value: string | number) {
+  const role = roleOrder.find((key) => key === value)
+  if (role) selectedTableRole.value = role
+}
 const visibleRoleSections = computed(() =>
   roleSections.value.filter((section) => section.role === selectedTableRole.value)
 )
@@ -718,6 +825,45 @@ watch([selectedTableRole, group], () => {
 })
 const short = (value: string) => value.split('#')[0]
 const rowKey = (row: { role: string; player: string }) => `${row.role}|${row.player}`
+const accountSamples = computed(() => {
+  const rows = new Map<string, { member: string; counts: Map<string, number> }>()
+  for (const game of windowGames.value) {
+    for (const row of game.players) {
+      const key = rowKey(row)
+      let sample = rows.get(key)
+      if (!sample) {
+        sample = { member: row.player, counts: new Map() }
+        rows.set(key, sample)
+      }
+      const riotId = row.accountRiotId ?? row.player
+      sample.counts.set(riotId, (sample.counts.get(riotId) ?? 0) + 1)
+    }
+  }
+  const configured = new Map<string, string[]>()
+  const ambiguous = new Set<string>()
+  if (!store.overview?.accountBindingsOutdated) {
+    for (const member of store.settings?.members ?? []) {
+      const id = `${member.gameName}#${member.tagLine}`
+      if (configured.has(id)) ambiguous.add(id)
+      configured.set(
+        id,
+        (member.alternateAccounts ?? []).map(({ gameName, tagLine }) => `${gameName}#${tagLine}`)
+      )
+    }
+  }
+  return new Map(
+    [...rows].flatMap(([key, { member, counts }]) => {
+      const bound = ambiguous.has(member) ? [] : (configured.get(member) ?? [])
+      const ids = new Set([member, ...bound, ...counts.keys()])
+      if (ids.size === 1) return []
+      return [
+        [key, [...ids].map((riotId) => ({ riotId, games: counts.get(riotId) ?? 0 }))] as const
+      ]
+    })
+  )
+})
+const accountsForRow = (row: { role: string; player: string }) =>
+  accountSamples.value.get(rowKey(row)) ?? []
 const sideRow = (row: { role: string; player: string }, sideLabel: '蓝方' | '红方') =>
   sideRows.value.get(`${row.role}|${row.player}|${sideLabel}`)
 const sideGames = (row: { role: string; player: string }, sideLabel: '蓝方' | '红方') =>
@@ -730,13 +876,7 @@ const sideDisplay = (
   const selected = sideRow(row, sideLabel)
   return selected ? display(key, selected[key]) : '—'
 }
-const display = (key: string, value: unknown) =>
-  signed.has(key)
-    ? formatSigned(
-        key === 'counter' && finiteOrNull(value) !== null ? Number(value) * 100 : value,
-        key === 'counter' ? 3 : 1
-      )
-    : formatMetric(value, roleMetricMeta[key].fmt)
+const display = (key: string, value: unknown) => formatMetricValue(metricId(key), value)
 const toneClass = (value: unknown) => {
   const number = finiteOrNull(value)
   return number === null || number === 0 ? '' : number > 0 ? 'ma-positive' : 'ma-negative'
@@ -752,7 +892,7 @@ const evidenceRows = computed(() =>
 )
 const evidenceOptions = computed(() =>
   evidenceRows.value.map((row) => ({
-    label: `${roleName[row.role]} · ${row.player}`,
+    label: `${analysisRoleName(row.role)} · ${row.player}`,
     role: row.role,
     memberLabel: row.player,
     value: `${row.role}|${row.player}`
@@ -797,9 +937,10 @@ function renderEvidenceLabel(option: SelectOption) {
           h(PositionIcon, {
             position: metadata.role,
             'aria-hidden': 'true',
-            style: { fontSize: '16px', flex: 'none' }
+            class: 'ma-lane-icon',
+            style: { flex: 'none' }
           }),
-          h('span', roleName[metadata.role])
+          h('span', analysisRoleName(metadata.role))
         ]
       ),
       h('span', { style: { flex: 'none' } }, '·'),
@@ -835,7 +976,7 @@ const formatEventTime = (seconds: number) =>
 <style scoped>
 .role-full-metrics {
   border-top: 1px solid var(--ma-grid);
-  padding-top: 8px;
+  padding-top: 12px;
 }
 .metric-help {
   font: inherit;
@@ -856,13 +997,14 @@ const formatEventTime = (seconds: number) =>
   --role-tab-offset: 50px;
   --role-toolbar-height: 48px;
   --role-heading-height: 50px;
+  /* Table header 40, rows 48 (design-spec §3.4). */
   --role-row-height: 48px;
-  --role-table-heading-height: 48px;
+  --role-table-heading-height: 40px;
 }
 .role-comparison {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 .toolbar {
   position: sticky;
@@ -892,11 +1034,9 @@ const formatEventTime = (seconds: number) =>
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
+/* Tables sit directly on the page: no frame or fill (design decision 2026-12-17). */
 .role-section {
   overflow: visible;
-  border: 1px solid var(--ma-grid-strong);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--la-card-surface-95) 88%, transparent);
 }
 .role-heading {
   position: sticky;
@@ -908,18 +1048,11 @@ const formatEventTime = (seconds: number) =>
   box-sizing: border-box;
   align-items: center;
   gap: 10px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--ma-grid-strong);
-  /* Match the section’s inner curve without clipping its sticky children. */
-  border-radius: 7px 7px 0 0;
+  padding: 8px 0;
+  /* Opaque while pinned, so scrolled rows never show through. */
   background: var(--la-color-bg-primary);
 }
-.role-table-select {
-  width: 140px;
-  flex: none;
-}
-.role-member-count,
-.role-table-empty {
+.role-member-count {
   margin: 0;
   color: var(--ma-muted);
   font-size: 14px;
@@ -932,8 +1065,6 @@ const formatEventTime = (seconds: number) =>
   z-index: 1;
   max-width: 100%;
   overflow-x: auto;
-  /* The existing scroll surface must not square off the outer bottom corners. */
-  border-radius: 0 0 7px 7px;
   scroll-padding-left: 268px;
 }
 .role-table {
@@ -961,6 +1092,10 @@ const formatEventTime = (seconds: number) =>
   padding-top: 2px;
   padding-bottom: 2px;
 }
+.role-table tbody .member-cell {
+  padding-block: 8px;
+  font-weight: 600;
+}
 .role-table.has-side-breakdown tbody tr {
   height: 72px;
 }
@@ -973,16 +1108,13 @@ const formatEventTime = (seconds: number) =>
   position: relative;
   z-index: 3;
   top: auto;
-  transform: translateY(var(--role-table-header-offset, 0px));
-  color: var(--ma-muted);
+  transform: translateY(var(--ma-table-header-offset, 0px));
   background: var(--la-color-bg-primary);
   /* The translated header needs opaque paint beneath its translucent divider;
      otherwise scrolling body glyphs can show through this horizontal seam. */
   box-shadow:
     0 1px 0 var(--ma-grid-strong),
     0 2px 0 var(--la-color-bg-primary);
-  font-size: 14px;
-  font-weight: 500;
   white-space: nowrap;
   height: var(--role-table-heading-height);
   box-sizing: border-box;
@@ -991,7 +1123,12 @@ const formatEventTime = (seconds: number) =>
   border-bottom: 0;
 }
 .role-table tbody tr:hover {
-  background: var(--ma-grid);
+  background: var(--ma-hover);
+}
+/* Frozen cells keep their opaque fill and take the hover layer on top. */
+.role-table tbody tr:hover > .member-cell,
+.role-table tbody tr:hover > .sample-cell {
+  background-image: linear-gradient(var(--ma-hover), var(--ma-hover));
 }
 .role-table tbody tr {
   height: var(--role-row-height);
@@ -1095,12 +1232,15 @@ const formatEventTime = (seconds: number) =>
   white-space: nowrap;
   cursor: pointer;
 }
-.gank-window-axis button:hover,
-.gank-window-axis button[aria-pressed='true'] {
-  background: var(--la-card-muted-surface);
-  color: var(--la-color-link);
+/* Hover and pressed differ (design-spec §5): hover is the gray layer, pressed the selected fill.
+   Text turns the normal text colour: the link colour stays under 4.5:1 on these fills in light. */
+.gank-window-axis button:hover {
+  background: var(--ma-hover);
+  color: var(--la-color-text-primary);
 }
 .gank-window-axis button[aria-pressed='true'] {
+  background: var(--ma-selected);
+  color: var(--la-color-text-primary);
   font-weight: 600;
 }
 .gank-window-axis button:focus-visible {
@@ -1136,7 +1276,7 @@ const formatEventTime = (seconds: number) =>
   min-height: 32px;
   padding: 4px 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--ma-radius-control);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -1165,6 +1305,10 @@ const formatEventTime = (seconds: number) =>
   line-height: 21px;
   text-align: center;
   white-space: nowrap;
+  /* One sort-mark style in every table. */
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ma-muted);
 }
 .sort-button:hover {
   color: var(--la-color-link);
@@ -1178,11 +1322,12 @@ const formatEventTime = (seconds: number) =>
   color: var(--la-color-link);
   font-weight: 600;
 }
+/* Member cell: 28 avatar + name (design-spec §3.4, §5). */
 .member-line {
   display: flex;
   min-width: 0;
-  align-items: baseline;
-  gap: 7px;
+  align-items: center;
+  gap: 8px;
 }
 .member-line > span {
   overflow: hidden;
@@ -1194,9 +1339,27 @@ const formatEventTime = (seconds: number) =>
   outline-offset: -2px;
   border-radius: 3px;
 }
-.member-line strong {
-  min-width: 0;
+.member-account-tooltip {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  list-style: none;
+}
+.member-account-tooltip li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 12px;
+}
+.member-account-tooltip li > :first-child {
   overflow-wrap: anywhere;
+}
+.member-account-tooltip__count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .member-cell small {
   display: block;
@@ -1221,7 +1384,7 @@ const formatEventTime = (seconds: number) =>
 }
 .side-samples b,
 .side-values b {
-  font-weight: 500;
+  font-weight: 400;
   white-space: nowrap;
 }
 .side-samples .blue,
@@ -1265,7 +1428,6 @@ const formatEventTime = (seconds: number) =>
 .rate-numbers strong {
   font-size: 14px;
   font-weight: 600;
-  color: inherit;
 }
 .rate-numbers small {
   display: block;
@@ -1296,48 +1458,33 @@ const formatEventTime = (seconds: number) =>
 .rate-numbers.blue {
   color: var(--ma-blue);
   font-size: 12px;
+  font-weight: 400;
   line-height: 14px;
 }
 .rate-numbers.red {
   color: var(--ma-red);
   font-size: 12px;
+  font-weight: 400;
   line-height: 14px;
 }
+/* A secondary section: 24 below the table (12 gap + 12), its title 12 above its rows. */
 .gank-evidence {
   overflow: clip;
-  border: 1px solid var(--ma-grid-strong);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--la-card-surface-95) 88%, transparent);
+  margin-top: 12px;
 }
 .gank-evidence__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 12px;
-  border-bottom: 1px solid var(--ma-grid-strong);
-}
-.gank-evidence__header h3,
-.gank-evidence__header p {
-  margin: 0;
+  padding: 0 0 12px;
 }
 .gank-evidence__header h3 {
-  font-size: 13px;
-}
-.gank-evidence__header p,
-.gank-evidence__empty {
-  color: var(--ma-muted);
-  font-size: 14px;
-}
-.gank-evidence__header p {
-  margin-top: 4px;
+  margin: 0;
 }
 .gank-evidence__select {
   width: 220px;
   flex: none;
-}
-.gank-evidence__empty {
-  padding: 18px 12px;
 }
 .gank-evidence__table-wrap {
   overflow-x: auto;
@@ -1345,8 +1492,10 @@ const formatEventTime = (seconds: number) =>
 .gank-evidence__table {
   width: 100%;
   min-width: 760px;
-  border-collapse: collapse;
-  font-size: 12px;
+  /* The pinned header moves (useStickyTableHeader); cells must own their borders. */
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
 .gank-victim-role {
@@ -1366,10 +1515,10 @@ const formatEventTime = (seconds: number) =>
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
+  width: var(--ma-lane-icon-size);
+  height: var(--ma-lane-icon-size);
   flex: none;
-  font-size: 14px;
+  font-size: var(--ma-lane-icon-size);
   line-height: 1;
 }
 .gank-victim-role-icon :deep(svg) {
@@ -1382,12 +1531,14 @@ const formatEventTime = (seconds: number) =>
   text-align: left;
   white-space: nowrap;
 }
-.gank-evidence__table th {
-  color: var(--ma-muted);
-  font-weight: 500;
-}
 .gank-evidence__table tbody tr:last-child td {
   border-bottom: 0;
+}
+.gank-evidence__table thead th {
+  position: relative;
+  z-index: 1;
+  transform: translateY(var(--ma-table-header-offset, 0px));
+  background: var(--la-color-bg-primary);
 }
 @media (max-width: 920px) {
   .role-view {

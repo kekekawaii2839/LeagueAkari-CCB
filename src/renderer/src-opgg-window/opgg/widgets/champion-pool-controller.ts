@@ -4,7 +4,7 @@ import {
   CHAMPION_POOL_NAMESPACE,
   type PoolPreferences,
   type PoolResult
-} from '@shared/shards/champion-pool/coverage'
+} from '@shared/shards/champion-pool/preferences'
 import type { DraftRole } from '@shared/shards/member-analysis/champion-pool/scoring'
 import { type Ref, computed, onScopeDispose, shallowRef } from 'vue'
 

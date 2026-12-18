@@ -1,18 +1,23 @@
 <template>
   <div class="box-border flex h-full gap-4 p-4">
     <div class="flex min-w-0 flex-1 flex-col">
-      <div class="mb-2 text-sm font-bold text-black/60 dark:text-white/60">渲染结果</div>
+      <div class="mb-2 text-sm font-bold text-black/60 dark:text-white/60">
+        {{ t('debugTools.markdown.preview') }}
+      </div>
       <NScrollbar class="flex-1 rounded-md border border-black/10 dark:border-white/10">
         <div class="markdown-container markdown-body p-4" v-html="renderedMarkdown"></div>
       </NScrollbar>
     </div>
 
     <div class="flex min-w-0 flex-1 flex-col">
-      <div class="mb-2 text-sm font-bold text-black/60 dark:text-white/60">Markdown 输入</div>
+      <div class="mb-2 text-sm font-bold text-black/60 dark:text-white/60">
+        {{ t('debugTools.markdown.input') }}
+      </div>
       <NInput
-        v-model:value="markdownText"
+        :value="markdownText"
+        @update:value="(text) => (draft = text)"
         type="textarea"
-        placeholder="在此输入 Markdown 文本..."
+        :placeholder="t('debugTools.markdown.placeholder')"
         class="flex-1"
         :autosize="false"
         style="height: 100%"
@@ -22,13 +27,21 @@
 </template>
 
 <script setup lang="ts">
+import { useTranslation } from 'i18next-vue'
+import { useAppCommonStore } from '@renderer-shared/shards/app-common/store'
 import { markdownIt } from '@renderer-shared/utils/markdown'
 import { NInput, NScrollbar } from 'naive-ui'
 import { computed, ref } from 'vue'
 
-import { DEFAULT_MARKDOWN } from './example-markdown'
+import { DEFAULT_MARKDOWN, ENGLISH_MARKDOWN } from './example-markdown'
 
-const markdownText = ref(DEFAULT_MARKDOWN)
+const { t } = useTranslation()
+const app = useAppCommonStore()
+
+const draft = ref<string | null>(null)
+const markdownText = computed(
+  () => draft.value ?? (app.settings.locale.startsWith('zh') ? DEFAULT_MARKDOWN : ENGLISH_MARKDOWN)
+)
 
 const renderedMarkdown = computed(() => {
   return markdownIt.render(markdownText.value)

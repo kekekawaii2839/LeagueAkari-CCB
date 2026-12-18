@@ -1,26 +1,61 @@
 import type { MemberAnalysisGame, MemberAnalysisPlayerGame } from '@shared/shards/member-analysis'
+import { nativeGameMetrics, nativeMetricKeys } from '@shared/shards/member-analysis/native-metrics'
 import {
-  type NativeMetric,
-  nativeGameMetrics,
-  nativeMetricKeys
-} from '@shared/shards/member-analysis/native-metrics'
-import {
-  type PerformanceMetric,
+  binaryPerformanceMetrics,
   performanceMetricKeys,
   playerPerformanceMetrics
 } from '@shared/shards/member-analysis/performance-metrics'
 
-export const scatterMetricKeys = [...performanceMetricKeys, ...nativeMetricKeys]
-export type ScatterMetric = PerformanceMetric | NativeMetric
+import { memberMetricValue } from './member-metric-values'
+import { metricById } from './metrics/catalog'
+import { migrateMetricId } from './metrics/migrate'
+import { metricIds } from './metrics/scopes'
+import { matchSignalMetrics, signalMetricKeys } from './signal-metrics'
+
+/** Both axes offer every metric about a member (design-spec §5 指标下拉): 112. */
+export const scatterMetricKeys: readonly string[] = metricIds('member')
+/** A catalog metric id. */
+export type ScatterMetric = string
+// Every row already carries these; the others are read only for the chosen axes.
+const rowMetrics = new Set<string>([
+  ...performanceMetricKeys,
+  ...nativeMetricKeys,
+  ...signalMetricKeys
+])
+/** Not on every scatter row: jungle, whole-team and event metrics, OP.GG and gank windows. */
+export const isAddedScatterMetric = (id: string) => !rowMetrics.has(id)
+/** Metrics whose value in one match is yes (1) or no (0): 每场散点 fits them as outcomes. */
+export const scatterBinaryMetrics: ReadonlySet<string> = new Set([
+  ...binaryPerformanceMetrics,
+  'laneGankAffectedRate',
+  'ownStartRate',
+  'invadeStartRate',
+  'redStartRate',
+  'blueStartRate',
+  'grompStartRate',
+  'raptorsStartRate',
+  'wolvesStartRate',
+  'krugsStartRate',
+  'level3GankRate',
+  'level4GankRate',
+  'firstDragonRate'
+])
+/** The metric's one format (design-spec §4.7). */
+export const scatterMetricFormat = (id: string) => metricById(id)?.format ?? 'num'
+/** An axis choice held before the catalog maps to its catalog metric; anything else falls back. */
+export function scatterAxisMetric(value: unknown, fallback: string) {
+  const id = migrateMetricId(value)
+  return id !== null && scatterMetricKeys.includes(id) ? id : fallback
+}
 
 export function regressScatterGroups(
   rows: { player: string; x: number; y: number }[],
   perMember: boolean,
   binary: boolean
 ) {
-  const groups = new Map<string, typeof rows>()
+  const groups = new Map<string | null, typeof rows>()
   for (const row of rows) {
-    const key = perMember ? row.player : '全部已显示成员'
+    const key = perMember ? row.player : null
     const group = groups.get(key) ?? []
     group.push(row)
     groups.set(key, group)
@@ -37,12 +72,44 @@ export function regressScatterGroups(
   })
 }
 
-// One observation is one member in one match, never an aggregate mean.
+/**
+ * One member in one match, never an aggregate mean. `metrics` adds the values of chosen metrics
+ * that not every row carries (see `isAddedScatterMetric`), read from the whole match.
+ */
+export function matchScatterRow(
+  game: MemberAnalysisGame,
+  row: MemberAnalysisPlayerGame,
+  metrics: readonly string[] = []
+) {
+  const values = {
+    player: row.player,
+    role: row.role,
+    games: 1,
+    gameId: game.gameId,
+    date: game.date,
+    champion: row.champion,
+    result: game.win ? '胜' : '负',
+    ...playerPerformanceMetrics(game, row),
+    ...nativeGameMetrics(game, row),
+    ...matchSignalMetrics(row),
+    deaths: row.deaths
+  }
+  return Object.assign(
+    values,
+    Object.fromEntries(
+      metrics
+        .filter(isAddedScatterMetric)
+        .map((id) => [id, memberMetricValue([game], row.player, row.role, id)])
+    )
+  ) as typeof values & Record<string, unknown>
+}
+
 export function matchScatterRows(
   games: MemberAnalysisGame[],
   role: string,
   participant = 'all',
-  champion = 'all'
+  champion = 'all',
+  metrics: readonly string[] = []
 ) {
   return games.flatMap((game) =>
     game.players
@@ -52,18 +119,7 @@ export function matchScatterRows(
           (participant === 'all' || row.player === participant) &&
           (champion === 'all' || row.champion === champion)
       )
-      .map((row: MemberAnalysisPlayerGame) => ({
-        player: row.player,
-        role: row.role,
-        games: 1,
-        gameId: game.gameId,
-        date: game.date,
-        champion: row.champion,
-        result: game.win ? '胜' : '负',
-        ...playerPerformanceMetrics(game, row),
-        ...nativeGameMetrics(game, row),
-        deaths: row.deaths
-      }))
+      .map((row) => matchScatterRow(game, row, metrics))
   )
 }
 
@@ -99,21 +155,26 @@ export function fitScatterLine(points: { x: number; y: number }[]) {
  * McFadden pseudo-R² compares log likelihood with an intercept-only model.
  * No Wald intervals/p-values: observations may share a match or member.
  */
+export type LogisticFitFailure =
+  | 'insufficient-sample'
+  | 'constant-outcome'
+  | 'constant-predictor'
+  | 'separation'
+  | 'unstable'
+  | 'not-converged'
+
 export function fitScatterLogistic(points: { x: number; y: number }[]) {
-  const unavailable = (reason: string) => ({ status: 'unavailable' as const, reason })
+  const unavailable = (reason: LogisticFitFailure) => ({ status: 'unavailable' as const, reason })
   const rows = points.filter((p) => Number.isFinite(p.x) && (p.y === 0 || p.y === 1))
-  if (rows.length < 3) return unavailable('至少需要 3 个有效观测')
+  if (rows.length < 3) return unavailable('insufficient-sample')
   const wins = rows.filter((p) => p.y === 1).map((p) => p.x)
   const losses = rows.filter((p) => p.y === 0).map((p) => p.x)
-  if (!wins.length || !losses.length)
-    return unavailable('当前二元结果全部为 1 或全部为 0，无法估计结果关系')
+  if (!wins.length || !losses.length) return unavailable('constant-outcome')
   const minX = Math.min(...rows.map((p) => p.x)),
     maxX = Math.max(...rows.map((p) => p.x))
-  if (minX === maxX) return unavailable('横轴指标恒定，无法估计关系')
+  if (minX === maxX) return unavailable('constant-predictor')
   if (Math.max(...losses) <= Math.min(...wins) || Math.max(...wins) <= Math.min(...losses))
-    return unavailable(
-      '二元结果样本在横轴上完全或准完全分离（可由一个阈值分开，边界可能同值）；普通 Logistic 参数趋于无穷，无法得到有限曲线。可尝试扩大样本范围'
-    )
+    return unavailable('separation')
   const center = rows[0].x + rows.reduce((sum, p) => sum + p.x - rows[0].x, 0) / rows.length
   const scale = Math.sqrt(rows.reduce((sum, p) => sum + (p.x - center) ** 2, 0) / rows.length)
   const z = rows.map((p) => ({ x: (p.x - center) / scale, y: p.y }))
@@ -142,7 +203,7 @@ export function fitScatterLogistic(points: { x: number; y: number }[]) {
       hbb += w * p.x * p.x
     }
     const determinant = haa * hbb - hab * hab
-    if (determinant <= 1e-14) return unavailable('拟合不稳定，无法得到可靠的有限参数')
+    if (determinant <= 1e-14) return unavailable('unstable')
     const da = (hbb * ga - hab * gb) / determinant,
       db = (haa * gb - hab * ga) / determinant
     if (Math.max(Math.abs(da), Math.abs(db)) < 1e-8) {
@@ -152,11 +213,11 @@ export function fitScatterLogistic(points: { x: number; y: number }[]) {
     let step = 1
     const before = likelihood(a, b)
     while (step > 1e-8 && likelihood(a + step * da, b + step * db) < before - 1e-12) step /= 2
-    if (step <= 1e-8) return unavailable('Logistic 拟合未收敛')
+    if (step <= 1e-8) return unavailable('not-converged')
     a += step * da
     b += step * db
   }
-  if (!converged) return unavailable('Logistic 拟合未收敛')
+  if (!converged) return unavailable('not-converged')
   return {
     status: 'available' as const,
     n: rows.length,

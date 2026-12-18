@@ -6,55 +6,62 @@ export const nativeMetricDefinitions = {
     label: '每死承伤',
     unit: '伤害/死亡',
     fmt: 'num',
-    description: '受到总伤害 ÷ 死亡次数；零死亡不适用。汇总仅纳入死亡大于零且承伤已知的对局。'
+    description: '受到总伤害 ÷ 死亡次数。'
   },
   gameDuration: {
     label: '对局时长',
     unit: '分钟',
-    fmt: 'num',
+    // Held in minutes, shown as 分:秒 like every other duration.
+    fmt: 'minutes',
     description: '对局时长，按对局平均。'
   },
   bloodiness: {
     label: '血腥程度',
     unit: '击杀/分钟',
     fmt: 'num',
-    description: '双方总击杀 ÷ 对局分钟数；汇总为有效对局总击杀 ÷ 总分钟数。'
+    description: '双方总击杀 ÷ 对局分钟数。'
   },
   firstDragonTime: {
     label: '首条小龙时间',
     unit: '秒',
     fmt: 'time',
-    description: '己方首次击杀非远古龙的游戏时间；未取得或时间线不完整时缺失。'
+    description: '己方首条小龙的游戏时间，按有时间记录的场次计算。'
   },
   firstTowerTime: {
     label: '首座防御塔时间',
     unit: '秒',
     fmt: 'time',
-    description: '己方首次摧毁防御塔的游戏时间；未取得或时间线不完整时缺失。'
+    description: '己方首座防御塔的游戏时间，按有时间记录的场次计算。'
   },
   teamDragonsPG: {
     label: '场均小龙',
     unit: '条/场',
     fmt: 'num',
-    description: '己方非远古龙击杀数，仅统计完整时间线。'
+    description: '己方每场击杀的小龙数。'
   },
   teamBaronsPG: {
     label: '场均大龙',
     unit: '条/场',
     fmt: 'num',
-    description: '己方纳什男爵击杀数，仅统计完整时间线。'
+    description: '己方每场击杀的纳什男爵数。'
   },
   teamDragonSoulsPG: {
     label: '场均龙魂',
     unit: '个/场',
     fmt: 'num',
-    description: '己方龙魂获取事件数，仅统计完整时间线。'
+    description: '己方每场获得的龙魂数。'
   },
   teamElderDragonsPG: {
     label: '场均远古龙',
     unit: '条/场',
     fmt: 'num',
-    description: '己方远古龙击杀数，仅统计完整时间线。'
+    description: '己方每场击杀的远古龙数。'
+  },
+  teamGoldDiffEnd: {
+    label: '经济差 @ END',
+    unit: '金币',
+    fmt: 'goldDiff',
+    description: '对局结束时己方五人经济之和减敌方五人之和，按场平均。'
   }
 } as const
 export type NativeMetric = keyof typeof nativeMetricDefinitions
@@ -76,7 +83,8 @@ export function nativeGameMetrics(
     teamDragonsPG: metrics?.dragons ?? null,
     teamBaronsPG: metrics?.barons ?? null,
     teamDragonSoulsPG: metrics?.dragonSouls ?? null,
-    teamElderDragonsPG: metrics?.elderDragons ?? null
+    teamElderDragonsPG: metrics?.elderDragons ?? null,
+    teamGoldDiffEnd: metrics?.goldDiffEnd ?? null
   }
 }
 export function aggregateNativeMetric(

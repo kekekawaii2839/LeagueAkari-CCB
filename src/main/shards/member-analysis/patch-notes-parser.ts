@@ -1,5 +1,6 @@
 import type { PatchNotes } from '@shared/shards/member-analysis/patch-notes'
 import { PatchNoteImageSchema } from '@shared/shards/member-analysis/patch-notes'
+import { isPatchAnnouncementHeading } from '@shared/shards/member-analysis/patch-notes-policy'
 
 function patchImage(html: string): string | null {
   for (const match of html.matchAll(/<img\b[^>]*\bsrc=["']([^"']+)["']/gi)) {
@@ -28,7 +29,7 @@ function patchImage(html: string): string | null {
   return null
 }
 
-export const PATCH_NOTES_PARSER_VERSION = 7
+export const PATCH_NOTES_PARSER_VERSION = 9
 export const plainPatchText = (html: string) =>
   html
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
@@ -99,11 +100,9 @@ export function officialPatchMetadata(html: string) {
 
 const excludedMode =
   /aram|arurf|arena|swiftplay|\bclassic\b|\bbrawl\b|doom bots|hall of legends|\bskins\b|cosmetic|mythic shop|tft|teamfight|highlight|known issue|chroma|related articles/i
+const patchArrow = /\s*(?:⇒|→|⟶|->)\s*/
+const labelledNumericValue = /^.{1,180}?:\s+\+?(?:\d|\.\d)/
 
-// These standalone system announcements use paragraphs rather than change lists.
-// Do not ingest every champion's design rationale as another gameplay change.
-const paragraphSystemHeading =
-  /^(?:Normal Draft Queue Availability|Honor in Social Panel|Last Hit Indicators|Reporting Direct Messages|Ranked 5s|SR Ranked Season 2 End|Parental Controls|Updated System Requirements|Team Voice|Replay Download Limits|Minimum System Requirements)$/i
 /** Bounded, non-executing Riot article adapter. Matches real SSR patch containers,
  * including articles whose page heading is a div rather than an h1. */
 export function parseOfficialPatchNotes(
@@ -128,11 +127,18 @@ export function parseOfficialPatchNotes(
     excludedSubsection = false,
     hotfix = false,
     datedHotfix = false,
+    championIntroduction = false,
     truncated = false
   let previousEnd = 0
-  for (const match of html.matchAll(
+  const elements = html.matchAll(
     /<(h2|h3|h4)\b([^>]*)>([\s\S]*?)<\/\1>|<(li|p)\b[^>]*>((?:(?!<(?:li|h[234])\b)[\s\S])*?)<\/\4>/gi
-  )) {
+  )
+  for (
+    let current = elements.next(), next = elements.next();
+    !current.done;
+    current = next, next = elements.next()
+  ) {
+    const match = current.value
     const tag = (match[1] ?? match[4]).toLowerCase(),
       raw = match[3] ?? match[5],
       value = plainPatchText(raw)
@@ -144,21 +150,35 @@ export function parseOfficialPatchNotes(
     const headingImage = patchImage(raw) ?? patchImage(precedingPortrait)
     if (!value) continue
     if (tag === 'p') {
-      const scoreboardContext = cursor.active?.title === 'Scoreboard Cleanup'
+      const arrow = patchArrow.exec(value)
       const hotfixMechanic =
-        hotfix &&
-        cursor.active?.title === 'Varus' &&
-        /no longer deal reduced damage to subsequent targets/i.test(value) &&
-        /fixing that bug/i.test(value)
+        hotfix && /\b(?:bug ?fix|fix(?:ed|ing) (?:that|this|a|an) (?:bug|issue))\b/i.test(value)
+      const startsSplitChange =
+        labelledNumericValue.test(value) &&
+        !next.done &&
+        next.value[4] &&
+        patchArrow.exec(plainPatchText(next.value[5]))?.index === 0
       // Some official change rows are paragraphs adjacent to the list, not li.
       // Require a labelled arrow (or a split-arrow continuation), never rationale.
-      const changeParagraph = cursor.active && /^(?:.{1,180}?:\s+.+|\s*)[⇒→]/.test(value)
-      if (
-        !paragraphSystemHeading.test(heading) &&
-        !scoreboardContext &&
-        !hotfixMechanic &&
-        !changeParagraph
-      )
+      const changeParagraph =
+        cursor.active &&
+        (startsSplitChange ||
+          (arrow && (/^.{1,180}?:\s+\S/.test(value) || arrow.index === 0)) ||
+          (cursor.active.category !== 'system' &&
+            /^\s*(?:new|removed)\b[^:]{1,180}:\s+\S/i.test(value)))
+      const announcement =
+        cursor.active &&
+        !/^(?:Aegis of Valor|Apex Duo Restrictions|Summoner's Rift Clash)\b/i.test(heading) &&
+        (isPatchAnnouncementHeading(heading) || isPatchAnnouncementHeading(cursor.active.title))
+      // When a replay policy uses separate paragraphs, keep the operational
+      // statement, not a following explanation of its rationale.
+      const replayContext = /^Replay Download Limits?$/i.test(heading)
+      const operational =
+        /\b(?:replay downloads?|download(?:ing)? replays?)\b/i.test(value) &&
+        /\b(?:from \d+[^.]{1,80}\bto \d+|(?:now|be|being|is|are) limited to|(?:increase|raise|reduce|lower)(?:d|s)? to)\s*\d*/i.test(
+          value
+        )
+      if (!(announcement && (!replayContext || operational)) && !hotfixMechanic && !changeParagraph)
         continue
     }
     previousEnd = match.index! + match[0].length
@@ -183,7 +203,7 @@ export function parseOfficialPatchNotes(
         hasPrimaryHeaders ? /<header\b[^>]*class=["'][^"']*\bheader-primary\b/i : /<h2\b/i
       )
       const body = nextPrimary < 0 ? following : following.slice(0, nextPrimary)
-      const championIntroduction =
+      championIntroduction =
         /Champion Spotlight/i.test(body) &&
         /<h4\b/i.test(body) &&
         /(?:Passive|[QWER])\s*[-–—]/i.test(plainPatchText(body))
@@ -210,7 +230,8 @@ export function parseOfficialPatchNotes(
     if (excludedSubsection) continue
     const entity = /\/(champion|item)\/([^/?"<>]+)\.(?:png|jpg|webp)/i.exec(headingImage ?? '')
     // A standalone item-system heading must not become the last item's ability.
-    const itemSystemHeading = tag === 'h4' && category === 'item' && value === 'Scoreboard Cleanup'
+    const itemSystemHeading =
+      tag === 'h4' && category === 'item' && isPatchAnnouncementHeading(value)
     const entityHeading =
       tag === 'h4' &&
       ((datedHotfix && !/^(?:Base Stats|Passive\b|[QWER]\s*[-–—])/i.test(value)) ||
@@ -252,6 +273,9 @@ export function parseOfficialPatchNotes(
       if (!cursor.active) continue
       // A champion spotlight link is navigation, not a sixth ability change.
       if (/^[\w'’ -]+ Champion Spotlight\s*here!?$/i.test(value)) continue
+      // Flavour advice aimed at the reader is not a Team Voice feature.
+      if (/^Team Voice(?: Chat)?$/i.test(heading) && /^Ignore shotcalls from\b/i.test(value))
+        continue
       // The shared QoL section also contains fixes exclusive to other modes.
       if (
         /bugfix|qol/i.test(heading) &&
@@ -270,11 +294,11 @@ export function parseOfficialPatchNotes(
       // Riot may put the old value and the arrow/new value in separate rows.
       // Merge only adjacent rows in the same ability with an explicit old label.
       if (
-        /^[⇒→]/.test(text) &&
+        patchArrow.exec(text)?.index === 0 &&
         previous &&
         previous.ability === ability &&
         previous.before === null &&
-        /^.{1,180}?:\s+\d/.test(previous.text)
+        labelledNumericValue.test(previous.text)
       ) {
         const combined = `${previous.text} ${text}`
         if (combined.length > 2400) truncated = true
@@ -283,7 +307,7 @@ export function parseOfficialPatchNotes(
         cursor.active.changes.pop()
       }
       if (value.length > 2400) truncated = true
-      const arrow = /\s*(?:⇒|→|⟶|->)\s*/.exec(text)
+      const arrow = patchArrow.exec(text)
       let label: string | null = null,
         before: string | null = null,
         after: string | null = null
@@ -301,6 +325,11 @@ export function parseOfficialPatchNotes(
         before,
         after,
         ability,
+        ...(championIntroduction && cursor.active.category === 'champion' && ability && !arrow
+          ? { kind: 'introduction' as const }
+          : cursor.active.category === 'system' && isPatchAnnouncementHeading(cursor.active.title)
+            ? { kind: 'announcement' as const }
+            : {}),
         ...(abilityImageUrl ? { abilityImageUrl } : {})
       })
     }

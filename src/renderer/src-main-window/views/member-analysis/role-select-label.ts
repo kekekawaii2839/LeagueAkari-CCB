@@ -2,12 +2,14 @@ import PositionIcon from '@renderer-shared/components/icons/position-icons/Posit
 import type { SelectOption } from 'naive-ui'
 import { type VNodeChild, h } from 'vue'
 
+import { uiText } from './ui-text'
+
 const roleNames: Record<string, string> = {
-  TOP: '上路',
-  JUNGLE: '打野',
-  MIDDLE: '中路',
-  BOTTOM: '下路',
-  UTILITY: '辅助'
+  TOP: 'tierTop',
+  JUNGLE: 'tierJungle',
+  MIDDLE: 'tierMiddle',
+  BOTTOM: 'tierBottom',
+  UTILITY: 'tierSupport'
 }
 
 /** Presentation metadata only. The original option label/value remain the
@@ -18,17 +20,25 @@ export type RoleSelectOption = SelectOption & {
   memberLabel?: string
 }
 
+// Text items share the baseline and the icon is centred beside them, so each
+// inline-flex label takes its baseline from the text, not the icon's bottom
+// edge, and sits in the selection exactly where a plain text label would.
+// NIcon drops an inline font-size; the shared `ma-lane-icon` class sets the 16 size.
+const roleIcon = (position: string) =>
+  h(PositionIcon, {
+    position,
+    'aria-hidden': 'true',
+    class: 'ma-lane-icon',
+    style: { flexShrink: 0, alignSelf: 'center' }
+  })
+
 function roleSelectLabel(option: SelectOption, selected: boolean): VNodeChild {
   const metadata = option as RoleSelectOption
   const roles = metadata.roles ?? [metadata.role ?? option.value]
   // ALL is an explicit aggregate, not a fallback for unknown or composite roles.
   if (roles.length === 1 && (roles[0] === 'all' || roles[0] === 'ALL')) {
-    return h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } }, [
-      h(PositionIcon, {
-        position: 'ALL',
-        'aria-hidden': 'true',
-        style: { fontSize: '16px', flexShrink: 0 }
-      }),
+    return h('span', { style: { display: 'inline-flex', alignItems: 'baseline', gap: '4px' } }, [
+      roleIcon('ALL'),
       h('span', typeof option.label === 'string' ? option.label : '')
     ])
   }
@@ -43,15 +53,8 @@ function roleSelectLabel(option: SelectOption, selected: boolean): VNodeChild {
     chunks.push(
       h(
         'span',
-        { style: { display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 } },
-        [
-          h(PositionIcon, {
-            position: role,
-            'aria-hidden': 'true',
-            style: { fontSize: '16px', flexShrink: 0 }
-          }),
-          h('span', roleNames[role])
-        ]
+        { style: { display: 'inline-flex', alignItems: 'baseline', gap: '4px', flexShrink: 0 } },
+        [roleIcon(role), h('span', uiText(roleNames[role]))]
       )
     )
   }
@@ -73,7 +76,7 @@ function roleSelectLabel(option: SelectOption, selected: boolean): VNodeChild {
     {
       style: {
         display: 'inline-flex',
-        alignItems: 'center',
+        alignItems: 'baseline',
         flexWrap: selected ? 'nowrap' : 'wrap',
         gap: '4px 8px',
         lineHeight: '22px',
@@ -92,6 +95,29 @@ export function renderRoleSelectLabel(option: SelectOption): VNodeChild {
 // (whose second argument means option-selected, not menu vs closed context).
 export function renderRoleSelectTag({ option }: { option: SelectOption }): VNodeChild {
   return roleSelectLabel(option, true)
+}
+
+/** Single-lane segment titles: the native lane icon beside the option's own label.
+ * "All roles" ('all' or 'ALL') uses the native all-lanes icon; other values stay text. */
+export function renderRoleSegmentLabel(option: {
+  value: string | number
+  label: string
+}): VNodeChild {
+  const position = String(option.value)
+  if (position.toUpperCase() !== 'ALL' && !Object.hasOwn(roleNames, position)) return option.label
+  return h(
+    'span',
+    { style: { display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' } },
+    [
+      h(PositionIcon, {
+        position: position.toUpperCase(),
+        'aria-hidden': 'true',
+        class: 'ma-lane-icon',
+        style: { flexShrink: 0 }
+      }),
+      h('span', option.label)
+    ]
+  )
 }
 
 /** The always-visible pair selector retains its established short titles. */
@@ -113,7 +139,8 @@ export function renderRolePairSegmentLabel(option: {
         h(PositionIcon, {
           position,
           'aria-hidden': 'true',
-          style: { fontSize: '14px', flexShrink: 0 }
+          class: 'ma-lane-icon',
+          style: { flexShrink: 0 }
         })
       ),
       h('span', option.label)

@@ -1,5 +1,6 @@
 // sort-imports-ignore
 import '../test-i18n'
+import { i18next } from '@renderer-shared/i18n'
 import { readFileSync } from 'node:fs'
 import { compile } from '@vue/compiler-dom'
 import { compileScript, parse } from '@vue/compiler-sfc'
@@ -50,9 +51,53 @@ vi.mock('@renderer-shared/components/widgets/ChampionIcon.vue', () => ({
 vi.mock('@renderer-shared/components/LcuImage.vue', () => ({
   default: (props: any) => h('item-icon', props)
 }))
+vi.mock('../components/MemberAnalysisSegments.vue', () => ({
+  default: {
+    props: ['modelValue', 'options', 'ariaLabel'],
+    emits: ['update:modelValue'],
+    setup:
+      (props: any, { emit }: any) =>
+      () =>
+        h('control', {
+          ...props,
+          kind: 'Segments',
+          'onUpdate:modelValue': (value: string) => emit('update:modelValue', value)
+        })
+  }
+}))
+// Shared state templates: summary/sentence text and their one button.
+vi.mock('../components/MemberAnalysisAlert.vue', () => ({
+  default: {
+    props: ['title', 'retryLabel', 'retryDisabled', 'onRetry'],
+    setup: (props: any) => () =>
+      h('control', { kind: 'StateAlert', role: 'alert' }, [
+        props.title,
+        h(
+          'control',
+          { kind: 'NButton', disabled: props.retryDisabled, onClick: () => props.onRetry?.() },
+          [props.retryLabel]
+        )
+      ])
+  }
+}))
+vi.mock('../components/MemberAnalysisEmpty.vue', () => ({
+  default: {
+    props: ['text', 'action', 'onAction'],
+    setup: (props: any) => () =>
+      h('control', { kind: 'StateEmpty', role: 'status' }, [
+        props.text,
+        props.action
+          ? h('control', { kind: 'NButton', onClick: () => props.onAction?.() }, [props.action])
+          : null
+      ])
+  }
+}))
+vi.mock('../components/MemberAnalysisLoading.vue', () => ({
+  default: () => h('control', { kind: 'StateLoading', role: 'status' })
+}))
 vi.mock('naive-ui', () =>
   Object.fromEntries(
-    ['NButton', 'NInput', 'NSelect', 'NPagination'].map((kind) => [
+    ['NButton', 'NIcon', 'NInput', 'NSelect', 'NPagination'].map((kind) => [
       kind,
       (props: any, { slots }: any) => h('control', { ...props, kind }, slots.default?.())
     ])
@@ -181,6 +226,28 @@ function harness(
   }
 }
 
+test('changing language updates mounted category options and an existing error without reloading', async () => {
+  await i18next.changeLanguage('zh-CN')
+  const f = harness(true, reply(), async () => ({ ok: false }))
+  const category = () =>
+    f.all().find((n) => n.props.kind === 'Segments' && n.props.modelValue === 'all')
+  try {
+    await Vue.nextTick()
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    expect(category()?.props.options[0]).toEqual({ label: '全部改动', value: 'all' })
+    expect(f.text()).toContain('刷新失败')
+    const requests = io.read.mock.calls.length
+    await i18next.changeLanguage('en')
+    await Vue.nextTick()
+    expect(category()?.props.options[0]).toEqual({ label: 'All changes', value: 'all' })
+    expect(f.text()).toContain('Refresh failed')
+    expect(io.read).toHaveBeenCalledTimes(requests)
+  } finally {
+    f.dispose()
+    await i18next.changeLanguage('zh-CN')
+  }
+})
+
 test('base and mid-patch changes for the same champion stay in separate labelled regions', async () => {
   const data = reply()
   const base = { ...data.value.sections[0], title: 'Varus', entityKey: 'Varus' }
@@ -302,8 +369,8 @@ test('hidden lazy page does no loading, activation loads, and later replies cann
     await nextTick()
     await nextTick()
     expect(f.text()).not.toContain('Synthetic Hero')
-    expect(f.text()).not.toContain('当前搜索或类别没有匹配')
-    expect(f.text()).not.toContain('官方摘录中没有可识别')
+    expect(f.text()).not.toContain('当前条件下没有改动')
+    expect(f.text()).not.toContain('暂无改动')
   } finally {
     f.dispose()
   }
@@ -320,7 +387,7 @@ test('refresh failure retains structured notes and exposes a retry action', asyn
       .all()
       .find((n) => n.props.kind === 'NButton' && typeof n.props.onClick === 'function')!
     refresh.props.onClick()
-    await vi.waitFor(() => expect(f.text()).toContain('已保留上次公告内容'))
+    await vi.waitFor(() => expect(f.text()).toContain('刷新失败'))
     expect(f.text()).toContain('Synthetic Hero')
     const retry = f
       .all()
@@ -328,7 +395,7 @@ test('refresh failure retains structured notes and exposes a retry action', asyn
     expect(retry).toBeDefined()
     io.read.mockResolvedValueOnce(reply())
     retry.props.onClick()
-    await vi.waitFor(() => expect(f.text()).not.toContain('已保留上次公告内容'))
+    await vi.waitFor(() => expect(f.text()).not.toContain('刷新失败'))
     expect(io.read).toHaveBeenLastCalledWith({ patch: '16.21', latest: true, refresh: true })
   } finally {
     f.dispose()
@@ -363,12 +430,16 @@ test('all targets share a continuous page, numeric item identity resolves, and p
       f.all().some((n) => n.type === 'item-icon' && n.props.src === '/synthetic-item.png')
     ).toBe(true)
     expect(f.text()).toContain('A synthetic mechanic changed.')
-    expect(
-      f.all().some((n) => n.props['data-change'] === 'unknown' && n.parent?.type === 'p')
-    ).toBe(true)
-    const category = f.all().filter((n) => n.props.kind === 'NSelect')[1]
-    category.props['onUpdate:value']('item')
+    // Prose without before/after values gets no direction label.
+    expect(f.all().some((n) => n.props['data-change'] === 'unknown')).toBe(false)
+    const category = () => f.all().find((n) => n.props.kind === 'Segments')!
+    expect(category().props.ariaLabel).toBe('改动类别')
+    category().props['onUpdate:modelValue']('unknown')
     await nextTick()
+    expect(category().props.modelValue).toBe('all')
+    category().props['onUpdate:modelValue']('item')
+    await nextTick()
+    expect(category().props.modelValue).toBe('item')
     expect(f.text()).toContain('Synthetic Boots')
     expect(f.text()).not.toContain('Synthetic Hero')
   } finally {
@@ -402,14 +473,52 @@ test('official images fill unmapped identities and skill rows without guessing n
   }
 })
 
+test('entries without a known direction show no direction label', async () => {
+  const data = reply()
+  const section = data.value.sections[0]
+  section.entries = [
+    {
+      text: 'Damage: 10 (+20% AP) ⇒ 20 (+15% AD)',
+      label: 'Damage',
+      before: '10 (+20% AP)',
+      after: '20 (+15% AD)',
+      ability: null
+    },
+    {
+      text: 'A mechanic with no before and after values.',
+      label: null,
+      before: null,
+      after: null,
+      ability: null
+    }
+  ]
+  const f = harness(true, data)
+  try {
+    await vi.waitFor(() => expect(f.text()).toContain('Synthetic Hero'))
+    f.expandAll()
+    await nextTick()
+    const rows = f.all().filter((node) => node.type === 'li')
+    const text = (node: Node): string => [node.text, ...node.children.map(text)].join(' ')
+    expect(rows.map(text)).toEqual([
+      expect.stringContaining('20 (+15% AD)'),
+      expect.stringContaining('A mechanic with no before and after values.')
+    ])
+    expect(f.all().some((n) => n.props.class === 'patch-change')).toBe(false)
+    const direction = f.all().find((n) => n.props.class === 'patch-direction')!
+    expect(text(direction).trim()).toBe('')
+  } finally {
+    f.dispose()
+  }
+})
+
 test.each([
-  [[null, null], '待核对'],
+  [[null, null], ''],
   [['12', '14'], '↑ 加强'],
   [['8', '6'], '↓ 削弱'],
   [['12', '8'], '↑ 加强 & ↓ 削弱'],
-  [['12', null], '↑ 加强 & 待核对'],
-  [['8', null], '↓ 削弱 & 待核对'],
-  [['12', '8', null], '↑ 加强 & ↓ 削弱 & 待核对']
+  [['12', null], '↑ 加强'],
+  [['8', null], '↓ 削弱'],
+  [['12', '8', null], '↑ 加强 & ↓ 削弱']
 ])('collapsed object labels summarize all entries %j as %s', async (values, expected) => {
   const data = reply()
   const section = data.value.sections[0]
@@ -427,6 +536,7 @@ test.each([
     const readText = (n: Node): string => [n.text, ...n.children.map(readText)].join(' ')
     expect(readText(article).replace(/\s+/g, ' ')).toContain(expected)
     expect(readText(article)).not.toContain('含')
+    expect(readText(article)).not.toContain('待核对')
     expect(f.all().filter((n) => n.type === 'ul')).toHaveLength(0)
   } finally {
     f.dispose()
@@ -486,11 +596,12 @@ test('localized greaves name remains available without a tooltip or icon', async
   }
 })
 
-test('compact notes retain source and changes without helper copy; version options use public names only', async () => {
+test('compact notes keep the date, original link and changes without helper copy; version options use public names only', async () => {
   const f = harness()
   try {
     await vi.waitFor(() => expect(f.text()).toContain('Synthetic Hero'))
-    expect(f.text()).toContain('来源')
+    expect(f.text()).not.toContain('来源')
+    expect(f.text()).toContain('查看官方原文')
     expect(f.text()).not.toContain('个对象 / 分组')
     expect(f.text()).not.toContain('单项按明确属性')
     expect(f.text()).not.toContain('摘录范围与版本说明')

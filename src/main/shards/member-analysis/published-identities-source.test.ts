@@ -179,6 +179,32 @@ test('async proof preserves exact old label/PID and annotation-independent check
   expect(JSON.stringify(result)).not.toContain('SYNTHETIC_TEST_ONLY_2')
   expect(boundary).toHaveBeenCalledTimes(1)
 })
+test('an alternate on the analyzed side contributes once to the same member slot', async () => {
+  const { batch } = withFacts(fixture())
+  batch.members = [
+    { slot: 1, serverId: 'TEST', puuid: 'PRIMARY_NOT_PRESENT' },
+    { slot: 1, serverId: 'TEST', puuid: 'SYNTHETIC_TEST_ONLY_2' },
+    { slot: 1, serverId: 'OTHER', puuid: 'SYNTHETIC_TEST_ONLY_1' },
+    { slot: 2, serverId: 'TEST', puuid: 'SYNTHETIC_TEST_ONLY_6' }
+  ]
+  expect(await projectPublishedIdentityBatch(batch)).toEqual([
+    {
+      gameId: 1,
+      status: 'available',
+      members: [{ memberId: 'member-slot-1', player: 'OLD_NAME_2' }]
+    }
+  ])
+})
+test.each(['SYNTHETIC_TEST_ONLY_1', 'SYNTHETIC_TEST_ONLY_6', null])(
+  'an ambiguous or unknown account (%s) is not treated as a verified teammate absence',
+  async (puuid) => {
+    const { batch } = withFacts(fixture())
+    batch.members.push({ slot: 1, serverId: 'TEST', puuid })
+    expect(await projectPublishedIdentityBatch(batch)).toEqual([
+      { gameId: 1, status: 'identity-unavailable', members: [] }
+    ])
+  }
+)
 test('missing, corrupted, changed raw/checksum and legacy without PID never guess identity', async () => {
   const { path, raw, game, batch } = fixture()
   rmSync(path)

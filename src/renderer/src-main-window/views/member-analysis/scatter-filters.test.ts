@@ -118,6 +118,36 @@ test('all-role and all-member comparison combines individual observations withou
     selectScatterPopulation(data, defaultScatterFilters(), 'TOP').games.map((game) => game.gameId)
   ).toEqual([1])
 })
+
+test('a verified alternate counts as the same teammate for both inclusion and exclusion', () => {
+  const data = input([
+    game(1),
+    game(2, {
+      players: [
+        player('Subject'),
+        { ...player('Teammate', 'JUNGLE'), accountRiotId: `Alternate#TEST` }
+      ]
+    }),
+    game(3, { players: [player('Subject')] }),
+    game(4)
+  ])
+  // Identity worker did not prove game 4: it must not slip through an exclusion.
+  data.identities.pop()
+  const filters = { ...defaultScatterFilters(), memberId: 'member-slot-1' }
+  const include = selectScatterPopulation(
+    data,
+    { ...filters, includeMemberIds: ['member-slot-2'] },
+    'ALL'
+  )
+  const exclude = selectScatterPopulation(
+    data,
+    { ...filters, excludeMemberIds: ['member-slot-2'] },
+    'ALL'
+  )
+  expect(include.games.map(({ gameId }) => gameId)).toEqual([1, 2])
+  expect(exclude.games.map(({ gameId }) => gameId)).toEqual([3])
+  expect(exclude.unresolved).toBe(1)
+})
 test('side, outcome, date, duration, exclusions and conflicts follow trend selection rules', () => {
   const data = input([game(1), game(2, { side: 'Red', win: false, duration: 2400 })])
   const selected = selectScatterPopulation(

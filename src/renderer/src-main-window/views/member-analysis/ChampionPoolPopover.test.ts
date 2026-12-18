@@ -82,29 +82,30 @@ test('selected hero retains all names, exact values, units, missingness, sides a
     'KDA',
     '3.25',
     '分均英雄伤害',
-    '0.00',
-    '伤害/分钟',
+    // Exact zeros read 0 / 0%.
+    '>0<',
     '分均经济',
     '10000000',
-    '金币/分钟',
     '参团率',
     '—',
     '伤害转化率',
-    '0.0%',
-    '经济差 @ 15',
-    '15 分钟相对同位置对手的经济差',
-    '−1200.5',
-    '金币',
-    '蓝方 0.0% · 2 场',
+    '>0%<',
+    // The catalog's name and i (with the unit) for each metric.
+    '对位经济差@15',
+    '15 分钟时己方减对位的经济，单位金币。',
+    // Gold differences are whole gold; the unit is in the help, not after the value.
+    '−1,200',
+    '蓝方 0% · 2 场',
     '红方 100.0% · 1 场',
     '95% 胜率区间',
-    'Gold Per Minute',
     '收起英雄指标',
     '合成英雄长名称'
   ])
     expect(html).toContain(text)
   expect(html).toMatch(/aria-expanded="true"/)
   expect(html).toMatch(/aria-controls="[^"]+"/)
+  // Metric help is Chinese only; the English name prefix was removed from the i text.
+  expect(html).not.toContain('Gold Per Minute')
   expect(html).not.toContain('<select')
   expect(html).not.toContain('计算样本筛选')
   expect(html).not.toContain('查看计算样本对局')

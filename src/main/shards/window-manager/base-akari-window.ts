@@ -30,6 +30,11 @@ import { SetterSettingService } from '../setting-factory/setter-setting-service'
 import type { WindowManagerMainContext } from './context'
 import { repositionWindowIfInvisible } from './window-position-service'
 
+// A lost renderer leaves the window blank until it is reloaded; stop retrying a crash loop.
+const RENDERER_RECOVERY_DELAY_MS = 1000
+const RENDERER_RECOVERY_PERIOD_MS = 5 * 60 * 1000
+const RENDERER_RECOVERY_MAX_ATTEMPTS = 3
+
 /**
  * 具备的一些基础属性
  */
@@ -112,6 +117,10 @@ export abstract class BaseAkariWindow<
 
   private _wasMaximized = false
   private _pendingMaximizedRestore = false
+
+  private _rendererRecoveryAttempts: number[] = []
+  private _rendererRecoveryTimerId: NodeJS.Timeout | null = null
+  private _unresponsiveSince: number | null = null
 
   protected readonly _settingService: SetterSettingService<TSettings>
 
@@ -362,11 +371,10 @@ export abstract class BaseAkariWindow<
     })
 
     this._window.webContents.on('before-input-event', (event, input) => {
-      if (
-        (input.control && input.key.toLowerCase() === 'w') ||
-        (input.control && input.key.toLowerCase() === 'r') ||
-        (input.meta && input.key.toLowerCase() === 'r')
-      ) {
+      const key = input.key.toLowerCase()
+      const reload = (input.control || input.meta) && key === 'r'
+      // Dev keeps manual reload as the way out of a page left blank by a failed hot reload.
+      if ((input.control && key === 'w') || (reload && !is.dev)) {
         event.preventDefault()
       }
     })
@@ -430,14 +438,21 @@ export abstract class BaseAkariWindow<
 
     this._window.webContents.on('render-process-gone', (_event, details) => {
       this._logger.warn(`WebContents render-process-gone (${this._namespace})`, details)
+      this._scheduleRendererRecovery(details.reason)
     })
 
     this._window.on('unresponsive', () => {
-      this._logger.warn(`BrowserWindow unresponsive (${this._namespace})`)
+      this._unresponsiveSince = Date.now()
+      this._logger.warn(`BrowserWindow unresponsive (${this._namespace})`, {
+        rendererWorkingSetMiB: this._rendererWorkingSetMiB()
+      })
     })
 
     this._window.on('responsive', () => {
-      this._logger.info(`BrowserWindow responsive (${this._namespace})`)
+      const unresponsiveMs =
+        this._unresponsiveSince === null ? null : Date.now() - this._unresponsiveSince
+      this._unresponsiveSince = null
+      this._logger.info(`BrowserWindow responsive (${this._namespace})`, { unresponsiveMs })
     })
 
     this._window.webContents.setWindowOpenHandler((details) => {
@@ -513,6 +528,7 @@ export abstract class BaseAkariWindow<
 
     this._window.on('closed', () => {
       this._logger.info(`BrowserWindow closed (${this._namespace})`)
+      this._clearRendererRecoveryTimer()
       runInAction(() => (this.state.ready = false))
       this._window = null
     })
@@ -626,6 +642,51 @@ export abstract class BaseAkariWindow<
     })
 
     this._logger.info(`Create ${this._namespace}`)
+  }
+
+  private _scheduleRendererRecovery(reason: Electron.RenderProcessGoneDetails['reason']) {
+    if (reason === 'clean-exit' || this._context.shared.global.isReadyToQuit) {
+      return
+    }
+
+    const now = Date.now()
+    this._rendererRecoveryAttempts = this._rendererRecoveryAttempts.filter(
+      (attemptedAt) => now - attemptedAt < RENDERER_RECOVERY_PERIOD_MS
+    )
+    if (this._rendererRecoveryAttempts.length >= RENDERER_RECOVERY_MAX_ATTEMPTS) {
+      this._logger.error(`Renderer recovery limit reached (${this._namespace})`, { reason })
+      return
+    }
+    this._rendererRecoveryAttempts.push(now)
+
+    this._clearRendererRecoveryTimer()
+    this._rendererRecoveryTimerId = setTimeout(() => {
+      this._rendererRecoveryTimerId = null
+      const window = this._window
+      if (!window || window.isDestroyed() || this._context.shared.global.isReadyToQuit) {
+        return
+      }
+
+      this._logger.info(`Reloading after renderer process loss (${this._namespace})`, { reason })
+      window.webContents.reload()
+    }, RENDERER_RECOVERY_DELAY_MS)
+  }
+
+  private _clearRendererRecoveryTimer() {
+    if (this._rendererRecoveryTimerId) {
+      clearTimeout(this._rendererRecoveryTimerId)
+      this._rendererRecoveryTimerId = null
+    }
+  }
+
+  private _rendererWorkingSetMiB() {
+    try {
+      const pid = this._window?.webContents.getOSProcessId()
+      const metric = app.getAppMetrics().find((m) => m.pid === pid)
+      return metric ? Math.round(metric.memory.workingSetSize / 1024) : null
+    } catch {
+      return null
+    }
   }
 
   private _markReady() {
@@ -902,6 +963,7 @@ export abstract class BaseAkariWindow<
       clearTimeout(this._forceReadyTimerId)
       this._forceReadyTimerId = null
     }
+    this._clearRendererRecoveryTimer()
   }
 
   async onFinish() {}

@@ -43,6 +43,51 @@ export function observationSeries<T extends RankObservationPoint>(observations: 
     .sort((a, b) => a.x - b.x)
 }
 
+const sameRank = (a: RankProgressPoint, b: RankProgressPoint) =>
+  a.y !== null &&
+  a.y === b.y &&
+  a.observation.rank.status === 'ranked' &&
+  b.observation.rank.status === 'ranked' &&
+  a.observation.rank.rank.tier === b.observation.rank.rank.tier
+
+/** Repeated queries of an unchanged rank add no shape to the line. Keep the first
+ * and last observation of each unchanged run, so the drawn line and the time
+ * extent stay identical; missing observations are never merged or bridged. */
+export function collapseUnchangedRuns<T extends RankObservationPoint>(
+  points: readonly RankProgressPoint<T>[]
+) {
+  return points.filter(
+    (point, index) =>
+      index === 0 ||
+      index === points.length - 1 ||
+      !sameRank(points[index - 1], point) ||
+      !sameRank(point, points[index + 1])
+  )
+}
+
+/** Indices that keep a visible marker. The latest drawable point and any point no
+ * line segment reaches always keep one; others only when at least `minGap` pixels
+ * from the next kept marker, so dense sessions never stack markers. */
+export function markerIndices(
+  points: readonly { x: number; y: number }[],
+  project: (point: { x: number; y: number }) => readonly [number, number],
+  minGap: number
+) {
+  const drawable = (index: number) => Number.isFinite(points[index]?.y)
+  const kept = new Set<number>()
+  let previous: readonly [number, number] | null = null
+  for (let index = points.length - 1; index >= 0; index--) {
+    if (!drawable(index)) continue
+    const pixel = project(points[index])
+    const forced = previous === null || (!drawable(index - 1) && !drawable(index + 1))
+    if (!forced && !(Math.hypot(pixel[0] - previous![0], pixel[1] - previous![1]) >= minGap))
+      continue
+    kept.add(index)
+    previous = pixel
+  }
+  return kept
+}
+
 export function rankProgressDomain(series: readonly (readonly RankProgressPoint[])[]) {
   // Always supply all configured members before a single-member display filter.
   let low = Infinity
@@ -70,11 +115,11 @@ export function rankProgressDomain(series: readonly (readonly RankProgressPoint[
   }
 }
 
-export function rankProgressTick(value: number): string {
+export function rankProgressTick(value: number, formatRank = rankLabel): string {
   if (value >= MASTER_PROGRESS_BASE) return `${value - MASTER_PROGRESS_BASE} LP`
   if (value < 0 || value % 100 !== 0) return ''
   const divisionIndex = Math.floor(value / 100)
-  return rankLabel({
+  return formatRank({
     tier: RANK_TIERS[Math.floor(divisionIndex / 4)],
     division: divisions[divisionIndex % 4],
     leaguePoints: null
@@ -85,10 +130,3 @@ export const rankTierBoundaries = RANK_TIERS.slice(0, 8).map((tier, index) => ({
   tier,
   value: index * 400
 }))
-
-// Shared ordinal coordinates compress unrecorded intervals, not recorded rank values.
-export function observationAxisTimes(series: readonly (readonly RankProgressPoint[])[]): number[] {
-  return [...new Set(series.flatMap((points) => points.map((point) => point.x)))].sort(
-    (a, b) => a - b
-  )
-}

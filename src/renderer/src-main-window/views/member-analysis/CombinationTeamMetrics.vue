@@ -1,25 +1,13 @@
 <template>
   <section class="combination-team-metrics">
     <h4>{{ uiText('combinationTeamMetrics') }}</h4>
-    <p class="ma-chart-note">{{ uiText('combinationTeamMetricScope') }}</p>
     <dl>
       <template v-for="key in combinationNativeMetricKeys" :key="key">
         <dt>
-          <MetricHelp
-            :label="nativeMetricDefinitions[key].label"
-            :definition="`${nativeMetricDefinitions[key].description}（${nativeMetricDefinitions[key].unit}）`"
-          />
+          <MetricHelp :label="metricName(key)" :definition="metricHelp(key)" />
         </dt>
         <dd>
-          {{ formatMetric(metrics.values[key], nativeMetricDefinitions[key].fmt) }}
-          <span>{{
-            nativeMetricDefinitions[key].fmt === 'time'
-              ? uiText('nativeClockUnit')
-              : nativeMetricDefinitions[key].unit
-          }}</span
-          ><small>{{
-            uiText('nativeValidGames', { valid: metrics.samples[key], total: games.length })
-          }}</small>
+          <span :class="valueTone(key)">{{ formatMetricValue(key, metrics.values[key]) }}</span>
         </dd>
       </template>
     </dl>
@@ -28,23 +16,29 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { MemberAnalysisGame } from '@shared/shards/member-analysis'
-import { nativeMetricDefinitions } from '@shared/shards/member-analysis/native-metrics'
 import {
   aggregateCombinationNativeMetrics,
   combinationNativeMetricKeys
 } from './combination-native-metrics'
-import { formatMetric } from './metric-defs'
 import MetricHelp from './MetricHelp.vue'
+import { formatMetricValue, metricHelp, metricName, metricSigned } from './metrics'
 import { uiText } from './ui-text'
 const props = defineProps<{ games: MemberAnalysisGame[] }>()
 const metrics = computed(() => aggregateCombinationNativeMetrics(props.games))
+
+// The keys are catalog ids: one name, i and format, as in 团队指标.
+type Key = (typeof combinationNativeMetricKeys)[number]
+function valueTone(key: Key) {
+  const value = metrics.value.values[key]
+  if (!metricSigned(key) || value === null || value === 0) return undefined
+  return value > 0 ? 'ma-positive' : 'ma-negative'
+}
 </script>
 <style scoped>
 .combination-team-metrics {
   min-width: 0;
 }
 h4 {
-  font-size: 14px;
   margin: 16px 0 8px;
 }
 dl {
@@ -60,13 +54,5 @@ dd {
   margin: 0;
   text-align: right;
   font-variant-numeric: tabular-nums;
-}
-dd span,
-dd small {
-  color: var(--ma-muted);
-  font-size: 12px;
-}
-dd small {
-  display: block;
 }
 </style>

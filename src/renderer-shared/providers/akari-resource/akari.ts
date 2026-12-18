@@ -142,8 +142,20 @@ export function createAkariResourceProvider(): AkariResourceProviderValue {
           variant: id === -1 ? 'unknown' : 'default'
         }
       },
+      // The Chinese client's search words (nicknames included) plus the name, title and English
+      // name, so a champion is found by any of them even when the keyword list leaves one out.
       searchKeywords(id: number) {
-        return extra.heroListMap[id]?.keywords.split(',') ?? []
+        const hero = extra.heroListMap[id]
+        const champion = leagueClient.gameData.champions[id]
+        const words = [
+          ...(hero?.keywords?.split(',') ?? []),
+          hero?.name,
+          hero?.title,
+          hero?.alias,
+          champion?.name,
+          champion?.alias
+        ]
+        return [...new Set(words.map((word) => word?.trim()).filter((word) => !!word))] as string[]
       },
       aramBalance(id: number) {
         return extra.opggAramBalanceMap[id] ?? null

@@ -122,6 +122,10 @@ settings:
           none: None
           system: System Material
           systemUnsupported: System Material (Unsupported)
+      featureIntro:
+        label: Feature guide
+        description: After you close settings, the first-launch overview shows again, and each page's feature guide shows once more
+        action: Show again
     lcConnection:
       title: LCU Connection
       autoConnect:
@@ -276,7 +280,7 @@ settings:
         showAverageEnemyMissingPingsTag:
           label: Average Enemy Missing Pings
         showAverageVisionScoreTag:
-          label: Average Vision Score Per Minute
+          label: Vision score / min
         showAkariScoreTag:
           label: Akari Score
         showAverageKillDamageEfficiencyTag:

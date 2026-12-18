@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { observeNavigationScrollbarInset } from './navigation-scrollbar-inset'
 
-function fixture() {
+function fixture(anchoredAtTop = false) {
   let next = 0
   const frames = new Map<number, FrameRequestCallback>()
   vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) => {
@@ -48,7 +48,7 @@ function fixture() {
     style: { setProperty: vi.fn(), removeProperty: vi.fn() },
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
-    getBoundingClientRect: vi.fn(() => ({ top, bottom }))
+    getBoundingClientRect: vi.fn(() => ({ top, bottom, height: bottom - top }))
   })
   const owner = element(100, 800),
     notice = element(),
@@ -67,7 +67,7 @@ function fixture() {
   append(ready, tabs)
   append(tabs, navigation, panes)
   append(panes, dense)
-  const dispose = observeNavigationScrollbarInset(owner, navigation)
+  const dispose = observeNavigationScrollbarInset(owner, navigation, { anchoredAtTop })
   const flush = () => {
     const callbacks = [...frames.values()]
     frames.clear()
@@ -91,6 +91,27 @@ function fixture() {
 }
 afterEach(() => vi.unstubAllGlobals())
 describe('navigation scrollbar inset observation', () => {
+  test('updates a top-anchored inset on resize without reading scroll geometry', () => {
+    const f = fixture(true)
+    try {
+      f.flush()
+      expect(f.owner.style.setProperty).toHaveBeenLastCalledWith(
+        '--member-navigation-scrollbar-inset',
+        '50px'
+      )
+      f.navigation.getBoundingClientRect.mockReturnValue({ height: 72.5 })
+      f.resizes[0].callback()
+      f.flush()
+      expect(f.owner.style.setProperty).toHaveBeenLastCalledWith(
+        '--member-navigation-scrollbar-inset',
+        '72.5px'
+      )
+      expect(f.owner.getBoundingClientRect).not.toHaveBeenCalled()
+      expect(f.owner.addEventListener).not.toHaveBeenCalled()
+    } finally {
+      f.dispose()
+    }
+  })
   test('coalesces measurements and ignores dense pane mutations and unchanged writes', () => {
     const f = fixture()
     try {

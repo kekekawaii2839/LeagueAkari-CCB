@@ -1,14 +1,33 @@
 export const analysisGroups = [
-  { key: 'personal', label: '个人分析', sections: ['roles', 'champions', 'jungle', 'lp-trend'] },
-  { key: 'combination', label: '组合分析', sections: ['pairs', 'synergy'] },
+  {
+    key: 'personal',
+    labelKey: 'shellPersonalGroup',
+    sections: ['roles', 'champions', 'jungle', 'lp-trend']
+  },
+  { key: 'combination', labelKey: 'shellCombinationsGroup', sections: ['pairs', 'synergy'] },
   {
     key: 'team',
-    label: '团队分析',
-    sections: ['team-metrics', 'early', 'prediction', 'opponent-ranks', 'bans', 'champion-tier']
+    labelKey: 'shellTeamGroup',
+    sections: [
+      'team-metrics',
+      'teamfight',
+      'early',
+      'prediction',
+      'opponent-ranks',
+      'champion-tier'
+    ]
   },
-  { key: 'metrics', label: '指标分析', sections: ['scatter', 'version-trend'] },
-  { key: 'matches', label: '对局列表', sections: ['matches'] }
+  {
+    key: 'metrics',
+    labelKey: 'shellMetricsGroup',
+    sections: ['scatter', 'conditional-metrics', 'version-trend']
+  },
+  { key: 'matches', labelKey: 'shellMatches', sections: ['matches'] }
 ] as const
+export function resolveAnalysisSection(section: string) {
+  return section === 'bans' ? 'team-metrics' : section
+}
+
 export function analysisGroupFor(section: string) {
   return (
     analysisGroups.find((group) => (group.sections as readonly string[]).includes(section))?.key ??

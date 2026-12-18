@@ -14,6 +14,7 @@ function harness(known: string | null, targetCount = 5) {
   const participants = [
     ...Array.from({ length: targetCount }, (_, index) => ({
       puuid: `target-${index + 1}`,
+      participantId: index + 1,
       teamId: 100,
       teamPosition: ROLES[index]
     })),
@@ -62,7 +63,7 @@ function harness(known: string | null, targetCount = 5) {
   }
   const repository = {
     opponentRanks: {
-      readGamePlayer: vi.fn(() => null),
+      readGamePlayers: vi.fn(() => new Map()),
       wasGamePlayerCapturedLive: vi.fn(() => false),
       readGame: vi.fn(),
       readPlayer: vi.fn(() => null),
@@ -80,6 +81,106 @@ function harness(known: string | null, targetCount = 5) {
 }
 
 describe('member analysis main-only collector', () => {
+  test('pools main and alternate matches before selecting the latest unique games and excludes conflicts', async () => {
+    const { riotClient, sgp, repository } = harness('checksum')
+    const aliases = riotClient.api.playerAccount.getPlayerAccountAlias
+    const resolvePrimary = aliases.getMockImplementation()!
+    aliases.mockImplementation(async (name) =>
+      name === 'Alternate'
+        ? { data: [{ alias: { game_name: name, tag_line: 'TEST_ONLY' }, puuid: 'alternate-1' }] }
+        : resolvePrimary(name)
+    )
+    const history = sgp.api.matchHistoryQuery.getMatchHistorySummaryByPlayerPuuid
+    const original = (await history('target-1', { startIndex: 0 })).data.games[0]
+    function game(gameId: number, gameCreation: number, firstAccount: string, conflict = false) {
+      const json = { ...structuredClone(original.json), gameId, gameCreation }
+      json.participants[0].puuid = firstAccount
+      if (conflict) json.participants[5].puuid = 'target-1'
+      return { json }
+    }
+    const main = game(7, 100, 'target-1')
+    const firstAlternate = game(8, 200, 'alternate-1')
+    const newest = game(9, 300, 'alternate-1')
+    const conflict = game(10, 400, 'alternate-1', true)
+    history.mockImplementation(async (puuid, { startIndex }) => ({
+      data: {
+        games:
+          puuid === 'alternate-1'
+            ? startIndex === 0
+              ? [conflict]
+              : startIndex === 1
+                ? [newest, firstAlternate]
+                : []
+            : puuid === 'target-1'
+              ? startIndex === 0
+                ? [conflict, main]
+                : []
+              : startIndex === 0
+                ? [firstAlternate, main]
+                : []
+      }
+    }))
+    const result = await new MemberAnalysisCollector(
+      riotClient as any,
+      sgp as any,
+      repository as any
+    ).collect({
+      members: [
+        { ...MEMBERS[0], alternateAccounts: [{ gameName: 'Alternate', tagLine: 'TEST_ONLY' }] },
+        ...MEMBERS.slice(1)
+      ],
+      historyDepth: 2,
+      historyTag: 'ranked',
+      signal: new AbortController().signal,
+      onProgress: vi.fn()
+    })
+    expect(result.audit).toMatchObject({
+      requestedMembers: 5,
+      resolvedMembers: 5,
+      roleEligible: 3,
+      accountConflicts: 1,
+      targetSelected: 2
+    })
+    expect(
+      repository.updateRawSummary.mock.calls.map(([, summary]) => summary.json.gameId)
+    ).toEqual([9, 8])
+    expect(repository.updateRawSummary.mock.calls[0][1].json.participants[0]).toMatchObject({
+      puuid: 'alternate-1',
+      _target: true,
+      _targetName: `${MEMBERS[0].gameName}#${MEMBERS[0].tagLine}`
+    })
+    expect(result.items[0].accountAliases).toEqual({ '1': 'Alternate#TEST_ONLY' })
+  })
+
+  test('a failed alternate lookup cannot silently publish a main-only analysis', async () => {
+    const { riotClient, sgp, repository } = harness(null)
+    const aliases = riotClient.api.playerAccount.getPlayerAccountAlias
+    const resolvePrimary = aliases.getMockImplementation()!
+    aliases.mockImplementation((name) =>
+      name === 'Missing' ? Promise.resolve({ data: [] }) : resolvePrimary(name)
+    )
+    const result = await new MemberAnalysisCollector(
+      riotClient as any,
+      sgp as any,
+      repository as any
+    ).collect({
+      members: [
+        { ...MEMBERS[0], alternateAccounts: [{ gameName: 'Missing', tagLine: 'TEST' }] },
+        ...MEMBERS.slice(1)
+      ],
+      historyDepth: 2,
+      historyTag: 'ranked',
+      signal: new AbortController().signal,
+      onProgress: vi.fn()
+    })
+    expect(result.memberErrors).toBe(1)
+    expect(result.audit.memberScans[0]).toMatchObject({
+      status: 'IDENTITY_LOOKUP_FAILED',
+      stopReason: 'not-started'
+    })
+    expect(sgp.api.matchHistoryQuery.getMatchHistorySummaryByPlayerPuuid).not.toHaveBeenCalled()
+  })
+
   test('retries a transient history 500 on the same page without losing samples', async () => {
     const value = harness('checksum')
     const read = value.sgp.api.matchHistoryQuery.getMatchHistorySummaryByPlayerPuuid
@@ -221,6 +322,47 @@ describe('member analysis main-only collector', () => {
     expect(result).toMatchObject({ items: [], changed: [], skipped: 1, memberErrors: 0 })
     expect(value.repository.storeRaw).not.toHaveBeenCalled()
     expect(value.sgp.api.matchHistoryQuery.getGameDetailsByGameId).not.toHaveBeenCalled()
+  })
+
+  test('keeps the latest cumulative scopes without pushing the five-member sample out', async () => {
+    const match = (id: number, tracked: number) => {
+      const game = syntheticSummary(id, true)
+      game.json.participants = game.json.participants.map((row, i) => ({
+        ...row,
+        participantId: i + 1,
+        puuid: i >= tracked && i < 5 ? `ally-${i}` : row.puuid
+      }))
+      return game
+    }
+    const all = [match(50, 3), match(40, 4), match(30, 3), match(20, 5), match(10, 5)]
+    const value = pagedHarness(
+      MEMBERS.map((_, index) =>
+        all.filter((game) =>
+          game.json.participants.some((row) => row.puuid === `target-${index + 1}`)
+        )
+      )
+    )
+    const collector = new MemberAnalysisCollector(
+      value.riotClient as any,
+      value.sgp as any,
+      value.repository as any
+    )
+    const result = await collector.collect({
+      members: MEMBERS,
+      historyDepth: 1,
+      includePartialTeams: true,
+      historyTag: 'ranked',
+      signal: new AbortController().signal,
+      onProgress: vi.fn()
+    })
+    expect(result.items.map((game) => game.gameId)).toEqual([50, 40, 20])
+    expect(result.audit.sameTeamScopeVersion).toBe(1)
+    expect(
+      value.repository.storeRaw.mock.calls.map((call) => {
+        const summary = (call as unknown[])[4] as { json: { participants: { _target: boolean }[] } }
+        return summary.json.participants.filter((row) => row._target).length
+      })
+    ).toEqual([3, 4, 5])
   })
 
   test('passes only server, pagination and AbortSignal to authenticated API helpers', async () => {
@@ -592,6 +734,84 @@ describe('cached raw item event-loop boundaries', () => {
     expect(value.repository.opponentRanks.publishGames).not.toHaveBeenCalled()
     expect(value.repository.storeRaw).not.toHaveBeenCalled()
     expect(value.sgp.api.matchHistoryQuery.getGameDetailsByGameId).not.toHaveBeenCalled()
+  })
+})
+
+describe('uncached match detail collection', () => {
+  function coldBatch() {
+    const history = Array.from({ length: 6 }, (_, index) => syntheticSummary(index + 1, true))
+    const value = pagedHarness(Array.from({ length: 5 }, () => history))
+    const request =
+      vi.fn<(id: number, options: { signal: AbortSignal }) => Promise<{ data: unknown }>>()
+    const collector = new MemberAnalysisCollector(
+      value.riotClient as any,
+      {
+        api: {
+          matchHistoryQuery: {
+            ...value.sgp.api.matchHistoryQuery,
+            getGameDetailsByGameId: request
+          }
+        }
+      } as any,
+      value.repository as any
+    )
+    const collect = () =>
+      collector.collectRaw({
+        members: MEMBERS,
+        historyDepth: 20,
+        historyTag: 'ranked',
+        signal: new AbortController().signal,
+        onProgress: vi.fn()
+      })
+    return { request, collect, repository: value.repository }
+  }
+
+  test('overlaps up to three requests and keeps manifest order when responses arrive out of order', async () => {
+    const { collect, request } = coldBatch()
+    const pending = new Map<number, () => void>()
+    request.mockImplementation(
+      (id) =>
+        new Promise((resolve) =>
+          pending.set(id, () => resolve({ data: { json: { gameId: id, frames: [] } } }))
+        )
+    )
+    const result = collect()
+    await vi.waitFor(() => expect([...pending.keys()]).toEqual([6, 5, 4]))
+    pending.get(4)!()
+    await vi.waitFor(() => expect([...pending.keys()]).toEqual([6, 5, 4, 3]))
+    pending.get(3)!()
+    await vi.waitFor(() => expect(pending.has(2)).toBe(true))
+    pending.get(2)!()
+    await vi.waitFor(() => expect(pending.has(1)).toBe(true))
+    for (const id of [1, 5, 6]) pending.get(id)!()
+    expect((await result).items.map((item) => item.gameId)).toEqual([6, 5, 4, 3, 2, 1])
+  })
+
+  test('aborts sibling requests and waits for them to drain when a detail request fails', async () => {
+    const { collect, request, repository } = coldBatch()
+    const pending: { signal: AbortSignal; finish: () => void }[] = []
+    const failure = new Error('synthetic fetch failure')
+    request.mockImplementation(
+      (id, { signal }) =>
+        new Promise((resolve, reject) => {
+          pending.push({
+            signal,
+            finish: () => (id === 6 ? reject(failure) : resolve({ data: {} }))
+          })
+        })
+    )
+    const result = collect()
+    const settled = vi.fn()
+    void result.then(settled, settled)
+    await vi.waitFor(() => expect(pending).toHaveLength(3))
+    pending[0].finish()
+    await vi.waitFor(() => expect(pending[1].signal.aborted).toBe(true))
+    expect(settled).not.toHaveBeenCalled()
+    pending[1].finish()
+    pending[2].finish()
+    await expect(result).rejects.toBe(failure)
+    expect(request).toHaveBeenCalledTimes(3)
+    expect(repository.storeRaw).not.toHaveBeenCalled()
   })
 })
 

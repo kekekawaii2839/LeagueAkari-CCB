@@ -20,9 +20,11 @@ import { renderToString } from 'vue/server-renderer'
 import type { ChampionAggregate } from './analytics'
 import ChampionView from './ChampionView.vue'
 import type { ChampionPoolSort } from './champion-pools'
+import type { MemberAnalysisOverview, MemberAnalysisSettings } from '@shared/shards/member-analysis'
 
 type TestStore = {
-  settings: { members: { gameName: string; tagLine: string; serverId: string }[] }
+  settings: { members: MemberAnalysisSettings['members'] }
+  overview: MemberAnalysisOverview | null
   filters: { matchRole: string }
   championViewState: { sort: ChampionPoolSort | null }
   overviewGeneration: number
@@ -63,7 +65,14 @@ vi.mock('./useMemberAnalysisData', () => ({
   })
 }))
 vi.mock('@renderer-shared/shards/league-client/store', () => ({
-  useLeagueClientStore: () => ({ gameData: { champions: {} } })
+  useLeagueClientStore: () => ({
+    gameData: {
+      champions: {
+        86: { id: 86, alias: 'Garen', name: 'Garen' },
+        60086: { id: 60086, alias: 'Jade_Garen', name: 'Garen' }
+      }
+    }
+  })
 }))
 vi.mock('@renderer-shared/shards/extra-assets/store', () => ({
   useExtraAssetsStore: () => ({ heroListMap: {} })
@@ -83,14 +92,18 @@ vi.mock('./MemberProfileAvatar.vue', () => ({
   }
 }))
 vi.mock('./ChampionPoolPortrait.vue', () => ({
-  default: (props: { row: ChampionAggregate }) =>
-    h(
-      'button',
-      {
-        'aria-label': `${props.row.champion}: ${props.row.games} 场`
-      },
-      props.row.champion
-    )
+  default: Object.assign(
+    (props: { row: ChampionAggregate; championId: number }) =>
+      h(
+        'button',
+        {
+          'aria-label': `${props.row.champion}: ${props.row.games} 场`,
+          'data-portrait-id': props.championId
+        },
+        props.row.champion
+      ),
+    { props: ['row', 'championId'] }
+  )
 }))
 vi.mock('./ChampionPoolPopover.vue', () => ({ default: () => null }))
 vi.mock('naive-ui', () => ({
@@ -108,6 +121,7 @@ beforeEach(() => {
       members: [{ gameName: 'SYNTHETIC_TEST_ONLY', tagLine: 'TESTONLY', serverId: 'TEST' }]
     },
     filters: { matchRole: 'all' },
+    overview: null,
     championViewState: { sort: null },
     overviewGeneration: 1,
     memberProfileIcons: {}
@@ -123,6 +137,12 @@ test('pool shows the top three heroes and samples without the redundant title or
   expect(html).not.toContain('Sion')
   expect(html).toContain('10 场')
   expect(html).toContain('aria-haspopup="dialog"')
+})
+
+test('the champion pool portrait uses the modern ID for a shared client name', async () => {
+  const html = await renderToString(createSSRApp(ChampionView))
+  expect(html).toMatch(/data-portrait-id="86"[^>]*>Garen<\/button>/)
+  expect(html).not.toContain('data-portrait-id="60086"')
 })
 
 test('all five role headings retain labels and accessible sort actions beside decorative native SVGs', async () => {
@@ -144,7 +164,7 @@ test('an active sort exposes the metric direction without a separate restore but
   expect(html).not.toContain('外环：选用率')
 })
 
-test('same-name members retain distinct complete tags and their controlled profile icons', async () => {
+test('same-name members keep their own profile icons; the table shows the name and titles the full ID', async () => {
   const name = 'SYNTHETIC_TEST_ONLY_LONG_MEMBER_NAME'
   fixture.players = [name + '#SYNTHETIC_TAG_A', name + '#SYNTHETIC_TAG_B']
   fixture.store.settings.members = ['SYNTHETIC_TAG_A', 'SYNTHETIC_TAG_B'].map((tagLine) => ({
@@ -156,17 +176,74 @@ test('same-name members retain distinct complete tags and their controlled profi
   const html = await renderToString(createSSRApp(ChampionView))
   expect((html.match(/<th scope="row"/g) ?? []).length).toBe(2)
   expect(html).toMatch(new RegExp('<strong[^>]*>' + name + '</strong>'))
-  expect(html).toMatch(/<small[^>]*>#SYNTHETIC_TAG_A<\/small>/)
-  expect(html).toMatch(/<small[^>]*>#SYNTHETIC_TAG_B<\/small>/)
+  // Tables show no #tag (design-spec §5); the full Riot ID stays in the title.
+  expect(html).toContain(`title="${name}#SYNTHETIC_TAG_A"`)
+  expect(html).toContain(`title="${name}#SYNTHETIC_TAG_B"`)
+  expect(html.replace(/title="[^"]*"/g, '')).not.toContain('#SYNTHETIC_TAG')
   expect(fixture.avatarIcons).toEqual([0, 29])
 })
 
-test('missing tags keep a neutral second line and unavailable icons use the shared fallback', async () => {
+test('a member without a tag shows the name only and unavailable icons use the shared fallback', async () => {
   fixture.players = ['SYNTHETIC_TEST_ONLY_WITHOUT_TAG']
   const html = await renderToString(createSSRApp(ChampionView))
   expect(html).toMatch(/<strong[^>]*>SYNTHETIC_TEST_ONLY_WITHOUT_TAG<\/strong>/)
-  expect(html).toMatch(/<small[^>]*>—<\/small>/)
   expect(fixture.avatarIcons).toEqual([null])
+})
+
+test('primary and bound alternate accounts share a single row and retain their own avatars', async () => {
+  const primary = fixture.players[0]
+  const alternate = 'SYNTHETIC_ALT#SECOND'
+  fixture.store.settings.members[0].alternateAccounts = [
+    { gameName: 'SYNTHETIC_ALT', tagLine: 'SECOND' },
+    { gameName: 'SYNTHETIC_UNSAMPLED', tagLine: 'THIRD' }
+  ]
+  fixture.store.memberProfileIcons = { [primary]: 19 }
+  fixture.store.overview = {
+    publicationToken: 'A'.repeat(32),
+    games: [
+      {
+        gameId: 1,
+        timestamp: 100,
+        players: [
+          {
+            player: primary,
+            accountRiotId: alternate,
+            profileIdentity: 'a'.repeat(64),
+            profileIconId: 41
+          }
+        ]
+      }
+    ]
+  } as MemberAnalysisOverview
+
+  const html = await renderToString(createSSRApp(ChampionView))
+  expect(html.match(/<th scope="row"/g)).toHaveLength(1)
+  const heading = html.split('<th scope="row"')[1].split('</th>')[0]
+  const labels = [...heading.matchAll(/<strong[^>]*>([^<]+)<\/strong>/g)].map((match) => match[1])
+  expect(labels).toEqual(['SYNTHETIC_TEST_ONLY', 'SYNTHETIC_ALT', 'SYNTHETIC_UNSAMPLED'])
+  expect(heading).toContain('#SECOND')
+  expect(heading).toContain('#THIRD')
+  expect(fixture.avatarIcons).toEqual([19, 41, null])
+  expect(html).toContain('10 场')
+
+  fixture.store.overview.alternateProfileIcons = [
+    { member: primary, account: `SYNTHETIC_UNSAMPLED#THIRD`, iconId: 0 },
+    { member: primary, account: alternate, iconId: 88 },
+    { member: `SYNTHETIC_OTHER#TAG`, account: alternate, iconId: 77 }
+  ]
+  fixture.avatarIcons.length = 0
+  await renderToString(createSSRApp(ChampionView))
+  expect(fixture.avatarIcons).toEqual([19, 88, 0])
+
+  fixture.store.overview = { ...fixture.store.overview, accountBindingsOutdated: true }
+  fixture.store.settings.members[0].alternateAccounts = [
+    { gameName: 'SYNTHETIC_NEW_BINDING', tagLine: 'NEXT' }
+  ]
+  fixture.avatarIcons.length = 0
+  const stale = await renderToString(createSSRApp(ChampionView))
+  expect(stale).toContain('SYNTHETIC_ALT')
+  expect(stale).not.toContain('SYNTHETIC_NEW_BINDING')
+  expect(fixture.avatarIcons).toEqual([19, 41])
 })
 
 // Mount the real template so sort-state tests exercise its actual native button handlers.

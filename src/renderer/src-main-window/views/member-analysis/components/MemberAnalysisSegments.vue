@@ -1,5 +1,11 @@
 <template>
-  <div ref="scrollRoot" class="member-analysis-segments" role="tablist" :aria-label="ariaLabel">
+  <div
+    ref="scrollRoot"
+    class="member-analysis-segments"
+    :class="{ 'is-scrollable': scrollable }"
+    role="tablist"
+    :aria-label="ariaLabel"
+  >
     <NTabs
       class="member-analysis-segments__tabs"
       :value="modelValue"
@@ -35,7 +41,7 @@
 
 <script setup lang="ts">
 import { NTab, NTabs } from 'naive-ui'
-import { computed, nextTick, ref, type VNodeChild } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, type VNodeChild } from 'vue'
 
 type SegmentValue = string | number
 const props = withDefaults(
@@ -51,6 +57,22 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ 'update:modelValue': [value: SegmentValue] }>()
 const scrollRoot = ref<HTMLElement | null>(null)
+// A control wider than its row scrolls inside its own box. While it does, its thin scrollbar
+// is laid over the space below instead of making the control taller than 34px.
+const scrollable = ref(false)
+let resizeObserver: ResizeObserver | undefined
+onMounted(() => {
+  const root = scrollRoot.value
+  if (!root || typeof ResizeObserver === 'undefined') return
+  const measure = () => {
+    scrollable.value = root.scrollWidth > root.clientWidth + 1
+  }
+  resizeObserver = new ResizeObserver(measure)
+  resizeObserver.observe(root)
+  if (root.firstElementChild) resizeObserver.observe(root.firstElementChild)
+  measure()
+})
+onBeforeUnmount(() => resizeObserver?.disconnect())
 const focusValue = computed(
   () =>
     props.options.find((option) => option.value === props.modelValue && !option.disabled)?.value ??
@@ -107,6 +129,25 @@ async function onKey(event: KeyboardEvent, index: number) {
   max-width: 100%;
   overflow-x: auto;
 }
+/* Thin in-box scrollbar like the tables': an 8px track with a 4px thumb. While the control
+   scrolls, the track overlays the 8px below, so the row keeps the control's 34px height;
+   wheel (touchpad), dragging the thumb and the arrow keys still scroll it. */
+.member-analysis-segments::-webkit-scrollbar {
+  height: 8px;
+}
+.member-analysis-segments::-webkit-scrollbar-thumb {
+  border-top: 2px solid transparent;
+  border-bottom: 2px solid transparent;
+  border-radius: 4px;
+  background-clip: padding-box;
+  background-color: var(--la-color-scrollbar-thumb);
+}
+.member-analysis-segments::-webkit-scrollbar-thumb:hover {
+  background-color: var(--la-color-scrollbar-thumb-hover);
+}
+.member-analysis-segments.is-scrollable {
+  margin-bottom: -8px;
+}
 .member-analysis-segments__tabs {
   flex: none;
 }
@@ -127,9 +168,13 @@ async function onKey(event: KeyboardEvent, index: number) {
   padding-top: 0;
   background: transparent;
 }
+/* One height everywhere: 28px tabs inside the rail's 3px padding make the control 34px,
+   whatever the inherited line height or an icon inside a label. */
 .member-analysis-segments :deep(.n-tabs-tab) {
   width: 100%;
+  height: 28px;
   box-sizing: border-box;
+  padding-block: 0;
   white-space: nowrap;
   justify-content: center;
 }

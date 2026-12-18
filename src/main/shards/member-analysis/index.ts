@@ -93,6 +93,15 @@ export class MemberAnalysisMain implements IAkariShardInitDispose {
                 return parsed.success ? parsed.data : defaultValue
               }
             },
+            memberAccountBindings: {
+              default: [],
+              restore: ({ value, defaultValue }) => {
+                const parsed = MemberAnalysisSettingsSchema.shape.members.safeParse(value)
+                return parsed.success
+                  ? parsed.data.filter((member) => member.alternateAccounts?.length)
+                  : defaultValue
+              }
+            },
             historyDepth: {
               default: 100,
               restore: ({ value, defaultValue }) => {
@@ -204,7 +213,12 @@ export class MemberAnalysisMain implements IAkariShardInitDispose {
                 this._sgp.state.availability.sgpServerId
               ])
             : null
-        const currentRankRefresh = new CurrentRankRefresh(repository, () => this.settings, {
+        const rankSettings = () => ({
+          enabled: this.settings.enabled,
+          experimentalLpTrendEnabled: this.settings.experimentalLpTrendEnabled,
+          members: this.settings.configuredMembers
+        })
+        const currentRankRefresh = new CurrentRankRefresh(repository, rankSettings, {
           session: rankSession,
           resolve: async (member, signal) => {
             const reply = await this._riotClient.api.playerAccount.getPlayerAccountAlias(
@@ -240,7 +254,7 @@ export class MemberAnalysisMain implements IAkariShardInitDispose {
               rankSession(),
               this.settings.enabled,
               this.settings.experimentalLpTrendEnabled,
-              this.settings.members
+              this.settings.configuredMembers
             ]),
           () => currentRankRefresh.cancel()
         )

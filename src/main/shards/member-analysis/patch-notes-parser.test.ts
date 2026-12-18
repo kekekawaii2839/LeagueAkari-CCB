@@ -20,6 +20,23 @@ test('paragraph change rows and split arrows retain data without swallowing rati
   ])
 })
 
+test.each(['⇒', '→', '⟶', '-&gt;', '&rArr;'])(
+  'the same row survives different containers and arrows (%s)',
+  (arrow) => {
+    const notes = parseOfficialPatchNotes(`<title>Patch Notes</title>
+      <h2>Champions</h2><h3>Synthetic</h3><h4>E - Synthetic</h4>
+      <p>Our intent: make the ability more reliable.</p>
+      <p><b>Damage</b>: 10 ${arrow} 12</p>
+      <p><strong>NEW</strong> Effect: Now applies on-hit effects at 40% damage.</p>
+      <p>Cooldown: 5</p><p>${arrow} 4</p>`)!
+    expect(notes.sections[0].entries).toMatchObject([
+      { label: 'Damage', before: '10', after: '12' },
+      { label: null, before: null, after: null },
+      { label: 'Cooldown', before: '5', after: '4' }
+    ])
+  }
+)
+
 // Synthetic content in the observed Riot SSR structure. No real article copy.
 const page = `<html><head><title>Patch 26.1 Notes</title><script type="application/ld+json">{"@graph":[{"@type":"TechArticle","headline":"Patch 26.1 Notes","datePublished":"2026-01-07T19:00:00.000Z"}]}</script></head><body><div data-testid="title">Patch 26.1 Notes</div><div id="patch-notes-container">
 <h2 id="patch-large-changes">Mid-Patch Updates</h2><h3><img src="https://ddragon.leagueoflegends.com/cdn/16.1.1/img/champion/SyntheticHero.png">Synthetic Hero</h3><h4>Q - Synthetic Skill</h4><ul><li><strong>Damage</strong>: 10 / 20 ⇒ <strong>12 / 24</strong></li></ul>
@@ -83,7 +100,7 @@ describe('observed Riot SSR patch structure', () => {
       publishedAt: '2026-01-07T19:00:00.000Z'
     })
     const result = parseOfficialPatchNotes(page)!
-    expect(result.parserVersion).toBe(7)
+    expect(result.parserVersion).toBe(9)
     expect(result.truncated).toBe(false)
     expect(result.sections.map((section) => section.category)).toEqual([
       'champion',

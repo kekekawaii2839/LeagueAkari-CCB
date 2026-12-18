@@ -1,4 +1,5 @@
 import {
+  type MemberAnalysisOverview,
   type MemberAnalysisPublishedMemberIdentitiesPage,
   MemberAnalysisPublishedMemberIdentitiesPageSchema,
   type MemberAnalysisPublishedMemberIdentitiesRequest,
@@ -7,7 +8,9 @@ import {
 import type { MemberAnalysisGame } from '@shared/shards/member-analysis'
 import { randomBytes } from 'node:crypto'
 
+import { accountBindingFingerprint } from './account-bindings'
 import type { CurrentProfileIcons } from './current-profile-icons'
+import { type ProfileIconLookup, profileIconIdentity } from './profile-icon-lookup'
 import {
   PublishedIdentitiesExecutor,
   type PublishedIdentityReader
@@ -39,8 +42,54 @@ export class PublishedIdentitiesLoader {
     this._profiles.clear()
   }
 
+  /** A configured alternate does not need to have appeared in a qualifying match. */
+  async readAlternateProfileIcons(
+    token: string,
+    bindingFingerprint: string
+  ): Promise<NonNullable<MemberAnalysisOverview['alternateProfileIcons']>> {
+    const assertCurrent = () => {
+      if (this._disposed || this._repository.publicationToken() !== token)
+        throw new Error('Stale published identities request')
+    }
+    const members = this._currentMembers()
+    if (!this._currentProfiles || accountBindingFingerprint(members) !== bindingFingerprint)
+      return []
+    assertCurrent()
+    const accounts = members.flatMap(({ serverId, gameName, tagLine, alternateAccounts }) =>
+      (alternateAccounts ?? []).map((account) => ({
+        member: `${gameName}#${tagLine}`,
+        serverId,
+        ...account
+      }))
+    )
+    const lookups: (ProfileIconLookup & { member: string; account: string })[] = []
+    for (let offset = 0; offset < accounts.length; offset += 20) {
+      const batch = accounts.slice(offset, offset + 20)
+      const resolved = this._repository.resolveConfiguredMembers(batch)
+      for (const [index, { serverId, member, gameName, tagLine }] of batch.entries()) {
+        const puuid = resolved[index]?.puuid
+        if (!puuid) continue
+        lookups.push({
+          member,
+          account: `${gameName}#${tagLine}`,
+          identity: profileIconIdentity(token, serverId, puuid),
+          serverId,
+          puuid
+        })
+      }
+    }
+    if (!lookups.length) return []
+    const icons = await this._currentProfiles.resolve(lookups, assertCurrent)
+    assertCurrent()
+    if (accountBindingFingerprint(this._currentMembers()) !== bindingFingerprint) return []
+    return lookups.flatMap(({ member, account, identity }) => {
+      const iconId = icons.get(identity)
+      return iconId === undefined ? [] : [{ member, account, iconId }]
+    })
+  }
+
   /** Per-publication, per-game proof cache. Repeated overview pages never re-read raw. */
-  async enrichProfiles(games: MemberAnalysisGame[], token: string) {
+  async enrichProfiles(games: MemberAnalysisGame[], token: string, bindingFingerprint?: string) {
     const assertCurrent = () => {
       if (this._disposed) throw new Error('Stale published identities request')
       this._currentMembers() // also verifies service lifecycle/enable state
@@ -96,7 +145,7 @@ export class PublishedIdentitiesLoader {
       await pending
       assertCurrent()
     }
-    const result = await Promise.all(
+    const result: MemberAnalysisGame[] = await Promise.all(
       games.map(async (game) => {
         const proof = await cache.get(game.gameId)
         return {
@@ -109,22 +158,81 @@ export class PublishedIdentitiesLoader {
             return {
               ...player,
               profileIdentity: profile?.identity ?? null,
-              profileIconId: profile?.profileIconId ?? null
+              profileIconId: profile?.profileIconId ?? null,
+              primaryProfile: undefined
             }
           })
         }
       })
     )
     const proofs = await Promise.all(games.map((game) => cache.get(game.gameId)))
-    const current = await this._currentProfiles?.resolve(
-      proofs.flatMap((proof) => (proof?.status === 'available' ? (proof.lookups ?? []) : [])),
-      assertCurrent
-    )
-    if (current?.size)
+    const members = this._currentMembers()
+    // A bound alternate can be the only sampled account. Resolve the primary
+    // against the same published bindings, not against the alternate's avatar.
+    const canProjectPrimary =
+      this._currentProfiles &&
+      bindingFingerprint &&
+      accountBindingFingerprint(members) === bindingFingerprint
+    const label = (account: { gameName: string; tagLine: string }) =>
+      `${account.gameName}#${account.tagLine}`
+    const currentLookups: ProfileIconLookup[] = []
+    const primaryRows = new Map<
+      MemberAnalysisGame['players'][number],
+      MemberAnalysisSettings['members'][number]
+    >()
+    for (const [index, game] of result.entries()) {
+      const proof = proofs[index]
+      if (proof?.status !== 'available') continue
+      for (const player of game.players) {
+        const lookup = proof.lookups?.find((row) => row.identity === player.profileIdentity)
+        if (!lookup) continue
+        if (!player.accountRiotId) currentLookups.push(lookup)
+        else if (canProjectPrimary) {
+          const matching = members.filter((member) => label(member) === player.player)
+          const primary = matching[0]
+          if (
+            matching.length === 1 &&
+            primary.serverId === lookup.serverId &&
+            primary.alternateAccounts?.some((account) => label(account) === player.accountRiotId)
+          )
+            primaryRows.set(player, primary)
+        }
+      }
+    }
+    const primaries = new Map<(typeof members)[number], ProfileIconLookup>()
+    if (primaryRows.size) {
+      const candidates = [...new Set(primaryRows.values())]
+      const resolved = this._repository.resolveConfiguredMembers(candidates)
+      candidates.forEach((member, index) => {
+        const puuid = resolved[index]?.puuid
+        if (!puuid) return
+        const lookup = {
+          identity: profileIconIdentity(token, member.serverId, puuid),
+          serverId: member.serverId,
+          puuid
+        }
+        primaries.set(member, lookup)
+        currentLookups.push(lookup)
+      })
+    }
+    const current = await this._currentProfiles?.resolve(currentLookups, assertCurrent)
+    if (current?.size) {
+      const sameBindings =
+        primaryRows.size > 0 &&
+        accountBindingFingerprint(this._currentMembers()) === bindingFingerprint
       for (const game of result)
-        for (const player of game.players)
-          if (player.profileIdentity && current.has(player.profileIdentity))
-            player.profileIconId = current.get(player.profileIdentity)!
+        for (const player of game.players) {
+          if (!player.accountRiotId && player.profileIdentity) {
+            const icon = current.get(player.profileIdentity)
+            if (icon !== undefined) player.profileIconId = icon
+          }
+          const member = sameBindings ? primaryRows.get(player) : undefined
+          const primary = member ? primaries.get(member) : undefined
+          const iconId = primary ? current.get(primary.identity) : undefined
+          if (primary && iconId !== undefined)
+            player.primaryProfile = { identity: primary.identity, iconId }
+        }
+    }
     assertCurrent()
     return result
   }
@@ -134,8 +242,20 @@ export class PublishedIdentitiesLoader {
   ): Promise<MemberAnalysisPublishedMemberIdentitiesPage> {
     const configuration = () => {
       const members = this._currentMembers()
-      const resolved = this._repository.resolveConfiguredMembers(members)
-      return { members, resolved, scope: JSON.stringify([members, resolved]) }
+      const accounts = members.flatMap(
+        ({ serverId, gameName, tagLine, alternateAccounts }, index) =>
+          [{ gameName, tagLine }, ...(alternateAccounts ?? [])].map((account) => ({
+            slot: index + 1,
+            serverId,
+            ...account
+          }))
+      )
+      const resolved: ReturnType<MemberAnalysisRepository['resolveConfiguredMembers']> = []
+      for (let offset = 0; offset < accounts.length; offset += 20)
+        resolved.push(
+          ...this._repository.resolveConfiguredMembers(accounts.slice(offset, offset + 20))
+        )
+      return { members, accounts, resolved, scope: JSON.stringify([members, resolved]) }
     }
     const initial = configuration()
     if (request.memberSlots.some((slot) => !initial.members[slot - 1]))
@@ -166,7 +286,8 @@ export class PublishedIdentitiesLoader {
       throw new Error('Invalid published identities request')
     const rows = this._repository.readPublishedIdentityRows(
       previous?.cursor ?? null,
-      request.pageSize
+      request.pageSize,
+      accountBindingFingerprint(initial.members) ?? null
     )
     const tasks = rows.slice(0, request.pageSize).map((row) => ({
       serverId: row.server_id,
@@ -180,11 +301,11 @@ export class PublishedIdentitiesLoader {
       {
         dataRoot: this._repository.dataRoot,
         tasks,
-        members: request.memberSlots.map((slot) => ({
-          slot,
-          serverId: initial.members[slot - 1].serverId,
-          puuid: initial.resolved[slot - 1]?.puuid ?? null
-        }))
+        members: initial.accounts.flatMap(({ slot, serverId }, index) =>
+          request.memberSlots.includes(slot)
+            ? [{ slot, serverId, puuid: initial.resolved[index]?.puuid ?? null }]
+            : []
+        )
       },
       assertCurrent
     )

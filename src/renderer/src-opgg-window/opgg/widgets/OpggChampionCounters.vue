@@ -71,7 +71,7 @@
         t(`opgg.champion.${poolStatus === 'error' ? 'poolUnavailable' : 'poolLoading'}`)
       }}</span>
       <NButton v-if="poolStatus === 'error'" size="tiny" @click="refreshPool">
-        {{ t('opgg.filters.refresh') }}
+        {{ t('opgg.champion.retry') }}
       </NButton>
     </div>
 
@@ -90,7 +90,7 @@
     >
       <span>{{ t('opgg.champion.laneKillPartial') }}</span>
       <NButton size="tiny" :disabled="laneKillsLoading" @click="retryLaneKills">{{
-        t('opgg.filters.refresh')
+        t('opgg.champion.retry')
       }}</NButton>
     </div>
     <!-- expanded (注意展开和没有展开，用的数据不同。但一般来说既然后 thatPosition 数据，那么 champion.data.counters 数据也应该存在) -->
@@ -109,16 +109,15 @@
         />
         <div
           class="win-rate text-[11px] font-bold"
-          :style="isLaneKillRate ? { color: laneKillRateColor(c.champion_id) } : undefined"
           :title="
             isLaneKillRate ? t('opgg.champion.laneKillRateDescription') : t('opgg.champion.winRate')
           "
           :class="
             isLaneKillRate
-              ? 'text-[#666666] dark:text-[#a4a4a4]'
+              ? laneKillRateClass(c.champion_id)
               : c.win / (c.play || 1) > 0.5
-                ? 'text-[#2563eb] dark:text-[#a0c6f8]'
-                : 'text-[#dc2626] dark:text-[#d75a5a]'
+                ? 'text-green-800 dark:text-green-300'
+                : 'text-red-700 dark:text-red-300'
           "
         >
           {{
@@ -160,11 +159,8 @@
         />
         <div
           class="win-rate text-[11px] font-bold"
-          :style="isLaneKillRate ? { color: laneKillRateColor(c.champion_id) } : undefined"
           :class="
-            isLaneKillRate
-              ? 'text-[#666666] dark:text-[#a4a4a4]'
-              : 'text-[#dc2626] dark:text-[#d75a5a]'
+            isLaneKillRate ? laneKillRateClass(c.champion_id) : 'text-red-700 dark:text-red-300'
           "
           :title="
             isLaneKillRate ? t('opgg.champion.laneKillRateDescription') : t('opgg.champion.winRate')
@@ -341,15 +337,12 @@ const emptyText = computed(() => {
   return t('opgg.champion.empty')
 })
 
-function laneKillRateColor(id: number) {
+// A rate is a value: green above 50%, red below. Blue/red stays for sides and match results.
+function laneKillRateClass(id: number) {
   const rate = canLoadLaneKills.value ? laneKillRates.value[id] : null
-  if (rate === null || rate === undefined || rate === 0.5) return undefined
-  if (rate > 0.5) return themeVars.value.successColorPressed
-  // Naive's neutral base is black for dark themes and white for light themes.
-  // Brighten red on dark surfaces, but use the darker token on light surfaces.
-  return themeVars.value.baseColor === '#000'
-    ? themeVars.value.errorColor
-    : themeVars.value.errorColorPressed
+  if (rate === null || rate === undefined || rate === 0.5)
+    return 'text-[#666666] dark:text-[#a4a4a4]'
+  return rate > 0.5 ? 'text-green-800 dark:text-green-300' : 'text-red-700 dark:text-red-300'
 }
 function laneKillRateText(id: number) {
   if (!canLoadLaneKills.value) return '—'

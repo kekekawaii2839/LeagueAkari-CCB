@@ -2,7 +2,10 @@
   <section
     ref="overview"
     class="ten-overview"
-    :class="game.win ? 'ten-win' : 'ten-loss'"
+    :class="[
+      game.win ? 'ten-win' : 'ten-loss',
+      { 'has-alternate-accounts': alternatePlayers.length }
+    ]"
     :aria-busy="loading"
   >
     <div class="ten-surface" :class="game.win ? 'shadow-win' : 'shadow-loss'" aria-hidden="true" />
@@ -11,7 +14,7 @@
         <div
           v-for="team in teams"
           :key="team.id"
-          v-memo="[team, tooltip, appStore.settings.streamerMode, appStore.settings.locale]"
+          v-memo="[team, tooltip, appStore.settings.streamerMode, uiLocale()]"
           class="ten-team"
           role="group"
           :aria-label="uiText(team.id === 100 ? 'matchBlueSide' : 'matchRedSide')"
@@ -52,16 +55,13 @@
                   @keydown.esc.stop="closeTooltip"
                 >
                   <PositionIcon
-                    v-if="player.position && Object.hasOwn(roleNames, player.position)"
+                    v-if="knownMatchRole(player.position)"
                     class="ten-role-icon"
                     :position="player.position"
                     aria-hidden="true"
                   />
                   <span class="ten-meta-copy"
-                    >{{
-                      player.position ? roleNames[player.position] : uiText('matchRoleUnknown')
-                    }}
-                    · {{ rankCompact(player) }}</span
+                    >{{ localizedMatchRole(player.position) }} · {{ rankCompact(player) }}</span
                   >
                 </span>
               </div>
@@ -69,24 +69,35 @@
           </div>
         </div>
       </template>
-      <div v-else class="ten-unavailable" role="status">
-        {{
-          uiText(
-            loading ? 'matchTenLoading' : error ? 'matchTenReadFailed' : 'matchTenUnavailable'
-          )
-        }}<NButton v-if="error" size="small" quaternary @click="load">{{
-          uiText('retry')
-        }}</NButton>
+      <div v-else class="ten-unavailable">
+        <MemberAnalysisLoading v-if="loading" />
+        <MemberAnalysisAlert
+          v-else-if="error"
+          :title="uiText('matchTenReadFailed')"
+          @retry="load"
+        />
+        <MemberAnalysisEmpty v-else :text="uiText('matchTenUnavailable')" />
       </div>
       <div class="ten-footer">
-        <strong class="ten-outcome" :class="game.win ? 'ten-outcome-win' : 'ten-outcome-loss'">{{
-          uiText(game.win ? 'matchWin' : 'matchLoss')
-        }}</strong>
+        <span class="sr-only">{{ uiText(game.win ? 'matchWin' : 'matchLoss') }}</span>
         <span>{{ timeLabel }}</span
         ><span>{{ formatSeconds(game.duration) }}</span
-        ><span>{{ uiText('matchPatch', { patch: game.patch }) }}</span
-        ><span>#{{ game.gameId }}</span>
+        ><span>{{ uiText('matchPatch', { patch: game.patch }) }}</span>
       </div>
+      <ul
+        v-if="alternatePlayers.length"
+        class="ten-accounts"
+        :aria-label="uiText('matchAlternateAccounts')"
+      >
+        <li v-for="player in alternatePlayers" :key="player.player">
+          {{
+            uiText('matchAlternateAccount', {
+              member: masked(player.player),
+              account: masked(player.accountRiotId)
+            })
+          }}
+        </li>
+      </ul>
     </div>
     <NTooltip v-if="tooltipPlayer" trigger="manual" :show="true" placement="top">
       <template #trigger>
@@ -128,7 +139,7 @@
 </template>
 <script setup lang="ts">
 import { ArrowBackIosFilled } from '@vicons/material'
-import { NButton, NTooltip, useThemeVars } from 'naive-ui'
+import { NTooltip, useThemeVars } from 'naive-ui'
 import { computed, onDeactivated, ref, watch } from 'vue'
 import { useStreamerModeMaskedText } from '@renderer-shared/composables/useStreamerModeMaskedText'
 import { useAppCommonStore } from '@renderer-shared/shards/app-common/store'
@@ -139,9 +150,17 @@ import PositionIcon from '@renderer-shared/components/icons/position-icons/Posit
 import { formatSeconds } from '@renderer-shared/components/match-card/utils/time'
 import { useMemberMatchOverview } from './useMemberMatchDetails'
 import { memberMatchTeams, type MemberMatchParticipant } from './member-match-overview'
-import { uiText } from './ui-text'
-import { queueRankText, rankFailureText, snapshotTime } from './opponent-ranks/format'
-import { rankLabel } from '@shared/shards/member-analysis/opponent-ranks'
+import { uiLocale, uiText } from './ui-text'
+import MemberAnalysisAlert from './components/MemberAnalysisAlert.vue'
+import MemberAnalysisEmpty from './components/MemberAnalysisEmpty.vue'
+import MemberAnalysisLoading from './components/MemberAnalysisLoading.vue'
+import {
+  knownMatchRole,
+  localizedMatchRole,
+  localizedRankLabel,
+  queueRankText,
+  rankFailureText
+} from './opponent-ranks/format'
 import '@renderer-shared/components/match-card/match-card.css'
 
 const props = defineProps<{
@@ -175,6 +194,11 @@ const expandStyle = computed(() => {
   }
 })
 const { masked } = useStreamerModeMaskedText()
+const alternatePlayers = computed(() =>
+  props.game.players.flatMap(({ player, accountRiotId }) =>
+    accountRiotId && accountRiotId !== player ? [{ player, accountRiotId }] : []
+  )
+)
 const tooltip = ref('')
 const closeTooltip = () => {
   tooltip.value = ''
@@ -225,7 +249,6 @@ const { match, loading, error, load } = useMemberMatchOverview(
   () => props.game.gameId,
   () => props.active
 )
-const roleNames = { TOP: '上路', JUNGLE: '打野', MIDDLE: '中路', BOTTOM: '下路', UTILITY: '辅助' }
 const teams = computed(() => memberMatchTeams(props.game, match.value))
 const tooltipPlayer = computed(() =>
   teams.value
@@ -238,46 +261,34 @@ const rankAccessibleLabel = (player: MemberMatchParticipant) => {
   if (!snapshot) return uiText('matchPersonalRankMissing', { identity: identityText(player) })
   return [
     identityText(player),
-    player.position ? roleNames[player.position] : uiText('matchRoleUnknown'),
+    localizedMatchRole(player.position),
     rankCompact(player),
-    timingText(player),
-    snapshot.status === 'stale' ? uiText('matchRankStale') : '',
     rankFailureText(snapshot)
   ]
     .filter(Boolean)
     .join(' · ')
 }
-const timingText = (player: MemberMatchParticipant) =>
-  uiText(
-    player.rank?.timing === 'during-game'
-      ? 'matchRankTimingDuring'
-      : player.rank?.timing === 'after-game'
-        ? 'matchRankTimingAfter'
-        : 'matchRankTimingUnknown'
-  )
 function rankCompact(player: MemberMatchParticipant) {
   const flex = player.rank?.snapshot?.flex
   if (flex?.status === 'provisional') return uiText('matchRankProvisional')
   if (flex?.status === 'unranked') return uiText('matchRankNone')
   if (flex?.status !== 'ranked') return uiText('matchRankMissing')
-  const label = rankLabel(flex.rank)
-  return flex.rank.leaguePoints === null ? label : `${label} · ${flex.rank.leaguePoints} LP`
+  const label = localizedRankLabel(flex.rank)
+  return flex.rank.leaguePoints === null
+    ? label
+    : uiText('matchRankWithLp', { rank: label, lp: flex.rank.leaguePoints })
 }
 function rankDetails(player: MemberMatchParticipant) {
   const snapshot = player.rank?.snapshot
   if (!snapshot) return uiText('matchPersonalRankMissing', { identity: identityText(player) })
-  return uiText('matchPersonalRankDetails', {
+  const details = uiText('matchPersonalRankDetails', {
     identity: identityText(player),
-    role: player.position ? roleNames[player.position] : uiText('matchRoleUnknown'),
+    role: localizedMatchRole(player.position),
     solo: queueRankText(snapshot, 'solo'),
-    flex: queueRankText(snapshot, 'flex'),
-    timing: timingText(player),
-    source: match.value?.participantRanks?.source,
-    observed: snapshotTime(player.rank?.observedAt, uiText('matchObservedUnknown')),
-    fetched: snapshotTime(snapshot.fetchedAt, uiText('matchFetchedMissing')),
-    attempted: snapshotTime(snapshot.attemptedAt, uiText('matchAttemptedUnknown')),
-    reason: rankFailureText(snapshot) || uiText('matchRankNoFailure')
+    flex: queueRankText(snapshot, 'flex')
   })
+  const reason = rankFailureText(snapshot)
+  return reason ? `${details}\n${reason}` : details
 }
 </script>
 <style scoped>
@@ -293,6 +304,10 @@ function rankDetails(player: MemberMatchParticipant) {
   border-radius: 3px;
   background: var(--la-card-surface-95);
   color: var(--la-color-text-primary);
+}
+.ten-overview.has-alternate-accounts {
+  height: auto;
+  min-height: 116px;
 }
 .ten-surface {
   position: absolute;
@@ -328,11 +343,11 @@ function rankDetails(player: MemberMatchParticipant) {
   gap: 6px;
 }
 .ten-portrait {
-  width: 32px;
-  height: 32px;
-  flex: 0 0 32px;
+  width: var(--ma-champion-size-row);
+  height: var(--ma-champion-size-row);
+  flex: 0 0 var(--ma-champion-size-row);
   overflow: hidden;
-  border-radius: 5px;
+  border-radius: var(--ma-champion-portrait-radius);
 }
 .ten-portrait :deep(img) {
   width: 100%;
@@ -349,12 +364,12 @@ function rankDetails(player: MemberMatchParticipant) {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   line-height: 20px;
 }
 .ten-name strong {
-  font-weight: 700;
+  font-weight: 600;
 }
 .ten-name:focus-visible {
   outline: 2px solid var(--la-color-link);
@@ -390,9 +405,9 @@ function rankDetails(player: MemberMatchParticipant) {
 }
 .ten-role-icon {
   flex: none;
-  width: 14px;
-  height: 14px;
-  font-size: 14px;
+  width: var(--ma-lane-icon-size);
+  height: var(--ma-lane-icon-size);
+  font-size: var(--ma-lane-icon-size);
   line-height: 1;
 }
 .ten-meta-copy {
@@ -413,15 +428,19 @@ function rankDetails(player: MemberMatchParticipant) {
   line-height: 20px;
   color: var(--ma-muted);
 }
-.ten-outcome {
+.ten-accounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
   font-size: 12px;
-  font-weight: 600;
+  color: var(--ma-muted);
 }
-.ten-outcome-win {
-  color: var(--ma-blue);
-}
-.ten-outcome-loss {
-  color: var(--ma-red);
+.ten-accounts li {
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 .ten-expand {
   appearance: none;
@@ -469,10 +488,11 @@ function rankDetails(player: MemberMatchParticipant) {
   opacity: var(--ma-expand-disabled-opacity);
   cursor: not-allowed;
 }
+/* Every expand arrow is 16 (design-spec §3.4). */
 .ten-arrow {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {

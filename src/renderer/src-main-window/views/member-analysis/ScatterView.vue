@@ -1,76 +1,129 @@
 <template>
   <div
     ref="scatterRoot"
-    class="ma-panel ma-workspace scatter-workspace"
+    class="ma-panel ma-workspace ma-page-narrow scatter-workspace"
     :style="{ '--scatter-match-neutral': themeMemberNeutral }"
     :class="{ 'short-fallback': shortFallback }"
   >
-    <div class="controls ma-view-toolbar">
-      <NSelect
-        v-model:value="scatterMode"
-        class="mode-toggle"
+    <!-- Prototype (2026-12-17): at short windows only the mode switch (and the axis pickers when
+         they fit) stay in the row; the rest open from the settings button as a panel over the plot.
+         In ordinary windows the wrappers are display: contents and the row is unchanged. -->
+    <div class="controls ma-view-toolbar" :class="{ 'controls--short': shortWindow }">
+      <MemberAnalysisSegments
+        :model-value="scatterMode"
         :options="modeOptions"
-        :aria-label="uiText('scatterMode')"
+        :slot-width="uiLocale().startsWith('zh') ? 120 : 176"
+        :ariaLabel="uiText('scatterMode')"
+        @update:model-value="selectScatterMode"
       />
-      <NSelect
-        v-model:value="roleFilter"
-        class="role-filter"
-        :options="roleOptions"
-        :render-label="renderRoleSelectLabel"
-        :render-tag="renderRoleSelectTag"
-        aria-label="分路范围"
-      />
-      <NSelect v-model:value="xMetric" :options="options" filterable aria-label="横轴指标" /><span
-        >对比</span
-      ><NSelect v-model:value="yMetric" :options="options" filterable aria-label="纵轴指标" />
-      <div class="summary-minimum-control">
-        <label for="scatter-summary-minimum">{{ minimumLabel }}</label>
-        <NInputNumber
-          :value="summaryMinimumGames"
-          :min="0"
-          :precision="0"
-          :step="1"
-          :input-props="{
-            id: 'scatter-summary-minimum',
-            'aria-describedby': 'scatter-summary-minimum-help'
-          }"
-          :aria-label="minimumLabel"
-          @update:value="summaryMinimumGames = normalizeSummaryMinimumGames($event)"
+      <div
+        :id="settingsId"
+        ref="settingsPanel"
+        class="scatter-settings"
+        :class="{
+          'scatter-settings--panel': shortWindow,
+          'scatter-settings--closed': shortWindow && !settingsOpen
+        }"
+        :role="shortWindow ? 'group' : undefined"
+        :aria-label="shortWindow ? uiText('scatterSettings') : undefined"
+        @keydown.esc="onSettingsEscape"
+      >
+        <MemberAnalysisSegments
+          class="scatter-settings__role"
+          :model-value="roleFilter"
+          :options="roleOptions"
+          :render-label="renderRoleSegmentLabel"
+          :slot-width="96"
+          :ariaLabel="uiText('scatterLaneScope')"
+          @update:model-value="selectRoleFilter"
         />
-        <span id="scatter-summary-minimum-help" class="scatter-zoom-help">{{
-          patchMode
-            ? uiText('scatterPatchMinimumHelp')
-            : '按当前样本中该成员该分路的实际场次筛选，不是指标非缺失观测数；不修改全局样本或原统计。'
-        }}</span>
-        <span v-if="summaryMinimumGames > 0" class="summary-minimum-status" role="status"
-          >{{
-            patchMode
-              ? uiText('scatterPatchHidden', { count: summarySample.hidden })
-              : `已隐藏 ${summarySample.hidden} 个成员分路`
-          }}<template v-if="matchMode">
-            · {{ matchMinimumSample.hiddenObservations }} 条逐场观测</template
-          ></span
-        >
+        <div :id="axisSlotId" class="scatter-settings__axis-slot" />
+        <div class="summary-minimum-control">
+          <label for="scatter-summary-minimum">{{ minimumLabel }}</label>
+          <NInputNumber
+            :value="summaryMinimumGames"
+            :min="0"
+            :precision="0"
+            :step="1"
+            :input-props="{
+              id: 'scatter-summary-minimum',
+              'aria-describedby': 'scatter-summary-minimum-help'
+            }"
+            :aria-label="minimumLabel"
+            @update:value="summaryMinimumGames = normalizeSummaryMinimumGames($event)"
+          />
+          <span id="scatter-summary-minimum-help" class="scatter-zoom-help">{{
+            uiText(patchMode ? 'scatterPatchMinimumHelp' : 'scatterMinimumHelp')
+          }}</span>
+          <NButton
+            ref="filterToggle"
+            :aria-expanded="filterExpanded"
+            :aria-controls="filterExpanded ? filterFieldsId : undefined"
+            @click="filterExpanded = !filterExpanded"
+            >{{ uiText('scatterFilters') }}</NButton
+          >
+          <NButton v-if="additionalFilters" quaternary @click="clearScatterFilters">{{
+            uiText('scatterClearFilters')
+          }}</NButton>
+          <NButton
+            :disabled="!props.active || !geometryReady || !points.length || filterLoading"
+            :loading="exportingImage"
+            @click="exportImage"
+            >{{ uiText('scatterExportImage') }}</NButton
+          >
+        </div>
       </div>
+      <Teleport defer :to="`#${axisSlotId}`" :disabled="!axisInPanel">
+        <div class="scatter-axis">
+          <MetricSelect
+            v-model:value="xMetric"
+            :metrics="metricKeys"
+            :disabled="laneDisabledMetrics"
+            :aria-label="uiText('scatterXAxisMetric')"
+          />
+          <span>{{ uiText('scatterVersus') }}</span>
+          <MetricSelect
+            v-model:value="yMetric"
+            :metrics="metricKeys"
+            :disabled="laneDisabledMetrics"
+            :aria-label="uiText('scatterYAxisMetric')"
+          />
+        </div>
+      </Teleport>
+      <NButton
+        v-if="shortWindow"
+        ref="settingsButton"
+        class="scatter-settings-button"
+        secondary
+        :aria-expanded="settingsOpen"
+        :aria-controls="settingsId"
+        @click="settingsOpen ? closeSettings() : openSettings()"
+        >{{ uiText('scatterSettings') }}</NButton
+      >
     </div>
     <ScatterFilterPanel
+      v-if="filterExpanded || additionalFilters"
       v-model="store.scatterViewState.filters"
+      :expanded="filterExpanded"
+      :fields-id="filterFieldsId"
       :members="filterMembers"
       :champions="filterChampions"
     />
-    <p v-if="filterLoading" class="scatter-filter-status" role="status">
-      {{ uiText('scatterIdentityLoading') }}
-    </p>
-    <p v-if="scatterSelection.error" class="scatter-filter-status" role="alert">
-      {{ scatterSelection.error }}
-    </p>
-    <p v-if="scatterSelection.unresolved" class="scatter-filter-status" role="status">
-      {{ uiText('scatterUnresolved', { count: scatterSelection.unresolved }) }}
-    </p>
+    <MemberAnalysisAlert
+      v-if="scatterSelection.error"
+      class="scatter-filter-status"
+      :title="scatterSelection.error"
+      :on-retry="filterFailed ? retryScatterFilters : undefined"
+    />
+    <MemberAnalysisAlert
+      v-if="exportImageFailed"
+      class="scatter-filter-status"
+      :title="uiText('scatterExportFailed')"
+    />
     <div v-if="matchMode" class="member-controls">
-      <NCheckbox v-model:checked="perMember">每位成员单独拟合</NCheckbox>
-      <div class="member-visibility" role="group" aria-label="当前分路显示成员">
-        <span>显示成员：</span>
+      <NCheckbox v-model:checked="perMember">{{ uiText('scatterSeparateFits') }}</NCheckbox>
+      <div class="member-visibility" role="group" :aria-label="uiText('scatterMemberVisibility')">
+        <span>{{ uiText('scatterShowMembers') }}</span>
         <NCheckbox
           v-for="player in roleMembers"
           :key="player"
@@ -80,6 +133,7 @@
         >
           <span
             class="member-swatch"
+            :data-scatter-member="player"
             :style="{ background: memberColor(player) }"
             aria-hidden="true"
           /><span class="member-visible-name" :title="player"
@@ -88,53 +142,70 @@
         </NCheckbox>
       </div>
     </div>
-    <p v-if="!points.length" class="ma-empty">
-      {{ uiText('noData') }}<span v-if="omittedCount"> · 缺失 {{ omittedCount }} 条</span>
-    </p>
-    <div v-else class="scatter-visual-region" :style="{ height: `${canvasHeight}px` }">
+    <!-- In the chart's own box, so the exact values below stay where they will be. -->
+    <MemberAnalysisLoading v-if="filterLoading" :style="{ height: `${canvasHeight}px` }" />
+    <MemberAnalysisEmpty
+      v-else-if="!points.length && !scatterSelection.error"
+      :text="uiText('noData')"
+      :action="uiText('resetFilterConditions')"
+      @action="additionalFilters ? clearScatterFilters() : store.resetFilters()"
+    />
+    <div
+      v-else-if="points.length"
+      class="scatter-visual-region"
+      :style="{ height: `${canvasHeight}px` }"
+    >
       <section ref="chartRegion" class="ma-chart scatter-wrap">
         <div
           v-if="!matchMode"
           class="scatter-zoom-controls"
           role="group"
-          aria-label="成员汇总视域缩放"
+          :aria-label="uiText('scatterZoomControls')"
           @keydown="zoomKeydown"
         >
           <NButton
-            size="tiny"
+            size="small"
             quaternary
             :type="zoomSelecting ? 'primary' : 'default'"
             :aria-pressed="zoomSelecting"
             aria-describedby="scatter-zoom-help"
             @click="zoomSelecting = !zoomSelecting"
-            >{{ zoomSelecting ? '取消框选' : '框选缩放' }}</NButton
+            >{{ uiText(zoomSelecting ? 'scatterCancelZoomSelection' : 'scatterBoxZoom') }}</NButton
           >
-          <NButton size="tiny" quaternary aria-label="放大当前视域" @click="changeZoom(0.5)"
-            >放大</NButton
+          <NButton
+            size="small"
+            quaternary
+            :aria-label="uiText('scatterZoomInLabel')"
+            @click="changeZoom(0.5)"
+            >{{ uiText('scatterZoomIn') }}</NButton
           >
-          <NButton size="tiny" quaternary :disabled="!zoomed" @click="changeZoom(2)">缩小</NButton>
-          <NButton size="tiny" quaternary :disabled="!zoomed" @click="resetZoom">恢复全图</NButton>
-          <span v-if="zoomed" class="scatter-zoom-status" role="status">已缩放</span>
-          <span id="scatter-zoom-help" class="scatter-zoom-help"
-            >开启后在图内空白处拖框。此组控件聚焦时可用加减号缩放、方向键平移，Escape取消框选。缩放不改变统计或精确表。</span
-          >
+          <NButton size="small" quaternary :disabled="!zoomed" @click="changeZoom(2)">{{
+            uiText('scatterZoomOut')
+          }}</NButton>
+          <NButton size="small" quaternary :disabled="!zoomed" @click="resetZoom">{{
+            uiText('scatterResetZoom')
+          }}</NButton>
+          <span v-if="zoomed" class="scatter-zoom-status" role="status">{{
+            uiText('scatterZoomed')
+          }}</span>
+          <span id="scatter-zoom-help" class="scatter-zoom-help">{{
+            uiText('scatterZoomHelp')
+          }}</span>
         </div>
-        <span v-if="matchMode || patchMode || omittedCount" class="scatter-chart-meta ma-view-meta">
+        <span v-if="matchMode || patchMode" class="scatter-chart-meta ma-view-meta">
           <template v-if="patchMode">{{
             uiText('scatterPatchCount', { count: observations.length })
           }}</template>
-          <template v-if="matchMode"
-            >共 <span class="scatter-meta-value">{{ matchCount }}</span> 场</template
-          >
-          <template v-if="omittedCount"
-            ><template v-if="matchMode || patchMode"> · </template>缺失
-            {{ omittedCount }} 条</template
-          >
+          <span v-if="matchMode" class="scatter-meta-value">{{
+            uiText('scatterMatchCount', { count: matchCount })
+          }}</span>
         </span>
         <svg
           v-if="geometryReady"
+          ref="chartSvg"
           v-memo="[
             pointGroups,
+            pointCopies,
             pointLabels,
             activeMatchLabel,
             selectedIndex,
@@ -170,22 +241,25 @@
         >
           <title id="scatter-title">
             {{
-              matchMode
-                ? binaryOutcome
-                  ? '逐场散点与 Logistic 二元结果概率曲线'
-                  : '逐场散点与线性拟合'
-                : '成员二维指标散点图'
+              uiText(
+                matchMode
+                  ? binaryOutcome
+                    ? 'scatterLogisticChart'
+                    : 'scatterLinearChart'
+                  : 'scatterMemberChart'
+              )
             }}
           </title>
           <desc id="scatter-desc">
-            点击或键盘选择点，高亮精确值表中的对应记录；相同坐标合并并显示记录数量，不移动数据点。连续指标使用线性拟合，0/1
-            指标使用 Logistic 概率曲线。
-            <template v-if="winRateReferenceY !== null">水平虚线表示50%胜率参考值。</template>
+            {{ uiText('scatterChartInstructions') }}
+            <template v-if="winRateReferenceY !== null">
+              {{ uiText('scatterWinRateReference') }}
+            </template>
             <template v-if="zeroReferenceX !== null || zeroReferenceY !== null">
-              差值指标的零参考虚线表示持平，不改变当前数据范围。
+              {{ uiText('scatterZeroReference') }}
             </template>
             <template v-if="yAxisDisplay.status === 'compact'">
-              纵轴刻度以共同倍率显示并适当舍入，未缩放刻度值见刻度提示，精确值表保持原单位与精度。
+              {{ uiText('scatterScaledYAxisHelp') }}
             </template>
           </desc>
           <g class="grid">
@@ -299,7 +373,7 @@
           </g>
           <path
             v-for="model in modelPaths"
-            :key="model.player"
+            :key="model.player ?? 'aggregate'"
             :d="model.path"
             :class="binaryOutcome ? 'logistic-curve' : 'fit-line'"
             :style="{
@@ -319,6 +393,7 @@
             :key="pointKeys[index]"
             v-memo="[
               group,
+              pointCopies,
               selectedIndex === index,
               matchMode,
               patchMode,
@@ -346,7 +421,12 @@
             :tabindex="matchMode || groupVisible(group) ? 0 : -1"
             :aria-hidden="matchMode || groupVisible(group) ? undefined : true"
             role="button"
-            :aria-label="`${group.rows.length} 条记录，${pointCopies[group.rows[0].copyIndex].aria}，选择高亮对应精确值行`"
+            :aria-label="
+              uiText('scatterPointAction', {
+                count: group.rows.length,
+                point: pointCopies[group.rows[0].copyIndex].aria
+              })
+            "
             :aria-pressed="selectedIndex === index"
             @click="selectPoint(index)"
             @keydown.enter.prevent="selectPoint(index)"
@@ -417,6 +497,7 @@
               v-if="!matchMode"
               clip-path="url(#scatter-plot-clip)"
               class="point-label"
+              :class="{ 'point-label-count': group.rows.length > 1 }"
               :x="pointLabels[index].x"
               :y="pointLabels[index].y"
               :text-anchor="pointLabels[index].anchor"
@@ -458,12 +539,9 @@
       </aside>
     </div>
     <div ref="bottomRegion" class="scatter-bottom">
-      <section class="scatter-values" aria-label="全部精确值">
+      <section class="scatter-values" :aria-label="uiText('allValues')">
         <header class="scatter-values-heading">
-          <h3>全部精确值（{{ tableRows.length }} 条）</h3>
-          <p v-if="selectionFeedback" class="ma-chart-note" role="status">
-            {{ selectionFeedback }}
-          </p>
+          <h3>{{ uiText('scatterExactCount', { count: tableRows.length }) }}</h3>
         </header>
         <ScatterExactTable
           :columns="columns"
@@ -474,6 +552,7 @@
           :selected-row-key="selectedGroup ? tableRowKey(selectedGroup.rows[0]) : null"
           :scroll-x="tableScrollWidth"
           :viewport-height="exactHeight"
+          :loading="filterLoading"
           :context-key="`${scatterMode}|${roleFilter}|${xMetric}|${yMetric}|${summaryMinimumGames}`"
         />
       </section>
@@ -489,8 +568,13 @@ import PositionMiddle from '@renderer-shared/components/icons/position-icons/Pos
 import PositionBottom from '@renderer-shared/components/icons/position-icons/PositionBottom.vue'
 import PositionSupport from '@renderer-shared/components/icons/position-icons/PositionSupport.vue'
 import {
+  isAddedScatterMetric,
   regressScatterGroups,
+  matchScatterRow,
   matchScatterRows,
+  scatterAxisMetric,
+  scatterBinaryMetrics,
+  scatterMetricFormat,
   scatterMetricKeys,
   type ScatterMetric
 } from './scatter-analysis'
@@ -500,23 +584,48 @@ import {
   nativeMetricKeys,
   type NativeMetric
 } from '@shared/shards/member-analysis/native-metrics'
-import { aggregateRoles } from './analytics'
+import MetricSelect from './components/MetricSelect.vue'
+import { memberMetricValue } from './member-metric-values'
+import { formatMetricValue, metricById, metricLaneDisabled, metricName } from './metrics'
+import { aggregateRoles, type RoleAggregate } from './analytics'
 import ScatterFilterPanel from './ScatterFilterPanel.vue'
+import { defaultScatterFilters } from './scatter-filters'
 import { useScatterPopulation } from './useScatterPopulation'
 import { scatterMemberStyle } from './scatter-member-style'
 import { themeMemberColor, themeMemberNeutral } from './theme-member-color'
-import { uiText } from './ui-text'
+import { modernChampionEntries } from './modern-champion-resources'
+import { sameTeamScopeLabel, uiLocale, uiText } from './ui-text'
 import { groupScatterPoints } from './visualization'
 import type { DataTableColumns } from 'naive-ui'
-import { NButton, NCheckbox, NInputNumber, NSelect } from 'naive-ui'
-import { computed, nextTick, onMounted, onBeforeUnmount, ref, toRefs, watch } from 'vue'
-import { roleMetricMeta, formatMetric, type MetricFormat } from './metric-defs'
+import { NButton, NCheckbox, NInputNumber } from 'naive-ui'
+import { onClickOutside, useMediaQuery } from '@vueuse/core'
+import { computed, h, nextTick, onMounted, onBeforeUnmount, ref, toRefs, useId, watch } from 'vue'
+import { formatAxisTick, formatDecimal, formatMetric } from './metric-defs'
+import { analysisRoleName } from './role-metric-copy'
+import {
+  groupSignalPlayers,
+  isSignalMetric,
+  memberRoleSignalKey,
+  signalMeans,
+  summarizeSignals,
+  type SignalMetric
+} from './signal-metrics'
 import ScatterExactTable from './ScatterExactTable.vue'
 import { scatterLayoutBudget } from './scatter-layout'
 import ScatterFitSummary from './ScatterFitSummary.vue'
 import { useMemberAnalysisData } from './useMemberAnalysisData'
-import { renderRoleSelectLabel, renderRoleSelectTag } from './role-select-label'
-import { finiteOrNull, scatterDomain, scatterPosition, scatterWinRateDomain } from './visualization'
+import { renderRoleSegmentLabel } from './role-select-label'
+import MemberAnalysisSegments from './components/MemberAnalysisSegments.vue'
+import MemberAnalysisAlert from './components/MemberAnalysisAlert.vue'
+import MemberAnalysisEmpty from './components/MemberAnalysisEmpty.vue'
+import MemberAnalysisLoading from './components/MemberAnalysisLoading.vue'
+import {
+  finiteOrNull,
+  scatterDomain,
+  scatterPosition,
+  scatterWinRateDomain,
+  winRateClass
+} from './visualization'
 import {
   boundedScatterRange,
   formatScatterViewportTick,
@@ -536,6 +645,7 @@ import { layoutNearbyScatterLabels } from './scatter-label-layout'
 import { scatterAxisTickPolicy, scatterAutomaticTickText } from './scatter-axis-ticks'
 import { compactScatterYAxis } from './scatter-y-axis-display'
 import { patchScatterRows } from './scatter-patch'
+import { downloadScatterPng } from './scatter-image-export'
 const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true })
 // Native mounting waits for the real plot box; SSR retains its static chart evidence.
 const geometryReady = ref(typeof window === 'undefined')
@@ -548,6 +658,9 @@ const plotHeight = computed(() => Math.max(80, drawingHeight.value - 100))
 const plotWidth = computed(() => Math.max(248, canvasWidth.value - 112))
 const workspaceHeight = ref<number | null>(null)
 const chartRegion = ref<HTMLElement | null>(null)
+const chartSvg = ref<SVGSVGElement | null>(null)
+const exportingImage = ref(false)
+const exportImageFailed = ref(false)
 const bottomRegion = ref<HTMLElement | null>(null)
 const exactHeight = ref(160)
 const shortFallback = ref(false)
@@ -566,6 +679,7 @@ function measureLayout() {
   const toolbar = root.querySelector<HTMLElement>('.controls')
   const members = root.querySelector<HTMLElement>('.member-controls')
   const filters = root.querySelector<HTMLElement>('.scatter-filter-panel')
+  const filterHeight = filters?.offsetHeight || 0
   const filterStatuses = [...root.querySelectorAll<HTMLElement>('.scatter-filter-status')]
   const available =
     workspaceHeight.value -
@@ -573,9 +687,9 @@ function measureLayout() {
     (parseFloat(style.paddingBottom) || 0) -
     (toolbar?.offsetHeight || 0) -
     (members?.offsetHeight || 0) -
-    (filters?.offsetHeight || 0) -
+    filterHeight -
     filterStatuses.reduce((sum, status) => sum + status.offsetHeight, 0) -
-    gap * ((members ? 4 : 3) + filterStatuses.length)
+    gap * (2 + Number(Boolean(members)) + Number(filterHeight > 0) + filterStatuses.length)
   const heading = bottomRegion.value?.querySelector<HTMLElement>('.scatter-values-heading')
   const header = bottomRegion.value?.querySelector<HTMLElement>('.n-data-table-thead')
   const row = bottomRegion.value?.querySelector<HTMLElement>('.n-data-table-tbody > tr')
@@ -600,7 +714,7 @@ function measureLayout() {
     window.innerHeight,
     toolbar?.offsetHeight,
     members?.offsetHeight,
-    filters?.offsetHeight,
+    filterHeight,
     filterStatuses.map((status) => status.offsetHeight).join(',')
   ].join('|')
   const advanced = root
@@ -705,10 +819,58 @@ watch(
 onBeforeUnmount(disconnectLayout)
 const { roles, games } = useMemberAnalysisData()
 const store = useMemberAnalysisStore()
+const filterExpanded = ref(false)
+const filterFieldsId = useId()
+const filterToggle = ref<InstanceType<typeof NButton> | null>(null)
+// Prototype (2026-12-17): short windows keep the plot on the first screen at 840×600.
+const shortWindow = useMediaQuery('(max-height: 720px)')
+const axisInline = useMediaQuery('(min-width: 1180px)')
+const axisInPanel = computed(() => shortWindow.value && !axisInline.value)
+const settingsOpen = ref(false)
+const settingsId = useId()
+const axisSlotId = useId()
+const settingsPanel = ref<HTMLElement | null>(null)
+const settingsButton = ref<InstanceType<typeof NButton> | null>(null)
+function openSettings() {
+  settingsOpen.value = true
+  void nextTick(() =>
+    settingsPanel.value
+      ?.querySelector<HTMLElement>('[role="tab"][tabindex="0"], input, button')
+      ?.focus({ preventScroll: true })
+  )
+}
+function closeSettings() {
+  if (!settingsOpen.value) return
+  const hadFocus = settingsPanel.value?.contains(document.activeElement)
+  settingsOpen.value = false
+  if (hadFocus)
+    (settingsButton.value?.$el as HTMLElement | undefined)?.focus({ preventScroll: true })
+}
+function onSettingsEscape(event: KeyboardEvent) {
+  if (!shortWindow.value || !settingsOpen.value) return
+  // A dropdown open inside the panel closes first.
+  if (document.querySelector('.v-binder-follower-content .n-base-select-menu')) return
+  event.stopPropagation()
+  closeSettings()
+}
+onClickOutside(settingsPanel, () => shortWindow.value && closeSettings(), {
+  ignore: [settingsButton, '.v-binder-follower-container', '.n-popover']
+})
+watch(shortWindow, () => (settingsOpen.value = false))
+// The match filter fields open under the toolbar; the panel steps aside for them.
+watch(filterExpanded, (open) => {
+  if (open && shortWindow.value) settingsOpen.value = false
+})
+const clearScatterFilters = () => {
+  store.scatterViewState.filters = defaultScatterFilters()
+  filterToggle.value?.$el.focus()
+}
 const {
   enabled: additionalFilters,
   selection: scatterSelection,
-  loading: filterLoading
+  loading: filterLoading,
+  failed: filterFailed,
+  retry: retryScatterFilters
 } = useScatterPopulation(
   games,
   computed(() => props.active)
@@ -716,11 +878,12 @@ const {
 const league = useLeagueClientStore()
 const championKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9\p{L}]/gu, '')
 const championIds = computed(() => {
-  const ids = new Map<string, number>()
-  for (const champion of Object.values(league.gameData.champions)) {
+  const ids = new Map(
+    Object.values(league.gameData.champions).map(({ id }) => [String(id), id] as const)
+  )
+  for (const [, champion] of modernChampionEntries(league.gameData.champions)) {
     ids.set(championKey(champion.alias), champion.id)
     ids.set(championKey(champion.name), champion.id)
-    ids.set(String(champion.id), champion.id)
   }
   return ids
 })
@@ -742,24 +905,45 @@ const modeOptions = computed(() => [
   { label: uiText('scatterMatchMode'), value: 'match' },
   { label: uiText('scatterPatchMode'), value: 'patch' }
 ])
+function selectScatterMode(value: string | number) {
+  if (modeOptions.value.some((option) => option.value === value)) scatterMode.value = String(value)
+}
+function selectRoleFilter(value: string | number) {
+  if (roleOptions.value.some((option) => option.value === value)) roleFilter.value = String(value)
+}
 const minimumLabel = computed(() =>
-  patchMode.value ? uiText('scatterPatchMinimum') : '成员分路最小场次'
+  uiText(patchMode.value ? 'scatterPatchMinimum' : 'scatterMinimum')
 )
 const patchLabel = (patch: string) => patch || uiText('scatterUnknownPatch')
+// Every metric about a member (design-spec §5 指标下拉); the chosen lane greys out the
+// lane-dependent ones.
 const metricKeys = scatterMetricKeys
 type Metric = ScatterMetric
-const isBinary = (key: Metric) => (binaryPerformanceMetrics as readonly string[]).includes(key)
+const scatterLane = computed(() =>
+  roleFilter.value !== 'ALL' ? roleFilter.value : store.filters.matchRole
+)
+const laneDisabledMetrics = computed(() =>
+  metricKeys.filter((id) => metricLaneDisabled(metricById(id)!, scatterLane.value, 'member'))
+)
+/** Yes/no in one match: 每场散点 fits these as outcomes. */
+const isBinary = (key: Metric) => scatterBinaryMetrics.has(key)
+/** Per match, these read as a count or a 1/0 outcome under their own per-match names. */
+const readsAsCount = (key: Metric) =>
+  isSignalMetric(key) || (binaryPerformanceMetrics as readonly string[]).includes(key)
+const binaryEventLabel = (key: 'fbRate' | 'ftRate') =>
+  uiText(key === 'fbRate' ? 'scatterFirstBloodParticipation' : 'scatterFirstTurretParticipation')
+/** Per match a ping metric is a count, named without 场均. */
+const signalCountLabel = (key: SignalMetric) =>
+  key === 'pingsPG' ? uiText('scatterMatchPings') : uiText(`signalType_${key}`)
 const label = (key: Metric) => {
-  if (matchMode.value && key === 'winRate') return '单局胜负（胜 1 / 负 0）'
-  if (matchMode.value && isBinary(key))
-    return `${roleMetricMeta[key].label.replace('率', '')}（是 1 / 否 0）`
-  return roleMetricMeta[key].label
+  if (matchMode.value && isSignalMetric(key)) return signalCountLabel(key)
+  if (matchMode.value && key === 'winRate') return uiText('scatterMatchWinBinary')
+  if (matchMode.value && (key === 'fbRate' || key === 'ftRate'))
+    return uiText('scatterMatchEventBinary', { event: binaryEventLabel(key) })
+  return metricName(key)
 }
-const axisLabel = (key: Metric) =>
-  (nativeMetricKeys as readonly string[]).includes(key)
-    ? `${label(key)}（${roleMetricMeta[key].unit}）`
-    : label(key)
-const options = computed(() => metricKeys.map((value) => ({ label: label(value), value })))
+// The axis title is the metric's name without a unit: the unit is in the metric's i (§4.7).
+const axisLabel = label
 watch(matchMode, (enabled) => {
   if (enabled && isBinary(xMetric.value) && !isBinary(yMetric.value)) {
     const binary = xMetric.value
@@ -780,14 +964,24 @@ watch(yMetric, (value) => {
   if (xMetric.value === value)
     xMetric.value = metricKeys.find((candidate) => candidate !== value) ?? 'damageConversion'
 })
-const roleOptions = [
-  { label: '全部分路', value: 'ALL' },
-  { label: '上路', value: 'TOP' },
-  { label: '打野', value: 'JUNGLE' },
-  { label: '中路', value: 'MIDDLE' },
-  { label: '下路', value: 'BOTTOM' },
-  { label: '辅助', value: 'UTILITY' }
-]
+// An axis chosen before the metric catalog keeps its metric under the catalog's id.
+watch(
+  [xMetric, yMetric],
+  ([x, y]) => {
+    const nextX = scatterAxisMetric(x, 'damageConversion')
+    const nextY = scatterAxisMetric(y, 'winRate')
+    if (nextX !== x) xMetric.value = nextX
+    if (nextY !== y) yMetric.value = nextY
+  },
+  { immediate: true, flush: 'sync' }
+)
+const roleOptions = computed(() => [
+  { label: uiText('versionTrendAllRoles'), value: 'ALL' },
+  ...(['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'] as const).map((value) => ({
+    label: analysisRoleName(value),
+    value
+  }))
+])
 const filterMembers = computed(() =>
   (store.settings?.members ?? []).map((member, index) => ({
     value: `member-slot-${index + 1}`,
@@ -818,9 +1012,8 @@ const selectedGames = computed(() => {
     .map((game) => ({
       ...game,
       players: game.players.filter((row) => {
-        const values = matchScatterRows([{ ...game, players: [row] }], 'ALL')[0]
+        const values = matchScatterRow(game, row, [xMetric.value, yMetric.value])
         return (
-          values &&
           finiteOrNull(values[xMetric.value]) !== null &&
           finiteOrNull(values[yMetric.value]) !== null
         )
@@ -849,13 +1042,27 @@ const nativeSummaryMetrics = (
     nativeMetricKeys.map((key) => [key, aggregateNativeMetric(input, key, player, role).value])
   ) as Record<NativeMetric, number | null>
 }
+// Jungle, whole-team and event values over the member's matches in that role.
+const addedSummaryMetrics = (player: string, role: string, row: object) =>
+  Object.fromEntries(
+    [xMetric.value, yMetric.value]
+      .filter((key) => isAddedScatterMetric(key) && !(key in row))
+      .map((key) => [
+        key,
+        memberMetricValue(selectedGames.value, player, role as RoleAggregate['role'], key)
+      ])
+  ) as Record<string, number | null>
+const signalSummaryGroups = computed(() =>
+  groupSignalPlayers(selectedGames.value, (row) => memberRoleSignalKey(row.player, row.role))
+)
 const liveRoleObservations = computed(() =>
   matchMode.value
     ? matchScatterRows(
         selectedGames.value,
         roleFilter.value,
         store.filters.participant,
-        store.filters.champion
+        store.filters.champion,
+        [xMetric.value, yMetric.value]
       ).filter((row) => store.filters.matchRole === 'all' || row.role === store.filters.matchRole)
     : patchMode.value
       ? patchScatterRows(
@@ -870,8 +1077,14 @@ const liveRoleObservations = computed(() =>
           yMetric.value
         ).filter((row) => store.filters.matchRole === 'all' || row.role === store.filters.matchRole)
       : filteredRoles.value.map((row) => ({
+          ...addedSummaryMetrics(row.player, row.role, row),
           ...row,
           ...nativeSummaryMetrics(row.player, row.role),
+          ...signalMeans(
+            summarizeSignals(
+              signalSummaryGroups.value.get(memberRoleSignalKey(row.player, row.role)) ?? []
+            )
+          ),
           deaths: null,
           gameId: null,
           date: '',
@@ -954,7 +1167,6 @@ const comparableRoles = computed(() =>
     (row) => finiteOrNull(row[xMetric.value]) !== null && finiteOrNull(row[yMetric.value]) !== null
   )
 )
-const omittedCount = computed(() => observations.value.length - comparableRoles.value.length)
 const xDomain = computed(() =>
   xMetric.value === 'winRate'
     ? scatterWinRateDomain(comparableRoles.value.map((x) => x.winRate))
@@ -1158,8 +1370,9 @@ const models = computed(() =>
         binaryOutcome.value
       ).map((model) => ({
         ...model,
-        color: perMember.value ? memberColor(model.player) : matchColor('var(--la-color-link)'),
-        dash: perMember.value ? memberStyle(model.player).dash : ''
+        color:
+          model.player === null ? matchColor('var(--la-color-link)') : memberColor(model.player),
+        dash: model.player === null ? '' : memberStyle(model.player).dash
       }))
     : []
 )
@@ -1209,10 +1422,8 @@ function showPointerLabel(event: Event) {
 function showFocusLabel(event: Event) {
   if (matchMode.value) focusedPoint.value = eventPoint(event)
 }
-const selectionFeedback = ref('')
 const scatterRoot = ref<HTMLElement | null>(null)
 function selectPoint(index: number) {
-  selectionFeedback.value = ''
   selectedIndex.value = selectedIndex.value === index ? null : index
 }
 const selectedGroup = computed(() =>
@@ -1266,7 +1477,6 @@ watch(readyPointGroups, (groups, previous) => {
     return
   }
   selectedIndex.value = null
-  selectionFeedback.value = uiText('scatterSelectionChanged')
 })
 const labelAnchor = (x: number, index: number) =>
   x > canvasWidth.value * 0.77
@@ -1280,27 +1490,53 @@ const labelX = (x: number, index: number) => x + (labelAnchor(x, index) === 'sta
 // Copy depends on records/metrics, not pixel positions. Its value cache is rebuilt
 // per publication/filter/metric evaluation, never retained across datasets.
 const pointCopies = computed(() => {
-  const values = new Map<MetricFormat, Map<unknown, string>>()
+  const values = new Map<string, Map<unknown, string>>()
   const negativeZero = Symbol()
-  const formatted = (value: unknown, format: MetricFormat) => {
-    let cache = values.get(format)
-    if (!cache) values.set(format, (cache = new Map()))
+  // The metric's own format (signed differences included); per-match counts read whole.
+  const formatted = (value: unknown, format: { metric: Metric; count: boolean }) => {
+    const id = `${format.metric}|${format.count}`
+    let cache = values.get(id)
+    if (!cache) values.set(id, (cache = new Map()))
     const key = Object.is(value, -0) ? negativeZero : value
-    if (!cache.has(key)) cache.set(key, formatMetric(value, format))
+    if (!cache.has(key))
+      cache.set(
+        key,
+        format.count ? formatMetric(value, 'int') : formatMetricValue(format.metric, value)
+      )
     return cache.get(key)!
   }
   const x = xMetric.value
   const y = yMetric.value
   const xLabel = label(x)
   const yLabel = label(y)
-  const xFormat = roleMetricMeta[x].fmt
-  const yFormat = roleMetricMeta[y].fmt
-  const titleXFormat = matchMode.value && isBinary(x) ? 'int' : xFormat
-  const titleYFormat = matchMode.value && isBinary(y) ? 'int' : yFormat
-  return comparableRoles.value.map((row) => ({
-    title: `${row.player} · ${roleName[row.role]}${isPatchObservation(row) ? ` · ${patchLabel(row.patch)} · ${uiText('scatterPatchSupport', { total: row.games, x: row.validX, y: row.validY })}` : ''} · ${xLabel} ${formatted(row[x], titleXFormat)} · ${yLabel} ${formatted(row[y], titleYFormat)}`,
-    aria: `${row.player}${isPatchObservation(row) ? `，${patchLabel(row.patch)}，${uiText('scatterPatchSupport', { total: row.games, x: row.validX, y: row.validY })}` : ''}，${xLabel} ${formatted(row[x], xFormat)}，${yLabel} ${formatted(row[y], yFormat)}`
-  }))
+  const xFormat = { metric: x, count: matchMode.value && isSignalMetric(x) }
+  const yFormat = { metric: y, count: matchMode.value && isSignalMetric(y) }
+  const titleXFormat = { metric: x, count: matchMode.value && readsAsCount(x) }
+  const titleYFormat = { metric: y, count: matchMode.value && readsAsCount(y) }
+  return comparableRoles.value.map((row) => {
+    const role = analysisRoleName(row.role)
+    const patch = isPatchObservation(row) ? patchLabel(row.patch) : null
+    const coverage =
+      isPatchObservation(row) && !isSignalMetric(x) && !isSignalMetric(y)
+        ? uiText('scatterPatchSupport', { total: row.games, x: row.validX, y: row.validY })
+        : null
+    const pointX = `${xLabel} ${formatted(row[x], titleXFormat)}`
+    const pointY = `${yLabel} ${formatted(row[y], titleYFormat)}`
+    const values = {
+      player: row.player,
+      x: `${xLabel} ${formatted(row[x], xFormat)}`,
+      y: `${yLabel} ${formatted(row[y], yFormat)}`
+    }
+    return {
+      title: [row.player, role, patch, coverage, pointX, pointY].filter(Boolean).join(' · '),
+      aria:
+        patch === null
+          ? uiText('scatterPointDescription', values)
+          : coverage
+            ? uiText('scatterPatchPointDescription', { ...values, patch, coverage })
+            : uiText('scatterPatchPointWithoutCoverage', { ...values, patch })
+    }
+  })
 })
 const pointDescription = (rows: typeof points.value) =>
   rows.map((row) => pointCopies.value[row.copyIndex].title).join('\n')
@@ -1370,7 +1606,7 @@ const pointLabels = computed(() => {
     const full =
       group.rows.length > 1
         ? matchMode.value
-          ? `${group.rows.length} 条重叠`
+          ? uiText('scatterRecordsOverlap', { count: group.rows.length })
           : uiText('overlap', { count: group.rows.length })
         : duplicateName
           ? name
@@ -1463,24 +1699,40 @@ const yGridTicks = computed(() =>
   }))
 )
 const unscaledAxisFormat = (v: number, key: Metric, axis: 'x' | 'y') => {
-  const range = visibleViewport.value[axis]
-  if (zoomed.value) return formatScatterViewportTick(v, range, roleMetricMeta[key].fmt === 'pct')
+  const fmt = scatterMetricFormat(key)
+  const percent = fmt === 'pct'
+  // Percentage points are kept as fractions and read ×100 without a % sign.
+  const scale = fmt === 'pp' ? 100 : 1
+  const range = {
+    min: visibleViewport.value[axis].min * scale,
+    max: visibleViewport.value[axis].max * scale
+  }
+  if (zoomed.value) return formatScatterViewportTick(v * scale, range, percent)
+  // Both axes share one percentage precision (1 decimal); durations read 分:秒, gold groups digits.
   const original = (value: number) =>
-    matchMode.value && isBinary(key)
-      ? `${(value * 100).toFixed(0)}%`
-      : roleMetricMeta[key].fmt === 'pct'
-        ? `${(value * 100).toFixed(1)}%`
-        : Math.abs(value) >= 100
-          ? value.toFixed(0)
-          : value.toFixed(2)
+    (matchMode.value && isBinary(key)) || percent
+      ? formatDecimal(value * 100, 1, '%')
+      : fmt === 'goldDiff' || fmt === 'time' || fmt === 'minutes'
+        ? formatAxisTick(value, '', fmt)
+        : formatDecimal(value, Math.abs(value) >= 100 ? 0 : fmt === 'pp' ? 1 : 2)
   const policy = axis === 'x' ? xTickPolicy.value : yTickPolicy.value
   return policy.automaticNonnegative
-    ? scatterAutomaticTickText(v, policy.values, range, roleMetricMeta[key].fmt === 'pct', original)
-    : original(v)
+    ? scatterAutomaticTickText(
+        v * scale,
+        policy.values.map((tick) => tick * scale),
+        range,
+        percent,
+        original
+      )
+    : original(v * scale)
 }
 const yAxisTitle = computed(() =>
   binaryOutcome.value
-    ? `${yMetric.value === 'winRate' ? '胜负' : roleMetricMeta[yMetric.value].label.replace('率', '')}概率（%）`
+    ? yMetric.value === 'winRate'
+      ? uiText('scatterWinProbability')
+      : yMetric.value === 'fbRate' || yMetric.value === 'ftRate'
+        ? uiText('scatterEventProbability', { event: binaryEventLabel(yMetric.value) })
+        : axisLabel(yMetric.value)
     : axisLabel(yMetric.value)
 )
 const yAxisDisplay = computed(() =>
@@ -1489,30 +1741,37 @@ const yAxisDisplay = computed(() =>
     binary: isBinary(yMetric.value),
     values: yTicks.value.map((tick) => tick.value),
     original: (value) => unscaledAxisFormat(value, yMetric.value, 'y'),
-    percent: roleMetricMeta[yMetric.value].fmt === 'pct',
-    unit: roleMetricMeta[yMetric.value].unit,
+    percent: scatterMetricFormat(yMetric.value) === 'pct',
     title: yAxisTitle.value,
     height: plotHeight.value
   })
 )
+// Negative ticks use U+2212 like every displayed value.
 const axisFormat = (value: number, metric: Metric, axis: 'x' | 'y') =>
-  axis === 'y' && yAxisDisplay.value.status === 'compact'
-    ? (yAxisDisplay.value.labels.get(value) ?? unscaledAxisFormat(value, metric, axis))
-    : unscaledAxisFormat(value, metric, axis)
-const axisTickTitle = (value: number, metric: Metric) =>
-  roleMetricMeta[metric].fmt === 'pct'
-    ? `${value * 100}%`
-    : `${value}${roleMetricMeta[metric].unit ? ` ${roleMetricMeta[metric].unit}` : ''}`
+  formatAxisTick(
+    value,
+    axis === 'y' && yAxisDisplay.value.status === 'compact'
+      ? (yAxisDisplay.value.labels.get(value) ?? unscaledAxisFormat(value, metric, axis))
+      : unscaledAxisFormat(value, metric, axis)
+  )
+// Native tick titles keep the tick's real precision, without floating-point noise
+// such as 110.00000000000001%.
+const exactTick = (value: number) => Number(value.toPrecision(12))
+const axisTickTitle = (value: number, metric: Metric) => {
+  const fmt = scatterMetricFormat(metric)
+  if (fmt === 'pct') return `${exactTick(value * 100)}%`
+  if (fmt === 'pp') return String(exactTick(value * 100))
+  return String(exactTick(value))
+}
 const displayValue = (value: unknown, key: Metric) =>
-  formatMetric(value, matchMode.value && isBinary(key) ? 'int' : roleMetricMeta[key].fmt)
+  matchMode.value && readsAsCount(key) ? formatMetric(value, 'int') : formatMetricValue(key, value)
+// A win rate in the exact-value table takes the neutral-band colour (design-spec §3.2);
+// per-match rows show a single result (1 / 0), not a rate.
+const exactValue = (value: unknown, key: Metric) =>
+  key === 'winRate' && !matchMode.value
+    ? h('span', { class: winRateClass(value) }, displayValue(value, key))
+    : displayValue(value, key)
 const short = (s: string) => s.split('#')[0]
-const roleName = {
-  TOP: '上路',
-  JUNGLE: '打野',
-  MIDDLE: '中路',
-  BOTTOM: '下路',
-  UTILITY: '辅助'
-} as const
 const roleIcon = {
   TOP: PositionTop,
   JUNGLE: PositionJungle,
@@ -1528,13 +1787,12 @@ const tableRows = computed(() =>
     champion: row.champion,
     result: row.result,
     gameDuration: row.gameDuration,
-    deaths: row.deaths,
     player: row.player,
-    role: roleName[row.role],
+    role: analysisRoleName(row.role),
     games: row.games,
     patch: isPatchObservation(row) ? row.patch : null,
-    validX: isPatchObservation(row) ? row.validX : null,
-    validY: isPatchObservation(row) ? row.validY : null,
+    validX: isPatchObservation(row) && !isSignalMetric(xMetric.value) ? row.validX : null,
+    validY: isPatchObservation(row) && !isSignalMetric(yMetric.value) ? row.validY : null,
     x: row[xMetric.value],
     y: row[yMetric.value]
   }))
@@ -1547,12 +1805,13 @@ const tableRowClassName = (row: Record<string, unknown>) =>
   isSelectedRow(row) ? 'scatter-selected-row' : ''
 const columns = computed<DataTableColumns<Record<string, unknown>>>(() => [
   {
-    title: '成员',
+    title: uiText('synergyMember'),
     key: 'player',
-    width: 200,
+    // Member column 168 in every table (design-spec §3.4); x and y take the spare width.
+    width: 168,
     render: (row) => String(row.player)
   },
-  { title: '分路', key: 'role', width: 70 },
+  { title: uiText('tierRole'), key: 'role', width: uiLocale().startsWith('zh') ? 70 : 100 },
   ...(patchMode.value
     ? [
         {
@@ -1565,58 +1824,95 @@ const columns = computed<DataTableColumns<Record<string, unknown>>>(() => [
     : []),
   ...(matchMode.value
     ? [
-        { title: '对局', key: 'gameId', width: 100 },
-        { title: '日期', key: 'date', width: 120 },
+        { title: uiText('synergyDate'), key: 'date', width: 120 },
         {
-          title: '英雄',
+          title: uiText('tierChampion'),
           key: 'champion',
           width: 120,
           render: (row: Record<string, unknown>) => championLabel(String(row.champion ?? ''))
         },
-        { title: '结果', key: 'result', width: 70 },
+        { title: uiText('synergyResult'), key: 'result', width: 70 },
         {
           title: label('gameDuration'),
           key: 'gameDuration',
           width: 110,
-          render: (row: Record<string, unknown>) => formatMetric(row.gameDuration, 'num')
+          align: 'right' as const,
+          render: (row: Record<string, unknown>) => formatMetric(row.gameDuration, 'minutes')
         }
       ]
-    : [{ title: '样本', key: 'games', width: 80 }]),
+    : [{ title: uiText('scatterExactSample'), key: 'games', width: 80, align: 'right' as const }]),
   {
     title: label(xMetric.value),
     key: 'x',
-    width: 180,
-    render: (r) =>
-      matchMode.value && xMetric.value === 'damageTakenPerDeath' && r.deaths === 0
-        ? uiText('scatterZeroDeaths')
-        : patchMode.value
-          ? `${displayValue(r.x, xMetric.value)} · ${uiText('scatterPatchValid', { valid: r.validX, total: r.games })}`
-          : displayValue(r.x, xMetric.value)
+    minWidth: 180,
+    align: 'right',
+    render: (r) => exactValue(r.x, xMetric.value)
   },
   {
     title: label(yMetric.value),
     key: 'y',
-    width: 230,
-    render: (r) =>
-      matchMode.value && yMetric.value === 'damageTakenPerDeath' && r.deaths === 0
-        ? uiText('scatterZeroDeaths')
-        : patchMode.value
-          ? `${displayValue(r.y, yMetric.value)} · ${uiText('scatterPatchValid', { valid: r.validY, total: r.games })}`
-          : displayValue(r.y, yMetric.value)
+    minWidth: 230,
+    align: 'right',
+    render: (r) => exactValue(r.y, yMetric.value)
   }
 ])
 const tableScrollWidth = computed(() =>
-  columns.value.reduce(
-    (sum, column) => sum + (typeof column.width === 'number' ? column.width : 0),
-    0
-  )
+  columns.value.reduce((sum, column) => {
+    const width = 'width' in column ? column.width : undefined
+    const minWidth = 'minWidth' in column ? column.minWidth : undefined
+    return sum + (typeof width === 'number' ? width : typeof minWidth === 'number' ? minWidth : 0)
+  }, 0)
 )
+
+async function exportImage() {
+  if (exportingImage.value || filterLoading.value || !props.active || !chartSvg.value) return
+  exportingImage.value = true
+  exportImageFailed.value = false
+  try {
+    const metadata = [
+      uiText('scatterExportScope', {
+        scope: sameTeamScopeLabel(store.effectiveFilters.minimumSameTeam),
+        sample:
+          store.sampleSize === 'all'
+            ? uiText('scatterExportAllGames')
+            : uiText('filterRecentGames', { count: store.sampleSize })
+      }),
+      modeOptions.value.find(({ value }) => value === scatterMode.value)?.label,
+      roleOptions.value.find(({ value }) => value === roleFilter.value)?.label,
+      chartRegion.value?.querySelector('.scatter-chart-meta')?.textContent?.trim(),
+      summaryMinimumGames.value > 0 ? `${minimumLabel.value}: ${summaryMinimumGames.value}` : '',
+      zoomed.value ? uiText('scatterZoomed') : '',
+      scatterRoot.value?.querySelector('.scatter-filter-summary')?.textContent?.trim()
+    ].filter((part): part is string => !!part)
+    const plottedMembers = new Set(comparableRoles.value.map(({ player }) => player))
+    const legend = Array.from(
+      scatterRoot.value?.querySelectorAll<HTMLElement>('[data-scatter-member]') ?? []
+    ).flatMap((swatch) => {
+      const player = swatch.dataset.scatterMember
+      return player && plottedMembers.has(player)
+        ? [
+            {
+              label: `${memberStyle(player).number}. ${player}`,
+              color: getComputedStyle(swatch).backgroundColor
+            }
+          ]
+        : []
+    })
+    await downloadScatterPng(chartSvg.value, {
+      title: uiText('shellMetricComparison'),
+      metadata,
+      legend
+    })
+  } catch {
+    exportImageFailed.value = true
+  } finally {
+    exportingImage.value = false
+  }
+}
 </script>
 <style scoped>
 .scatter-filter-status {
   margin: 0;
-  font-size: 12px;
-  color: var(--ma-muted);
 }
 .win-rate-reference {
   pointer-events: none;
@@ -1645,12 +1941,6 @@ const tableScrollWidth = computed(() =>
 }
 .summary-minimum-control :deep(.n-input-number) {
   width: 104px;
-}
-.summary-minimum-status {
-  position: relative;
-  top: 0.5px;
-  color: var(--ma-muted);
-  font-size: 12px;
 }
 .scatter-zoom-controls {
   position: absolute;
@@ -1695,22 +1985,19 @@ const tableScrollWidth = computed(() =>
   color-scheme: light;
 }
 .member-analysis-page .scatter-workspace {
-  box-sizing: border-box;
-  width: 75%;
   height: 100%;
-  margin-inline: auto;
   min-height: 0;
-  gap: 8px;
-  padding: 12px 20px;
   overflow: hidden;
-  scrollbar-gutter: stable;
 }
 .scatter-workspace > .controls,
 .scatter-workspace > .member-controls {
   flex: none;
 }
+/* Only the short-window fallback scrolls; reserve its scrollbar there so the
+   usual layout keeps equal left and right margins. */
 .scatter-workspace.short-fallback {
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 .scatter-bottom {
   flex: none;
@@ -1728,12 +2015,6 @@ const tableScrollWidth = computed(() =>
 .scatter-values-heading h3 {
   flex: none;
   margin: 0;
-  font-size: 14px;
-  font-weight: 500;
-}
-.scatter-values-heading .ma-chart-note {
-  margin: 0;
-  font-size: 12px;
 }
 .scatter-visual-region {
   display: flex;
@@ -1742,9 +2023,10 @@ const tableScrollWidth = computed(() =>
   min-width: 0;
   gap: 12px;
 }
+/* Wide enough for the plain-word fit columns (相关系数／解释程度 with their i). */
 .scatter-fit-sidebar {
-  flex: 0 0 276px;
-  max-width: 30%;
+  flex: 0 0 328px;
+  max-width: 34%;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -1760,15 +2042,13 @@ const tableScrollWidth = computed(() =>
   min-height: 32px;
   margin: 0;
   padding: 6px 0;
-  font: inherit;
-  font-size: 13px;
   line-height: 20px;
   color: var(--la-color-text-primary);
 }
 @media (min-width: 1361px) {
   .scatter-fit-sidebar {
-    flex-basis: 308px;
-    max-width: 32%;
+    flex-basis: 348px;
+    max-width: 36%;
   }
 }
 .scatter-fit-body {
@@ -1791,16 +2071,9 @@ const tableScrollWidth = computed(() =>
     padding-left: 0;
   }
 }
-@media (max-width: 1360px) {
-  .member-analysis-page .scatter-workspace {
-    width: 100%;
-  }
-}
-.scatter-values :deep(.scatter-selected-row .n-data-table-td) {
-  background: var(--ma-hover);
-  box-shadow:
-    inset 0 1px var(--ma-grid-strong),
-    inset 0 -1px var(--ma-grid-strong);
+/* Outranks Naive's row hover, so a hovered selected row stays selected. */
+.scatter-values :deep(.n-data-table .n-data-table-tr.scatter-selected-row > .n-data-table-td) {
+  background: var(--ma-selected);
 }
 :global([data-theme='dark'] .scatter-workspace) {
   color-scheme: dark;
@@ -1861,7 +2134,7 @@ const tableScrollWidth = computed(() =>
   list-style: none;
   padding: 0;
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.8;
 }
 .model-summary strong {
@@ -1870,14 +2143,6 @@ const tableScrollWidth = computed(() =>
 .match-point circle,
 circle.match-point {
   fill: none;
-}
-.mode-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  flex: none;
-  font-size: 14px;
 }
 .logistic-curve {
   fill: none;
@@ -1898,11 +2163,57 @@ circle.match-point {
   flex-wrap: wrap;
 }
 .controls :deep(.n-select) {
-  width: 280px;
+  width: var(--ma-select-metric);
   flex: none;
 }
-.controls :deep(.role-filter) {
-  width: 130px;
+/* Ordinary windows: the wrappers vanish and the row keeps its order (mode, lanes, axes, the rest). */
+.scatter-settings,
+.scatter-settings__axis-slot,
+.scatter-axis {
+  display: contents;
+}
+.scatter-settings__role {
+  order: 1;
+}
+.scatter-axis > * {
+  order: 2;
+}
+.summary-minimum-control {
+  order: 3;
+}
+.scatter-settings-button {
+  order: 4;
+}
+/* Short windows: 「设置」 opens the other controls as a panel over the plot. */
+.controls--short {
+  position: relative;
+}
+.scatter-settings--panel {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  left: 0;
+  display: flex;
+  box-sizing: border-box;
+  width: min(760px, 100%);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--ma-grid-strong);
+  border-radius: var(--ma-radius-control);
+  background: var(--la-color-bg-primary);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+}
+.scatter-settings--closed {
+  display: none;
+}
+.scatter-settings--panel .scatter-settings__axis-slot:not(:empty),
+.scatter-settings--panel .scatter-axis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 .scatter-wrap {
   position: relative;
@@ -1951,17 +2262,23 @@ circle.match-point {
   font-family: inherit;
   font-variant-numeric: tabular-nums;
 }
+/* Axis titles, ticks and point labels are secondary chart text (design-spec §3.3): 12. */
 .axes .axis-title {
-  font-size: 14px;
-  font-weight: 500;
+  fill: var(--ma-muted);
+  font-size: 12px;
+  font-weight: 400;
 }
 .axes .axis-tick {
   fill: var(--ma-muted);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 400;
 }
+/* A single point's label is a member name: player IDs are 600; an overlap count keeps 500. */
 .point .point-label {
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.point .point-label-count {
   font-weight: 500;
 }
 .match-hover-label {
@@ -2043,9 +2360,6 @@ circle.point:hover {
   .controls > span {
     display: flex;
   }
-  .role-filter {
-    grid-column: 1 / -1;
-  }
   .scatter-wrap > svg {
     min-width: 360px;
   }
@@ -2061,21 +2375,16 @@ circle.point:hover {
   .controls {
     display: flex;
   }
+  /* Same width as every other metric picker; only shrinks when the row is narrower. */
   .controls :deep(.n-select) {
-    flex: 1 1 280px;
-    width: auto;
-  }
-  .controls .role-filter {
-    flex: 0 1 130px;
+    flex: 0 1 var(--ma-select-metric);
+    width: var(--ma-select-metric);
+    min-width: 0;
   }
 }
 @media (max-height: 680px) {
   .scatter-wrap {
     padding: 0;
   }
-}
-.controls :deep(.mode-toggle) {
-  width: 190px;
-  flex: 0 1 190px;
 }
 </style>

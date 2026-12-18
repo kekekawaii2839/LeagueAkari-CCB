@@ -1,103 +1,487 @@
 zh-CN:
+  signalType_allInPings: 开团信号
+  signalType_assistMePings: 请求协助信号
+  signalType_basicPings: 基础信号
+  signalType_commandPings: 命令信号
+  signalType_dangerPings: 危险信号
+  signalType_enemyMissingPings: 敌人消失信号
+  signalType_enemyVisionPings: 敌方视野信号
+  signalType_getBackPings: 后退信号
+  signalType_holdPings: 等待信号
+  signalType_needVisionPings: 需要视野信号
+  signalType_onMyWayPings: 正在路上信号
+  signalType_pushPings: 推进信号
+  signalType_retreatPings: 撤退信号
+  signalType_visionClearedPings: 视野清除信号
+  scatterMatchPings: 发出信号
+  analysisMetricUnit_minutes: 分钟
+  analysisMetricUnit_seconds: 秒
+  roleTableSplitSides: 蓝红方拆分
+  roleTableNoRoleData: 当前条件下没有对局
+  roleTableSelectRole: 选择表格分路
+  roleTableMember: 成员
+  roleTableSample: 样本
+  roleTableSortAscending: '{{label}}：按升序排序'
+  roleTableSortDescending: '{{label}}：按降序排序'
+  roleTableSortClear: '{{label}}：取消排序'
+  roleTableGankEvidence: 被抓事件明细
+  roleTableGankSelect: 选择要核查的成员分路
+  roleTableGankEmpty: 没有被抓记录
+  roleTableDateSide: 日期 / 阵营
+  roleTableMemberChampion: 成员英雄
+  roleTableTime: 时间
+  roleTableEnemyJungler: 敌方打野
+  roleTableInvolvement: 参与方式
+  roleTableKill: 击杀
+  roleTableAssist: 助攻
+  roleCompareRole: 比较分路
+  roleCompareMetric: 比较指标
+  roleCompareSeries: 柱形分组
+  roleCompareScroll: 成员比较，可横向滚动查看更多成员
+  roleCompareBar: '{{member}}，{{side}}，{{metric}} {{value}}，{{games}}'
+  roleCompareTotal: 合计
+  roleCompareEmpty: 当前条件下没有对局
+  roleCompareClear: 清除筛选
+  analysisDisplayGames_other: '{{count}} 场'
+  analysisDisplayWinsLosses: '{{wins}} 胜 / {{losses}} 负'
+  analysisDisplaySideValue: '{{side}} {{value}}'
+  analysisDisplayDetailSeparator: ；
+  analysisDisplayMetricHelp: '{{label}}说明'
+  roleTableSideBlue: 蓝
+  roleTableSideRed: 红
+  roleTableMembers_other: '{{count}} 名成员'
+  teamTableTitle: 团队指标
+  tableCompareBlueSide: 蓝方
+  tableCompareRedSide: 红方
+  earlyViewTiming: 前期经济时刻
+  earlyViewGroup: 经济差分组
+  earlyViewGroupCount: '{{group}} · {{games}}'
+  earlyViewAll: 全部
+  earlyViewAhead: 领先
+  earlyViewBehind: 落后
+  earlyViewNeutral: 接近持平
+  earlyViewDiffRange: '{{min}} ≤ 差值 < {{max}}'
+  earlyViewTable: 经济差分档与胜率
+  earlyViewGames: 场数
+  earlyViewRateRange: 胜率与 95% 区间
+  earlyViewSelectedGames: 对应对局 · {{range}}
+  earlyViewMinutes: '{{minutes}} 分钟'
+  earlyViewEvidenceSource: '{{timing}} · {{group}}'
+  earlyViewEvidenceBucketSource: '{{timing}} · {{group}} · {{bucket}}'
+  teamTableChooseGroup: 团队指标分组
+  teamTableEmpty: 当前条件下没有对局
+  teamTableScroll: 团队指标表格，可横向滚动
+  teamTableNumbered: 团队指标第 {{index}} 组
+  teamTableMetric: 指标
+  teamTableTotal: 总计
+  teamTableGroupAll: 全部指标
+  scatterFitAllVisibleMembers: 全部已显示成员
+  shellTitle: '组排分析'
+  shellNavLabel: '组排分析导航'
+  shellGroupsLabel: '分析分类'
+  shellPagesLabel: '分析页面'
+  shellCancel: '取消'
+  shellDisabledTitle: '组排分析已关闭'
+  shellFirstRun: '尚未配置成员'
+  shellEmpty: '当前条件下没有对局'
+  shellRefresh: '刷新'
+  shellUpdated: '更新于 {{time}}'
+  shellDataInfo: '数据信息'
+  shellResolveCount: '{{count}} 名成员身份无法解析'
+  shellMemberRoles: '成员分路'
+  shellChampionPools: '英雄池'
+  shellJungle: '打野分析'
+  shellTeamMetrics: '团队指标'
+  shellTeamfight: '团战分析'
+  shellEarlyOutcomes: '前期与胜负'
+  shellMetricComparison: '指标对比'
+  conditionalTitle: '条件筛选'
+  conditionalTarget: '观察指标'
+  conditionalFilter: '筛选'
+  conditionalRemove: '删除'
+  conditionalRemoveGroup: '删除这一组'
+  conditionalAdd: '＋ 添加条件'
+  conditionalAddNot: '＋ 排除条件'
+  conditionalFilterMetric: '筛选指标'
+  conditionalOperator: '比较方式'
+  conditionalOutcome: '胜负'
+  conditionalLow: '下限'
+  conditionalHigh: '上限'
+  conditionalResult: '观察结果'
+  conditionalMatched: '命中 {{count}} / {{total}} 场'
+  conditionalSample: '范围'
+  conditionalValue: '数值'
+  conditionalAvailable: '场数'
+  conditionalBefore: '筛选前'
+  conditionalAfter: '筛选后'
+  conditionalNoMatches: '当前条件下没有对局'
+  conditionalNoScope: '当前条件下没有对局'
+  conditionalEvidence: '查看命中对局'
+  conditionalWithUnit: '{{label}} {{unit}}'
+  conditionalInterval: '95% 区间 {{low}}–{{high}}'
+  conditionalBounds: '{{low}} 至 {{high}}'
+  conditionalRuleDescription: '{{label}} {{operator}} {{value}}'
+  conditionalGroupDescription: '（{{conditions}}）'
+  conditionalJoinAnd: ' 且 '
+  conditionalJoinOr: ' 或 '
+  conditionalMetricInGroup: '{{group}} · {{label}}'
+  conditionalSubjectRole: '观察分路'
+  conditionalChampionSelect: '选择英雄'
+  conditionalSubjectMember: '观察成员'
+  conditionalSubjectPartner: '同队成员'
+  conditionalSubjectChampion: '观察英雄'
+  conditionalSubjectAnyChampion: '全部英雄'
+  conditionalSubjectVersion: '观察版本'
+  conditionalSubjectQueue: '排位类型'
+  conditionalSubjectTier: '对手当前段位'
+  conditionalQueueSolo: '单双排'
+  conditionalQueueFlex: '灵活排位'
+  conditionalFightPeriod: '观察团战时段'
+  conditionalFightEarly: '15 分钟前'
+  conditionalFightMiddle: '15–25 分钟'
+  conditionalFightLate: '25 分钟及以后'
+  conditionalFightUnavailable: '团战数据暂不可用。'
+  conditionalSubjectRolePair: '观察分路组合'
+  conditionalSubjectAllMatches: '全部对局'
+  conditionalScatterX: '横轴指标'
+  conditionalScatterY: '纵轴指标'
+  conditionalOpGte: '≥'
+  conditionalOpGt: '>'
+  conditionalOpLte: '≤'
+  conditionalOpLt: '<'
+  conditionalOpEq: '='
+  conditionalOpBetween: '介于'
+  conditionalOpOutside: '不介于'
+  conditionalTreeLogicAll: '全部'
+  conditionalTreeLogicAny: '任一'
+  conditionalTreeJoinAnd: '且'
+  conditionalTreeJoinOr: '或'
+  conditionalTreeGroupMatch: '以下{logic}满足'
+  conditionalTreeRowLead: '{subject}的{field}'
+  conditionalTreeRowLeadBare: '{subject}{field}'
+  conditionalTreeGroup: '条件组'
+  conditionalTreeEveryMember: '每名成员'
+  conditionalTreeThisGame: '本局'
+  conditionalTreeNamedMember: '指定成员'
+  conditionalTreeRowSubject: '条件的对象'
+  conditionalTreeField: '选择条件'
+  conditionalTreeMemberChoice: '成员选择'
+  conditionalTreeChampion: '英雄'
+  conditionalTreePosition: '分路'
+  conditionalTreeIs: '是'
+  conditionalTreeIsNot: '不是'
+  conditionalTreeMatchLabel: '是或不是'
+  conditionalTreeRole: '选择分路'
+  conditionalTreeClear: '清除筛选'
+  conditionalTreeMore: '更多操作'
+  conditionalTreeDuplicate: '复制这条'
+  conditionalTreeDuplicateGroup: '复制整组'
+  conditionalTreeDissolve: '拆开这一组'
+  conditionalTreeHits: '命中 {{count}} 场'
+  conditionalTreeGroupHits: '整组命中 {{count}} 场'
+  conditionalTreeTargetConflict: '与观察指标相同，暂不参与'
+  conditionalTreeIncomplete: '未填完，暂不参与'
+  conditionalTreeGroupIncomplete: '组内条件还没填完'
+  conditionalTreeEmpty: '还没有条件。'
+  conditionalTreeAnyNotHint: '这表示“至少一名成员不是…”。'
+  conditionalTreeSummary: '条件：{{conditions}}'
+  conditionalTreeNot: '排除「{{conditions}}」'
+  conditionalTreeHeadAny: '同一名成员：'
+  conditionalTreeHeadAll: '每名成员：'
+  conditionalTreeHeadMember: '{{member}}：'
+  conditionalTreeRowText: '{{subject}}的{{condition}}'
+  conditionalTreeOutcomeIs: '{{label}}为{{value}}'
+  conditionalTreeChampionIs: '英雄是{{champions}}'
+  conditionalTreeChampionIsOneOf: '英雄是{{champions}}之一'
+  conditionalTreeChampionNot: '英雄不是{{champions}}'
+  conditionalTreeChampionNoneOf: '英雄不是{{champions}}中的任何一个'
+  conditionalTreePositionIs: '分路是{{role}}'
+  conditionalTreePositionNot: '分路不是{{role}}'
+  conditionalTreeListJoin: '、'
+  conditionalTreeSubject: '选择对象'
+  conditionalTreeAnyMember: '任意一名成员'
+  conditionalTreeThisGameHint: '团队数据：经济、目标、时长等'
+  conditionalTreeAnyMemberHint: '至少一人满足'
+  conditionalTreeEveryMemberHint: '在场的人都满足'
+  conditionalTreeMemberGames: '在场 {{count}} 场'
+  conditionalTreePresent: '在场'
+  conditionalTreePresentText: '{{member}} 在场'
+  conditionalTreeHeadGame: '本局：'
+  conditionalTreeJoinToggle: '当前为“{{logic}}”，改为“{{next}}”'
+  conditionalTreeBranch: '＋ {{logic}}'
+  conditionalTreeBranchHint: '复制这条，并和它组成“{{logic}}”'
+  conditionalTreeAddOr: '＋ 或者…'
+  conditionalTreeAddAnd: '＋ 并且…'
+  conditionalTreeAddClauseAny: '＋ 同一人还要满足…'
+  conditionalTreeAddClauseAll: '＋ 每人还要满足…'
+  conditionalTreeAddClauseMember: '这名成员再加一项条件'
+  conditionalTreeExclude: '排除符合这条的对局'
+  conditionalTreeExcludeGroup: '排除符合这一组的对局'
+  conditionalTreeInclude: '取消排除'
+  conditionalTreeExcluded: '排除'
+  conditionalTreeMoveUp: '上移'
+  conditionalTreeMoveDown: '下移'
+  conditionalTreeGroupWithPrevious: '和上一条组成“{{logic}}”'
+  conditionalTreeMoveOut: '移出所在的组'
+  conditionalTreeDragHandle: '移动这条'
+  conditionalTreeKept: '保留 {{count}} 场'
+  conditionalTreeGroupKept: '整组保留 {{count}} 场'
+  conditionalTreeDropCombine: '松开：和这条组成“{{logic}}”'
+  conditionalTreeDropBefore: '松开：放到这条前面'
+  conditionalTreeDropAfter: '松开：放到这条后面'
+  conditionalTreeDropInto: '松开：放进这一组'
+  conditionalTreeAnyNotFix: '改成“没有成员是…”'
+  shellPrediction: '阵容胜率预测'
+  shellChampionTiers: '英雄 Tier'
+  shellMatches: '对局列表'
+  shellSynergy: '成员同队偏差'
+  shellPersonalGroup: '个人分析'
+  shellCombinationsGroup: '组合分析'
+  shellTeamGroup: '团队分析'
+  shellMetricsGroup: '指标分析'
+  shellGettingOpponentRanks: '正在获取对手当前段位'
+  shellJobStarting: '正在准备刷新'
+  shellJobCollecting: '正在读取对局历史'
+  shellJobIndexing: '正在整理本地数据'
+  shellJobAnalyzing: '正在生成分析结果'
+  shellJobPublishing: '正在保存分析结果'
+  shellJobCompleted: '刷新完成'
+  shellJobFailed: '刷新失败'
+  shellJobCancelled: '刷新已取消'
+  shellJobIdle: '等待刷新'
+  filterGroup: '组排分析筛选'
+  filterSearch: '搜索对局、成员或英雄'
+  filterSearchPlaceholder: '搜索对局、成员或英雄'
+  filterSample: '样本范围'
+  filterSampleCurrent: '样本范围：{{range}}'
+  filterSampleCount: '最近场数'
+  filterSampleAvailable: '可选 1–{{max}} 场'
+  filterSampleSingle: '仅有 1 场'
+  filterSampleEmpty: '当前条件下没有对局'
+  filterSampleApply: '应用'
+  filterSameTeam: '纳入对局：已配置成员同队人数'
+  filterSameTeamFive: '仅五人同队'
+  filterSameTeamFour: '四人及以上同队'
+  filterSameTeamThree: '三人及以上同队'
+  filterSameTeamComposition: '五人 {{five}} 场 · 四人 {{four}} 场 · 三人 {{three}} 场'
+  filterSide: '阵营'
+  filterOutcome: '结果'
+  filterPatch: '版本'
+  filterAdvanced: '高级筛选'
+  filterHideAdvanced: '收起高级筛选'
+  filterFold: '筛选'
+  filterChipRemove: '去掉 {{label}}'
+  scatterSettings: '选项'
+  conditionalConditionCount: '{{count}} 个条件'
+  conditionalEditorToggle: '展开'
+  filterMember: '成员'
+  filterChampion: '英雄'
+  filterDuration: '对局时长（分钟）'
+  filterMinDuration: '最短对局分钟'
+  filterMaxDuration: '最长对局分钟'
+  filterMinMinutes: '最短分钟'
+  filterMaxMinutes: '最长分钟'
+  filterStartDate: '开始日期'
+  filterEndDate: '结束日期'
+  filterRecentGames: '最近 {{count}} 场'
+  filterAllSamples: '全部样本'
+  filterAllSides: '蓝红合计'
+  filterBlueOnly: '仅蓝方'
+  filterRedOnly: '仅红方'
+  filterAllOutcomes: '全部结果'
+  filterAllPatches: '全部版本'
+  filterAllChampions: '全部英雄'
+  settingsTitle: '组排分析设置'
+  settingsUnavailableTitle: '无法读取设置'
+  settingsEnableAnalysis: '启用组排分析'
+  settingsCollectionScope: '对局范围'
+  settingsMatchMode: '比赛模式'
+  settingsStorageAndReference: '存储与参考'
+  settingsStorageLimit: '存储上限（GiB）'
+  settingsPublicReference: 'OP.GG 公共参考数据'
+  settingsMemberList: '固定成员列表'
+  settingsAddMember: '添加成员'
+  settingsReorderHelp: '拖动调整成员顺序；键盘使用上、下方向键移动，Home 移至首位，End 移至末位。'
+  settingsMemberRow: '成员 {{position}}：{{member}}'
+  settingsReorderMember: '拖动排序成员 {{member}}'
+  settingsDeleteMember: '删除成员 {{member}}'
+  settingsRemove: '删除'
+  settingsCleanup: '本地数据清理'
+  settingsRawHistory: '已下载的对局'
+  settingsCleanupHelp: '已用 {{used}} / {{limit}}'
+  settingsCleanupPreview: '预览清理'
+  settingsCleanupSummary: '将清理 {{count}} 场最旧对局数据，预计释放 {{size}}。当前可查看的分析结果不会被删除。'
+  settingsCleanupConfirm: '确认清理'
+  settingsSave: '保存设置'
+  settingsServerId: '服务器 ID'
+  settingsMemberName: '成员名称'
+  settingsMemberRiotId: '名称#Tag'
+  settingsMemberMoved: '{{member}} 已移至第 {{position}} 位'
+  evidenceOpenMatch: 查看对局
+  evidenceOpenMatchNamed: '查看对局 {{match}}'
+  evidenceDate: 日期
+  evidenceOutcomeSide: 结果 / 阵营
+  evidenceResultLine: '{{outcome}} · {{side}}'
+  evidenceSortAscending: '{{label}}：升序'
+  evidenceSortDescending: '{{label}}：降序'
+  evidenceUnsorted: '{{label}}：未排序'
+  evidenceBlue: 蓝方
+  evidenceRed: 红方
+  matchListTitle: 对局列表
+  matchListNoFixedTeam: 当前条件下没有对局
+  matchListExpand: 展开 {{time}} 的对局详情
+  matchListCollapse: 收起 {{time}} 的对局详情
+  matchNativeRegion: Akari 单局完整战绩
+  matchNativeReadFailed: 无法读取本局战绩详情。
+  matchNativeScroll: 完整战绩，可横向滚动
+  matchOpponentTable: 五名对手段位表，可横向滚动
+  matchOpponentRole: 对手 / 分路
+  matchOpponentQueryStatus: 状态
+  matchOpponentSlot: 对手 {{slot}}
+  matchChampionUnknown: 英雄未知
+  matchRankWithLp: '{{rank}} · {{lp}} LP'
+  matchRankWithoutLp: '{{rank}}'
+  matchRankStaleValue: '{{rank}}（旧数据）'
+  matchRankFailureDisconnected: 客户端未连接
+  matchRankFailureCrossRegion: 不支持跨区查询
+  matchRankFailureUnsupported: 当前区服不支持
+  matchRankFailureQuery: 查询失败
+  matchRankFailureNotFound: 未找到玩家
+  matchRankFailureIdentity: 对手身份不完整
+  scatterLaneScope: 分路范围
+  scatterXAxisMetric: 横轴指标
+  scatterYAxisMetric: 纵轴指标
+  scatterVersus: 对比
+  scatterMinimum: 成员分路最小场次
+  scatterMinimumHelp: 按该成员在该分路的场次筛选。
+  scatterSeparateFits: 每位成员单独画线
+  scatterMemberVisibility: 当前分路显示成员
+  scatterShowMembers: 显示成员：
+  scatterZoomControls: 成员汇总视域缩放
+  scatterCancelZoomSelection: 取消框选
+  scatterBoxZoom: 框选缩放
+  scatterZoomInLabel: 放大当前视域
+  scatterZoomIn: 放大
+  scatterZoomOut: 缩小
+  scatterResetZoom: 恢复全图
+  scatterZoomed: 已缩放
+  scatterZoomHelp: 开启后在图内空白处拖框。此组控件聚焦时可用加减号缩放、方向键平移，Escape取消框选。
+  scatterMatchCount_other: 共 {{count}} 场
+  scatterLogisticChart: 逐场散点与胜率曲线
+  scatterLinearChart: 逐场散点与趋势线
+  scatterMemberChart: 成员二维指标散点图
+  scatterChartInstructions: 点击或用键盘选择点，高亮精确值表中的对应记录。
+  scatterWinRateReference: 水平虚线表示50%胜率参考值。
+  scatterZeroReference: 零参考虚线表示持平。
+  scatterScaledYAxisHelp: 纵轴刻度按共同倍率显示。
+  scatterAxisScale_3: '（千{{unit}}）'
+  scatterAxisScale_6: '（百万{{unit}}）'
+  scatterAxisScale_9: '（十亿{{unit}}）'
+  scatterPointAction_other: '{{count}} 条记录，{{point}}'
+  scatterExactCount_other: 全部精确值（{{count}} 条）
+  scatterMatchWinBinary: 胜负
+  scatterMatchEventBinary: '{{event}}'
+  scatterWinProbability: 获胜概率（%）
+  scatterFirstBloodParticipation: 一血参与
+  scatterFirstTurretParticipation: 一塔参与
+  scatterEventProbability: '{{event}}概率（%）'
+  scatterPointDescription: '{{player}}，{{x}}，{{y}}'
+  scatterPatchPointDescription: '{{player}}，{{patch}}，{{coverage}}，{{x}}，{{y}}'
+  scatterPatchPointWithoutCoverage: '{{player}}，{{patch}}，{{x}}，{{y}}'
+  scatterRecordsOverlap: '{{count}} 条重叠'
+  scatterExactSample: 样本
+  scatterResultWin: 胜
+  scatterResultLoss: 负
+  pairMetricSelect: 组合比较指标
+  pairGroupCount_other: '{{count}} 组'
+  pairMemberEvidence: '{{member}}，{{details}}'
+  pairSideResult: '{{side}} · {{sample}} · {{rate}}'
+  pairOpggReference: OP.GG 线杀率参考差值
+  pairOpggReferenceHelp: 单位为百分点。
+  pairOpggReferenceValue: '：{{value}}'
+  pairNoOpggReference: —
+  pairMetricWins: 胜场
+  pairMetricLosses: 负场
   scatterMode: 散点模式
   scatterMemberMode: 成员汇总
   scatterMatchMode: 每场散点
-  scatterPatchMode: 成员 × 版本散点
+  scatterPatchMode: 按版本
   scatterPatchColumn: 版本
   scatterUnknownPatch: 未知版本
   scatterPatchMinimum: 成员分路版本最小场次
-  scatterPatchMinimumHelp: 按当前样本中该成员、该分路、该版本的实际场次筛选，不是指标有效场数；不修改全局样本。
-  scatterPatchHidden: '已隐藏 {{count}} 个成员分路版本组'
-  scatterPatchCount: '{{count}} 个成员分路版本组'
-  scatterPatchSupport: '样本 {{total}} 场 · 横轴有效 {{x}}/{{total}} · 纵轴有效 {{y}}/{{total}}'
-  scatterPatchValid: '有效 {{valid}}/{{total}} 场'
+  scatterPatchMinimumHelp: 按该成员在该分路、该版本的场次筛选。
+  scatterPatchCount: '{{count}} 组'
+  scatterPatchSupport: '{{total}} 场'
   scatterPatchOverlap: '{{count}} 条重叠'
   patchNotesExpandAll: '展开全部'
   patchNotesCollapseAll: '收起全部'
-  patchNotesShowEntries: '查看 {{count}} 条改动'
-  patchNotesHideEntries: '收起 {{count}} 条改动'
+  patchNotesShowEntries: '展开'
   patchNotesBuff: '↑ 加强'
   patchNotesNerf: '↓ 削弱'
-  patchNotesDirectionHelp: '绿 ↑ 加强 · 红 ↓ 削弱；单项按明确属性及公式的数值方向标注；整体列出所有出现的类别，Bug 修复计为调整。不代表整体强度。'
   patchNotesRefresh: 刷新公告
-  patchNotesVersion: 公告版本
+  patchNotesVersion: 游戏版本
   patchNotesRetry: 重试
-  patchNotesRetained: 已保留上次公告内容。
-  patchNotesScopeTitle: 摘录范围与版本说明
-  patchNotesNoMatch: 当前搜索或类别没有匹配的改动。
-  patchNotesClearFilters: 清除条件
-  jobDiagnosticCollectionFailed: '对局采集阶段失败，请检查客户端登录状态、服务器和网络后重试；现有分析未改变。'
-  jobDiagnosticWorkerFailed: '分析线程执行失败，请重启开发版 Akari 以加载同版主进程与线程后重试；无需清理本地数据。'
-  jobDiagnosticIdentityWorkerUnavailable: '身份校验线程不可用，请重启开发版 Akari 以加载同版主进程与线程后重试；无需清理本地数据。'
-  jobDiagnosticIdentityWorkerFailed: '身份校验线程执行失败，请重启开发版 Akari 以加载同版主进程与线程后重试；现有分析未改变。'
-  jobDiagnosticIdentityVerificationFailed: '成员身份校验未通过，请确认服务器与成员 ID 后重新采集；现有分析未改变。'
-  jobDiagnosticPublicationFailed: '分析结果保存阶段失败，请重试并检查本地存储是否可用；现有已保存分析仍保留。'
-  nativeClockUnit: 分:秒
-  patchNotesSearch: '搜索改动'
-  patchNotesSearchPlaceholder: '英雄、装备、系统或属性名称'
+  patchNotesNoMatch: 当前条件下没有改动
+  patchNotesClearFilters: 清除筛选
+  jobDiagnosticCollectionFailed: '读取对局失败'
+  jobDiagnosticWorkerFailed: '分析出错'
+  jobDiagnosticIdentityVerificationFailed: '成员身份校验未通过'
+  jobDiagnosticPublicationFailed: '保存分析结果失败'
   patchNotesAll: '全部改动'
-  patchNotesCounts: '{{targets}} 个对象 / 分组 · {{changes}} 条改动'
   patchNotesHotfix: '热修'
   patchNotesRegularGroup: '{{patch}} · 常规改动'
   patchNotesHotfixGroup: '{{patch}} · 临时热更新'
-  patchNotesAttribute: '属性 / 技能'
   patchNotesBefore: '改动前'
   patchNotesAfter: '改动后'
   patchNotesChange: '调整'
   patchNotesUnchanged: '未变'
-  patchNotesUnknown: '待核对'
   patchNotesIntroduced: '新增'
-  patchNotesTruncated: '公告内容超出读取上限，当前仅展示部分已解析条目；请以官方原文为准。'
-  nativeValidGames: 有效 {{valid}}/{{total}} 场
+  patchNotesTruncated: '仅显示部分改动。'
   combinationTeamMetrics: 组合对局指标
-  combinationTeamMetricScope: 仅统计这两位成员在当前组合对应的对局；团队数据不代表两人的贡献之和，缺失不记零。
   tierRole: 分路
   tierMemberTitle: 成员战绩
   tierDetailTitle: 英雄详情
-  tierBanTitle: 禁用统计
-  tierBanTable: '{{champion}}的禁用统计'
-  tierBanCoverage: '有效 {{valid}}/{{total}} 场'
-  tierBanScope: 禁用按整场记录统计；分路按钮只限定对局范围，不代表该分路玩家执行了禁用。
-  tierBanUnavailable: — 不可用
-  tierBanUnmatched: — 未匹配
   tierOpenRoleMembers: '查看{{champion}}（{{role}}）的成员战绩'
   tierOpenMembers: '查看{{champion}}的成员战绩'
-  tierCloseMembers: 关闭详情
-  tierMemberEmpty: 点击英雄行，查看成员战绩与禁用记录。
+  detailCollapse: 收起
   tierMemberRange: '{{role}} · 该英雄 {{games}} 场 · {{members}} 名成员'
   tierMemberTable: '{{champion}}的成员战绩'
   tierMemberPlayer: 成员
   tierMemberRecord: 胜负
   tierMemberResult: '{{wins}} 胜 {{losses}} 负'
-  tierMemberScope: 仅列出当前公共范围及所选分路中使用过该英雄的成员。成员分别计数；同局多人使用同一英雄时，成员场次不能相加当作对局总数。
-  tierMembersUnavailable: 当前样本缺少可识别的成员身份，无法列出成员战绩。
-  tierSelectionCleared: 所选英雄已不在当前范围，已关闭详情。
-  tierTable: 本地英雄 Tier 榜单
-  tierScoreMetric: 得分
-  tierScoreSortColumn: 本地 Tier（按本地得分）
-  tierSortHeader: '{{column}}：{{order}}；点击切换排序'
+  tierMembersUnavailable: 暂无成员战绩
+  tierDetailRecord: '{{wins}} 胜 {{losses}} 负 · 胜率 {{rate}} · 95% 胜率区间 {{interval}}'
+  tierCoreTitle: 核心数据
+  tierBaselineNote: '与{{role}}的全部成员对局相比；占比差单位为百分点。'
+  tierCoreTable: '{{champion}}的核心数据'
+  tierCoreMetric: 指标
+  tierCoreValue: 数值
+  tierCompareHeader: 较同分路
+  tierEventRate: '{{rate}} · {{events}}/{{games}} 场'
+  tierSplitTitle: 蓝红方与版本
+  tierSplitRate: '{{rate}} · {{wins}}/{{games}} 场'
+  tierSplitNone: '0 场'
+  tierPatch: '版本 {{patch}}'
+  tierPatchUnknown: 版本未知
+  tierTeammatesTitle: 同队成员英雄
+  tierTeammatesEmpty: 这些对局中没有其他同队成员。
+  tierTeammateRecord: '{{games}} 场 · {{wins}} 胜 · {{rate}}'
+  tierRecentTitle: 最近对局
+  tierRecentSource: '英雄 Tier · {{champion}}'
+  tierRecentTable: '{{champion}}的最近对局'
+  tierRecentDate: 日期
+  tierRecentResult: 结果
+  tierRecentKda: K/D/A
+  tierTable: 英雄 Tier 榜单
+  tierSortHeader: '{{column}}：{{order}}'
   tierAscending: 升序
   tierDescending: 降序
   tierDefault: 默认顺序
   tierSearch: 搜索英雄名称、别名或拼音
-  tierSearchEmpty: 没有匹配的英雄，请更换关键词或清空搜索
-  tierLocalLabel: 本地样本分级 · 非全服强度
-  tierLocalColumn: 本地 Tier
+  tierSearchEmpty: 没有匹配的英雄
+  tierLocalColumn: Tier
   tierLevel: 'Tier {{tier}}'
-  tierExperiment: 实验分级 · 非 OP.GG 官方算法，小样本分档不稳。
-  tierNoVariationReason: 当前分路无可比较差异
   tierUnrated: 未分级
-  tierLowSampleReason: '出场不足 {{minimum}} 场'
-  tierMissingBanReason: 禁用记录不可用
-  tierUnknownChampionReason: 英雄身份未匹配
-  tierScoreValue: '本地得分 {{score}}'
-  tierRateSample: '{{numerator}}/{{denominator}} 场'
-  tierSortLabel: 排序
-  tierSortScore: 本地得分降序
-  tierSortWinRate: 胜率降序
-  tierSortPickRate: 选取率降序
-  tierSortBanRate: 禁用率降序
-  tierSortGames: 场次降序
   tierTop: 上路
   tierJungle: 打野
   tierMiddle: 中路
@@ -106,99 +490,56 @@ zh-CN:
   tierChampion: 英雄
   tierWinRate: 胜率
   tierPickRate: 选取率
-  tierBanRate: 禁用率
   tierGames: 场次
   tierCoverage: '当前 {{games}} 场'
-  tierScope: 只统计当前公共样本内我方成员使用的英雄；本地 Tier 为描述性分级，不是 OP.GG 算法、全服强度或下局胜率预测。少于 5 场的英雄—分路不显示。
-  tierMethodTitle: 统计口径与本地 Tier 算法
-  tierMethod: '翡翠型实验得分 = 100 × 原始胜率 + 1.9 × ln(选取率)，比率取 0–1；在当前公共样本的各分路可分级英雄内，用总体标准差计算 z。禁用率不加权，但缺失禁用时不分级。这不是已验证的强度模型或 OP.GG 官方算法。'
-  tierThresholds: '按当前样本内各分路的冻结实验 z 门槛分档为 Tier 1–5；OP 还要求第一名达到额外门槛且与第二名充分分离，不按等人数切分，也不保证每档都有英雄。相同得分保留同档；不足 5 场、身份未匹配、禁用不可用或无可比较差异时不分级。'
-  tierRates: '胜率为该英雄在该分路的我方胜场/出场数；选取率为该分路含该英雄的我方对局/该分路有效对局。全部分路逐路独立计算再合并英雄—分路行。禁用率为双方禁用该英雄的对局/双方禁用记录完整对局，单局去重；禁用无分路归属，只限定对应分路的对局范围。'
-  tierUnknown: '{{count}} 场含未知英雄；未知英雄不列入榜单，样本分母保留。'
-  tierMinimumEmpty: 当前范围没有出场至少 5 场的英雄—分路
-  tierEmpty: 当前范围没有可统计的我方英雄
-  tierLowSample: 样本不足
-  tierMissingBan: 未分级（禁用未知）
+  tierMinimumEmpty: 当前条件下没有英雄
   versionTrendPatchNotesTitle: 版本改动
   patchNotesTitle: '版本改动'
-  patchNotesGluttonousGreaves: '暴食胫甲'
-  patchNotesBastionBreaker: '破垒者'
-  patchNotesRead: '读取官方公告'
-  patchNotesMapping: '客户端 15.xx / 16.xx 对应官方 25.xx / 26.xx。以下为英文公告摘录，不代表版本改动导致指标变化。'
-  patchNotesLoading: '正在读取官方版本公告…'
-  patchNotesSource: '来源：Riot Games · en-US'
-  patchNotesStale: '（旧缓存，更新失败）'
   patchNotesOriginal: '查看官方原文'
-  patchNotesUnavailable: '该版本公告尚未发布、暂时无法获取或结构暂不支持；不能解释为“没有改动”。'
+  patchNotesUnavailable: '暂时无法显示该版本公告。'
   patchNotesCategory: '改动类别'
-  patchNotesEmpty: '官方摘录中没有可识别的此类条目，请以原文为准。'
-  patchNotesPartial: '仅提取可识别的英雄、装备与系统标题和条目；热修及复杂排版可能不完整，以官方原文为准。'
-  patchNotesOfficialVersion: '{{public}}（客户端 {{client}}）'
+  patchNotesEmpty: '暂无改动。'
   patchNotesChampion: '英雄'
   patchNotesItem: '装备'
   patchNotesSystem: '系统'
-  patchNotesFailed: '官方公告暂时无法读取，请重试。'
+  patchNotesFailed: '刷新失败'
   versionTrendAllRoles: '全部分路'
-  banSideLabel: 禁用方
-  banSearch: 搜索英雄
-  banNoMatch: 当前搜索没有匹配的英雄
-  banClearSearch: 清除搜索
-  banPagination: 禁用英雄列表分页
-  banGameCount: '{{count}} 场'
-  banRateSample: '{{count}}/{{total}} 场'
-  banBoth: 双方合计
-  banOwn: 己方
-  banEnemy: 敌方
-  banCoverage: '有效 {{valid}}/{{total}} 场 · 未采集 {{missing}} 场'
-  banEmpty: 有效对局未禁用英雄
-  banUnavailable: 当前范围尚无可用禁用记录
-  banChampion: 英雄
-  banGames: 禁用场数
-  banRate: 禁用对局比例
-  scatterFilters: 对比筛选
-  scatterFilterScope: 在当前公共样本内进一步筛选，与指标趋势使用相同口径。
-  scatterClearFilters: 清除对比筛选
+  scatterFilters: 筛选对局
+  scatterExportImage: 导出图片
+  scatterExportScope: '数据范围：{{scope}}（{{sample}}）'
+  scatterExportAllGames: 全部场次
+  scatterExportFailed: 无法生成图片
+  scatterClearFilters: 清除筛选
   scatterAllMembers: 全部成员
-  scatterAllObservations: 保留缺失观测
+  scatterAllObservations: 全部对局
   scatterCompletePairs: 仅两轴均有数据的对局
   scatterMinutes: 分钟
-  scatterIdentityFailed: 成员身份读取失败，无法应用对比筛选；可清除筛选或重新打开页面重试。
-  scatterInvalidFilters: 筛选范围无效或存在冲突，请检查版本、日期、时长和成员条件。
-  scatterIdentityLoading: 正在读取成员身份以应用筛选…
-  scatterUnresolved: 有 {{count}} 场缺少可靠成员身份，未纳入额外筛选。
-  scatterZeroDeaths: —（零死亡）
-  predictionEntertainmentTitle: 娱乐预测
-  predictionEntertainmentDisclaimer: 仅供娱乐，非校准获胜概率。
-  predictionEntertainmentValue: 娱乐预测值
-  predictionEntertainmentMethod: 根据所选成员的近期分路数据估算，仅供娱乐，不是真实胜率或配合评分。顶部复盘筛选不影响结果。
-  predictionEntertainmentSupportNote: 支持量为历史资料覆盖，不是验证样本；未回测或概率校准。
-  predictionViewSupport: 查看资料说明
-  predictionReasonLineup: 请为五个分路选择五位不同成员。
-  predictionReasonRequest: 本次输入无效，请重新选择成员和方位。
-  predictionReasonHistory: 没有适用历史资料，暂不能生成娱乐预测值。
-  predictionReasonMetrics: 没有可比较的适用指标，暂不能生成娱乐预测值。
+  scatterIdentityFailed: 无法应用筛选。
+  scatterInvalidFilters: 筛选条件无效。
+  predictionEntertainmentTitle: 预测结果
+  predictionEntertainmentValue: 预测胜率
+  predictionEntertainmentMethod: 根据所选成员近期在对应分路的数据估算。
+  predictionReasonLineup: 五个分路需要五位不同成员。
+  predictionReasonRequest: 成员或方位无效。
+  predictionReasonHistory: 这组成员没有可用的历史对局
+  predictionReasonMetrics: 这组成员没有可比较的数据
   predictionReferenceGames: 参考对局
-  predictionSupportedRoles: 有支持的分路
   predictionUsedApplicable: 使用 / 适用指标
-  predictionSupportedGroups: 有支持的指标组
   predictionProfileSupportTitle: 本次成员与分路画像
   predictionSameRoleGames: 同分路对局
   predictionOtherRoleGames: 其他分路对局
   predictionBorrowedWeight: 借用等效权重
   predictionMetricCoverage: 指标覆盖
-  predictionRoleValue: 分路娱乐值
+  predictionRoleValue: 分路预测胜率
   predictionProfileCounts: 使用 {{used}} · 缺失 {{missing}} · 不足 {{unsupported}} · 不适用 {{excluded}}
-  predictionBorrowingNote: 其他分路资料按其原分路标准化后借用；等效权重不是新增对局数。成员行取各指标的最大借用权重，不可相加当样本量。
   predictionGroupSupportTitle: 指标组支持
   predictionTopDrivers: 主要贡献指标
-  predictionContributionNote: 贡献为映射前的加性指数，不是胜率百分点，也不表示因果效果。
   predictionMetricGroup: 指标组
   predictionSameRoleMean: 同分路近期均值
   predictionMetricSupport: 支持对局（同 / 其他 / 参考）
   predictionMetricSupportCounts: '{{same}} / {{other}} / {{reference}}'
   predictionMetricStatus: 使用状态
   predictionContribution: 指数贡献
-  predictionSupportMethodTitle: 娱乐计算与资料说明
   predictionStatusMissing: 资料缺失
   predictionStatusNotApplicable: 不适用
   predictionStatusInsufficient: 参考不足
@@ -213,34 +554,18 @@ zh-CN:
   predictionGroup_utility: 承伤与支援
   predictionGroup_objectives: 目标资源
   predictionGroup_safety: 前期安全
-  predictionResultHeading: '计算结果'
-  predictionResultScope: '结果范围与限制'
-  predictionBriefLimit: '历史估计，不保证下一场结果。'
-  predictionReferenceNotLineup: '整体历史参考，非阵容预测。'
-  predictionNoDirectSamples: '暂无同阵容直接样本。'
-  predictionBaselineNotExceeded: '尚未优于历史胜率基线。'
   predictionProfileMember: '分路与成员'
-  predictionProfileSides: '蓝方 / 红方'
-  predictionProfileDates: '历史时间范围'
   predictionFeatureEvidence: '使用指标'
   predictionConfiguration: '阵容配置'
-  predictionScopeHelp: '预测范围与运行方式'
-  predictionPending: '选择五位不同成员，计算娱乐预测值。'
+  predictionPending: '选择五位不同成员，计算预测胜率。'
   predictionEvidence: '数据与说明'
-  predictionHideEvidence: '收起数据与验证'
-  predictionScopeEvidenceTitle: '数据范围与验证条件'
-  predictionMemberEvidenceTitle: '成员与阵容样本'
-  predictionModelEvidenceTitle: '回测与使用指标'
-  predictionHistorySamples: '历史对局'
-  predictionValidationSamples: '验证对局'
-  predictionLineupSamples: '同阵容直接样本'
-  predictionPageLabel: '五排阵容娱乐预测'
-  predictionLineupLabel: '五排成员 ID 与分路'
+  predictionPageLabel: '阵容胜率预测'
+  predictionLineupLabel: '五位成员的 ID 与分路'
   predictionMemberId: '{{role}}成员 ID'
   predictionSide: '预测方位'
-  predictionCalculate: '计算娱乐预测'
+  predictionCalculate: '计算'
   predictionCancel: '取消计算'
-  predictionDistinctMembers: '请为五个分路选择不同成员。'
+  predictionDistinctMembers: '五个分路需要不同成员。'
   predictionBothSides: '红蓝综合'
   predictionBlueSide: '蓝方'
   predictionRedSide: '红方'
@@ -249,94 +574,29 @@ zh-CN:
   predictionRoleMiddle: '中路'
   predictionRoleBottom: '下路'
   predictionRoleSupport: '辅助'
-  predictionOverallReferenceLabel: '未完成预测时的总体历史参考'
-  predictionOverallReferenceTitle: '{{side}} · 总体历史参考（不是阵容预测）'
-  predictionOverallReferenceSummary: '已加载成员的五人同队对局：{{wins}} 胜 / {{games}} 场，历史实际胜率 {{rate}}；{{from}}–{{to}}。'
-  predictionHistoryWilson: '历史胜率 Wilson 95% 区间：{{interval}}。'
-  predictionProfileSummary: '{{role}}：{{member}} · {{games}} 场（蓝方 {{blue}} / 红方 {{red}}；{{from}}–{{to}}）'
-  predictionNoHistory: '无历史'
-  predictionLineupHistorySummary: '{{side}} · 相同阵容历史：{{wins}} 胜 / {{games}} 场，{{rate}}；Wilson 95% 区间 {{interval}}。'
-  predictionProbabilityRange: '概率范围'
-  predictionGames: '对局场数'
-  predictionMeanEstimate: '平均预测'
-  predictionObservedRate: '实际胜率'
   predictionHistoricalMetric: '历史指标'
-  predictionEligibleGames: '有效场数'
-  predictionCancelled: '计算已取消，未保留未完成结果。'
-  predictionInvalidated: '成员、分路、方位或数据已改变，请重新计算。'
-  predictionWorkerFailed: '本地预测计算失败，请重试。'
-  predictionStartupFailed: '无法启动本地计算任务，请重试。'
-  predictionSelectionSparse: '所选阵容有分路历史不足 10 场，仅提供总体基线参考，不作阵容专属预测。'
-  predictionSelectionBaseline: '没有候选在开发期稳定优于基线，使用平滑历史胜率。'
-  predictionSelectionPassed: '开发期选出的候选通过末段审核，使用该模型。'
-  predictionSelectionFallback: '开发期候选未通过末段审核，按预设规则回退基线；不再尝试其他候选。'
-  predictionSelectionUnavailable: '方法选择原因暂不可用。'
-  predictionBootstrapDetails: '区间方法：固定所选方法，对历史对局进行移动块重采样，取 2.5%–97.5% 分位数；成功 {{successful}}/100 次。少于 80 次成功时不提供区间，不包含方法选择的不确定性。'
-  predictionMetric_damageConversion: '伤害转化率'
-  predictionMetric_dpm: '分均英雄伤害'
-  predictionMetric_gpm: '分均经济'
-  predictionMetric_kp: '参团率'
-  predictionMetric_winRate: '胜率'
-  predictionMetric_gd15: '经济差 @ 15'
-  predictionMetric_cspm: '分均补刀'
-  predictionMetric_vspm: '分均视野得分'
-  predictionMetric_kda: 'KDA'
-  predictionMetric_killsPG: '场均击杀'
-  predictionMetric_deathsPG: '场均死亡'
-  predictionMetric_assistsPG: '场均助攻'
-  predictionMetric_killShare: '击杀占比'
-  predictionMetric_deathShare: '死亡占比'
-  predictionMetric_damageShare: '伤害占比'
-  predictionMetric_goldShare: '经济占比'
-  predictionMetric_damagePerGold: '单位经济伤害'
-  predictionMetric_wpm: '分均放置守卫'
-  predictionMetric_wcpm: '分均排除守卫'
-  predictionMetric_cwpm: '分均购买控制守卫'
-  predictionMetric_takenShare: '承伤占比'
-  predictionMetric_damageTakenPM: '分均承伤'
-  predictionMetric_mitigatedPM: '分均减伤'
-  predictionMetric_objectiveDamagePM: '分均目标伤害'
-  predictionMetric_turretDamagePM: '分均塔伤'
-  predictionMetric_healPM: '分均队友治疗'
-  predictionMetric_shieldPM: '分均队友护盾'
-  predictionMetric_ccPM: '分均控制时长'
-  predictionMetric_soloKillsPG: '场均单杀'
-  predictionMetric_fbRate: '一血参与率'
-  predictionMetric_ftRate: '一塔参与率'
-  predictionMetric_gd10: '经济差 @ 10'
-  predictionMetric_csd15: '补刀差 @ 15'
-  predictionMetric_xpd15: '经验差 @ 15'
-  predictionMetric_damageDiff15: '英雄伤害差 @ 15'
-  predictionMetric_soloDiff15: '单杀差 @ 15'
-  predictionMetric_dragon15: '小龙差 @ 15'
-  predictionMetric_grub15: '巢虫差 @ 15'
-  predictionMetric_objectiveFight15: '资源团净击杀 @ 15'
-  predictionMetric_laneGankDeathsPG: '场均被抓死亡次数'
+  predictionCancelled: '已取消计算。'
+  predictionInvalidated: '成员、分路、方位或数据已改变。'
+  predictionWorkerFailed: '计算失败。'
+  predictionStartupFailed: '计算失败。'
   roleFullMetrics: '完整指标'
   roleGankWindows: '被抓时段'
+  roleGankWindowsHelp: '各时段在本路被敌方打野参与击杀的次数。'
   roleGankWindowSort: '选择被抓时段排序'
-  roleGankWindowCount: '{{label}}：{{count}} 次'
+  roleGankWindowCount: '{{label}}：{{count}}'
   roleGankWindowMissing: '{{label}}：未获取'
   roleGankWindowScale: '被抓次数，共同上限 {{max}} 次'
-  versionTrendUnitGames: '场'
-  versionTrendUnitMinutes: '分钟'
-  versionTrendUnitCount: '次'
-  versionTrendUnitGold: '金币'
-  versionTrendUnitWeight: '权重'
-  versionTrendUnitShare: '占比'
-  versionTrendUnitCountPerGame: '次/场'
-  versionTrendUnitSeconds: '秒'
-  versionTrendUnitRatio: '比值'
   versionTrendTab: '指标趋势'
   versionTrendSettingLabel: '启用指标趋势'
-  versionTrendSettingHelp: '按版本或时间查看成员指标，关闭后保留数据。'
   versionTrendClosed: '指标趋势已关闭'
-  versionTrendReadFailed: '记录读取失败，请重试。'
+  versionTrendReadFailed: '无法读取记录'
   versionTrendRetry: '重试'
-  versionTrendMethod: '查看说明'
   versionTrendMember: '成员'
   versionTrendRole: '分路'
   versionTrendMetric: '指标'
+  versionTrendMetricScope: '指标范围'
+  versionTrendPersonalScope: '个人'
+  versionTrendTeamScope: '团队'
   versionTrendChampion: '英雄'
   versionTrendFilters: '更多筛选'
   versionTrendPatchFrom: '起始版本'
@@ -350,232 +610,157 @@ zh-CN:
   versionTrendIncludeMembers: '同时包含成员'
   versionTrendExcludeMembers: '排除成员'
   versionTrendCompleteness: '数据可用性'
-  versionTrendPopulation: '已收集的五排对局'
-  versionTrendConfounding: '版本、英雄和样本变化均可能影响指标，不代表个人进步的因果结论。'
-  versionTrendLoading: '正在计算指标趋势'
-  versionTrendStale: '筛选已变化，正在更新结果'
-  versionTrendCoverage: '已选 {{selected}} 场；版本未知 {{unknown}} 场，身份未确认 {{identities}} 场，旧口径 {{legacy}} 场'
-  versionTrendTeamContext: '此指标反映团队事件，不归因于单个成员。'
-  versionTrendEmpty: '暂无符合条件且身份可靠的对局'
-  versionTrendAxisNote: '按小版本聚合，仅表示已收集样本。'
-  versionTrendUnit: '单位：{{unit}}'
+  versionTrendEmpty: '当前条件下没有对局'
+  versionTrendSquadEmpty: '当前条件下没有对局'
+  versionTrendSquadMetricTitle: '团队 · {{metric}}'
   versionTrendChart: '指标趋势图'
-  versionTrendGapLegend: '虚线：无观测间隔'
-  versionTrendWilson: '区间表示胜率的 Wilson 95% 置信区间。'
-  versionTrendUncertainty: '有效样本数与缺失情况见下表。'
+  versionTrendReferenceLine: '{{value}} 参考线'
   versionTrendExactValues: '精确指标与样本'
   versionTrendPatch: '版本'
-  versionTrendSample: '有效样本 / 总样本'
-  versionTrendDenominator: '分母'
+  versionTrendSample: '场数'
   versionTrendMatches: '对局'
   versionTrendMissing: '无有效数据'
-  versionTrendExposure: '{{value}} {{unit}}'
-  versionTrendAllMatches: '查看全部样本'
-  versionTrendValidMatches: '查看有效样本'
   versionTrendAll: '全部'
   versionTrendBlue: '蓝色方'
   versionTrendRed: '红色方'
   versionTrendWin: '胜利'
   versionTrendLoss: '失败'
-  versionTrendMetricKnown: '仅指标已知'
   versionTrendAxis: '横轴'
   versionTrendTime: '时间'
   versionTrendTimeBucket: '时间粒度'
   versionTrendDay: '日'
   versionTrendWeek: '周'
   versionTrendMonth: '月'
-  versionTrendTimeAxisNote: '按 UTC 聚合，周从周一开始；已收集样本不代表整个时间段的完整覆盖。'
-  versionTrendUnknownTimes: '{{count}} 场缺少可靠对局时间'
   lpTrendRefreshCurrent: '更新当前段位'
   lpTrendRefreshCancel: '取消更新当前段位'
-  lpTrendRefreshWorking: '正在查询成员当前段位…'
+  lpTrendRefreshWorking: '正在查询账号当前段位…'
   lpTrendRefreshCancelling: '正在取消更新…'
-  lpTrendRefreshCancelled: '更新已取消，已取得的记录仍保留。'
-  lpTrendRefreshResult: '已查询 {{updated}}/{{total}} 位成员当前段位'
-  lpTrendRefreshMembersFailed: '未更新：{{members}}'
-  lpTrendRefreshFailed: '暂未完成更新，请稍后重试；已有记录保留。'
-  lpTrendRefreshCooldown: '请稍候再更新当前段位'
-  lpTrendRefreshAnalysisBusy: '完整分析正在刷新，请稍候'
+  lpTrendRefreshCancelled: '更新已取消'
+  lpTrendRefreshFailedAccounts: '未更新：{{members}}'
+  lpTrendRefreshFailed: '更新失败'
+  lpTrendRefreshCooldown: '刚刚已更新当前段位'
+  lpTrendRefreshAnalysisBusy: '正在刷新数据'
   matchRankNone: '无段位'
   lpTrendLoadOlder: '加载更早记录'
   lpTrendTab: '段位变化'
   lpTrendLabel: '段位与胜点趋势'
   lpTrendSettingLabel: '启用段位变化'
-  lpTrendSettingHelp: '显示成员的段位与胜点趋势，关闭后保留历史。'
   lpTrendClosed: '段位变化已关闭'
   lpTrendEmpty: '尚无段位与胜点记录'
-  lpTrendLoading: '正在读取段位与胜点记录'
-  lpTrendLoadFailed: '记录读取失败，请重试。'
-  lpTrendObservationCount: '{{count}} 次观测'
+  lpTrendLoadFailed: '无法读取记录'
   lpTrendTopRanks: '大师及以上'
-  lpTrendObservedAt: '采集时间'
-  lpTrendAxis: '横轴方式'
-  lpTrendObservationAxis: '记录顺序'
-  lpTrendObservationAxisHelp: '按实际记录等距展示，未记录的时间已压缩；日期见横轴与详情，不代表期间段位不变。'
-  lpTrendTimeAxisHelp: '按真实采集时间展示；两次记录之间没有段位观测，连线不代表期间保持不变。'
-  memberImportHelp: '粘贴 JSON 成员数组、含 members 的配置，或每行一个 名称#标签；也可将单个 JSON 拖到这里。只替换当前草稿的成员列表，保存后生效。'
-  memberImportServer: '导入默认服务器 ID（未提供服务器时使用）'
+  lpTrendObservedAt: '时间'
+  lpTrendAccountFilter: '筛选账号'
+  lpTrendAllAccounts: '该成员的所有账号'
+  lpTrendAccountLegend: '账号图例'
+  lpTrendPrimaryAccount: '{{account}}（主账号）'
+  lpTrendAlternateAccount: '{{account}}（备用账号 {{index}}）'
+  lpTrendAccountSeparator: '、'
+  dataNeedsRefresh: '数据需要刷新'
+  accountBindingAnalysisRefreshRequired: '数据需要刷新'
+  memberImportServer: '默认服务器 ID'
   memberImportInput: '粘贴成员 JSON 或每行一个 名称#标签'
   memberImportReplace: '导入并替换成员列表'
-  memberImportSuccess: '已导入 {{count}} 名成员到草稿；请检查并保存设置。'
+  memberExport: '导出成员列表'
+  memberImportSuccess: '已导入 {{count}} 名成员，保存后生效。'
   memberImportErrorEmpty: '请输入至少一名成员。'
-  memberImportErrorJson: 'JSON 格式无效，原成员列表未改变。'
-  memberImportErrorShape: '请提供成员数组或含 members 数组的配置。'
+  memberImportErrorJson: 'JSON 格式无效。'
+  memberImportErrorShape: '没有找到成员列表。'
   memberImportErrorLimit: '最多导入 20 名成员，文本或文件不得超过 256 KiB。'
-  memberImportErrorMember: '第 {{row}} 名成员无效，请检查服务器 ID、名称和标签；缺少服务器时先填写默认服务器。'
-  memberImportErrorDuplicate: '第 {{row}} 名成员重复，原成员列表未改变。'
-  memberImportErrorFile: '请拖入单个不超过 256 KiB 的 JSON 文件；文件读取失败时请改用粘贴。'
+  memberImportErrorMember: '第 {{row}} 名成员无效，请检查服务器 ID、名称和标签。'
+  memberImportErrorDuplicate: '第 {{row}} 名成员重复。'
+  memberImportErrorFile: '请拖入单个不超过 256 KiB 的 JSON 文件。'
+  settingsAlternateAdd: '添加备用账号'
+  settingsAlternateAddLabel: '为 {{member}} 添加备用账号'
+  settingsAlternateRemove: '解绑'
+  settingsAlternateRemoveLabel: '解绑备用账号 {{account}}'
+  settingsAlternateName: '备用账号名称'
+  settingsAlternateTag: '备用账号 Tag'
+  settingsAlternateDuplicate: '此账号已在成员列表中，一个账号只能配置一次。'
   lpTrendProgress: '段位'
-  lpTrendMethod: '查看说明'
-  lpTrendMethodHelp: '按实际采集时间展示段位与胜点，不代表逐局收益。'
-  lpTrendUnresolved: '成员身份尚未解析'
-  lpTrendUnavailable: '该观测暂不能绘图'
-  lpTrendRecordDetails: '查看观测记录。'
-  matchRankPersonalHelp: '聚焦个人段位，查看双队列、来源及查询时间。'
-  matchRankInfoClose: '关闭'
-  matchObservedUnknown: '采集时间未知'
-  matchFetchedMissing: '未查询成功'
-  matchAttemptedUnknown: '尝试时间未知'
-  matchRankNoRatedData: '无可用已定级段位'
-  matchOpponentRankTitle: '对手查询时段位'
+  lpTrendUnresolved: '尚未读取到段位'
+  matchOpponentRankTitle: '对手段位'
   matchOpponentRankTab: '对手段位'
-  matchEmbeddedRankSnapshot: '查询时快照'
-  matchEmbeddedRankTiming: '与比赛时点关系未核实'
-  matchEmbeddedRankCapture: '采集'
-  matchEmbeddedRankLive: '局内采集标记'
-  matchOpponentCaptureHelp: '采集启动：{{time}}；各人以实际查询时间为准，不保证开局段位。'
-  matchOpponentCaptureMissing: '未采集。连接对应区服客户端后刷新；无法回溯历史段位。'
-  matchNativeUnavailable: '本局战绩详情不可用，请刷新分析重试。'
-  matchLegacyRankLiveMarked: '局内采集标记（具体时点未核实）'
-  matchLegacyRankSnapshot: '查询时快照（与比赛的时间关系未核实）'
-  matchRankDisplayQueue: '段位：灵活组排'
-  matchRankTimingDuring: '本局'
-  matchRankTimingAfter: '后补'
-  matchRankTimingUnknown: '时间未知'
-  matchRankStale: '旧快照'
+  matchOpponentCaptureMissing: '暂无对手段位'
   matchRankUnranked: '未定级'
   matchRankProvisional: '定级中'
   matchRankMissing: '未获取'
-  matchRankNoFailure: '无失败记录'
-  matchPersonalRankMissing: '{{identity}}：个人段位未采集或无法可靠关联。时间未知。'
-  matchPersonalRankDetails: "{{identity}} · {{role}}\n单双排：{{solo}}\n灵活组排：{{flex}}\n时态：{{timing}}\n来源：{{source}}\n采集观测：{{observed}}\n查询成功：{{fetched}}\n尝试：{{attempted}}\n状态原因：{{reason}}"
-  matchRankTimingDisclaimer: '本局=局内查询，后补=赛后查询，未知=缺时间证据。快照不保证开局或历史段位。'
+  matchPersonalRankMissing: '{{identity}}：段位未知'
+  matchPersonalRankDetails: "{{identity}} · {{role}}\n单双排：{{solo}}\n灵活组排：{{flex}}"
   matchNameMissing: '昵称缺失'
   matchIdentityMissing: '身份信息缺失'
   matchRoleUnknown: '分路未知'
-  matchRankNotCaptured: '未采集'
-  matchRankNotJoined: '未核实'
-  matchTenLoading: '正在读取本地十人摘要'
-  matchTenReadFailed: '本地十人摘要读取失败'
-  matchTenUnavailable: '本局十人摘要不可用。'
-  matchOwnTeam: '我方'
-  matchEnemyTeam: '对手'
+  matchTenReadFailed: '无法读取对局'
+  matchTenUnavailable: '无法加载本局玩家'
   matchBlueSide: '蓝方'
   matchRedSide: '红方'
   matchWin: '胜利'
   matchLoss: '失败'
   matchPatch: '版本 {{patch}}'
-  matchRankInfo: '段位来源、查询时态与缺失说明'
-  matchRankNoCapture: '未采集个人段位。'
-  matchRankUnjoined: '仅有对手槽位快照，无法关联个人。展开查看逐槽位段位。'
-  matchRankCapture: '本局采集启动 {{time}}，不等于开局时刻段位。'
-  matchRankPost: '事后补查快照，非比赛当时段位。'
+  matchAlternateAccounts: '本局使用的备用账号'
+  matchAlternateAccount: '{{member}} 使用 {{account}} 出场'
   predictionBackgroundRunning: '阵容预测正在后台计算。'
-  predictionBackgroundCompleted: '阵容预测计算已完成，可返回预测页查看结果。'
-  predictionBackgroundUnavailable: '阵容预测结果不可用，可返回预测页查看原因。'
-  predictionBackgroundFailed: '阵容预测计算失败，可返回预测页重试。'
+  predictionBackgroundCompleted: '阵容预测计算已完成。'
+  predictionBackgroundUnavailable: '阵容预测结果不可用。'
+  predictionBackgroundFailed: '阵容预测计算失败。'
   scopeErrorEmpty: '当前选择没有对应对局。'
-  scopeErrorInvalid: '对应对局范围无法读取，请重新选择。'
-  scopeErrorAmbiguous: '对局编号存在歧义，无法显示精确范围。'
-  scopeErrorMissing: '部分对应对局已不在当前分析中，请重新选择。'
-  scopeErrorStale: '分析数据已更新，请从指标重新选择对应对局。'
-  matchScopeSummary: '{{source}} · 对应 {{visible}}/{{requested}} 场（当前范围 {{sample}} 场）'
-  matchScopeExpired: '分析数据已更新，请从指标重新选择对应对局。'
-  matchScopeClear: '清除对应对局范围'
+  scopeErrorInvalid: '无法打开这些对局'
+  scopeErrorAmbiguous: '无法打开这些对局'
+  scopeErrorMissing: '无法打开这些对局'
+  scopeErrorStale: '数据已更新，这组对局已失效'
+  matchScopeSummary: '{{source}} · {{visible}} 场'
+  matchScopeExpired: '数据已更新，这组对局已失效'
+  matchScopeClear: '清除筛选'
   matchPageSummary: '第 {{first}}–{{last}} 场，共 {{total}} 场'
-  matchScopeEmpty: '当前筛选与这组对应对局没有交集。'
+  matchScopeEmpty: '当前条件下没有对局'
   evidenceOpenMatches: '查看对应对局'
   evidenceMetricSelect: '核查指标'
   evidenceSideSelect: '核查边方'
-  evidenceAllSides: '总计'
   evidenceBlueSide: '蓝方'
   evidenceRedSide: '红方'
-  evidencePickPopulation: '选用率依据该成员同分路的全部英雄对局，包括未选用该英雄的对局。'
-  scatterSelectionChanged: '所选数据的位置或范围已变化，请重新选择。'
-  roleSelectionUnavailable: '原选择的成员分路已不可唯一确认，已清空对应详情。'
-  evidenceCurrentMetricScope: '对应当前{{metric}}指标的支持对局。'
   evidenceMetricUnavailable: '当前指标暂无可计算结果。'
-  overviewReloading: '正在更新分析，仍可查看上一版结果。'
-  overviewReloadFailed: '分析更新失败，已保留上一版结果'
-  jobRefreshFailed: '刷新失败，本次未更新'
+  jobRefreshFailed: '刷新失败'
   overviewReloaded: '分析已更新'
-  legacyUnknownMetrics: '旧推导的零值与部分指标缺失性无法验证；仅保留可验证事实。正常刷新可从仍保留的原始缓存重算，原始已清理则不可恢复。'
-  missingRequiredSummary: '原始对局缺少必需统计，本次未更新；请重新采集后重试。'
-  predictionTaskRunning: '计算中'
-  predictionTaskCompleted: '已完成'
-  predictionTaskUnavailable: '结果不可用'
-  predictionTaskFailed: '计算失败'
-  predictionContinuesAway: '离开此页后计算会继续；关闭实验预测功能会停止计算。'
-  matchEventSource: '来源：事件结果 · {{side}} · {{metric}}'
+  missingRequiredSummary: '部分对局数据不完整'
   matchNavigationPending: '正在定位对局。'
   matchNavigationLocated: '已定位并展开对局。'
-  matchNavigationAmbiguous: '当前数据中有相同对局编号，无法唯一确认区服；未展开任何目标。'
-  matchNavigationExcluded: '目标不在当前筛选或样本范围内；筛选未更改，请返回证据重新选择。'
-  matchNavigationMissing: '当前数据中已找不到目标对局，请返回证据重新选择。'
-  matchNavigationUnavailable: '目标行暂不可定位，请返回证据重试。'
-  matchNavigationScopeChanged: '数据或筛选范围已变化，已取消定位；请从当前证据重新选择。'
+  matchNavigationAmbiguous: '无法定位这场对局。'
+  matchNavigationExcluded: '这场对局不在当前筛选范围内。'
+  matchNavigationMissing: '找不到这场对局。'
+  matchNavigationUnavailable: '无法定位这场对局。'
+  matchNavigationScopeChanged: '筛选已变化，已取消定位。'
   combinationEvidencePlaceholder: '组合详情'
-  combinationSelectMembers: '选择左侧成员组合，查看个人基线、样本覆盖与共同对局。'
-  combinationSelectRoles: '选择左侧分路组合，查看详细指标、蓝红样本和该分路搭配的英雄统计。'
   combinationRoleHeroHeading: '分路搭配时英雄'
-  combinationRoleHeroScope: '仅统计所选有序分路搭配的 {{count}} 场，不含二人其他分路的共同出场。'
-  combinationRoleHeroNote: '占比以所选有序分路搭配的全部对局为分母；英雄缺失单列，互换分路或英雄归属分开计数。Wilson 95% 区间仅描述历史胜率，不代表搭配的因果收益。'
   combinationDefaultSort: '默认：按场数从多到少'
   combinationRoleSort: '分路组合排序'
   combinationRoleEvidence: '分路组合详情'
-  combinationRoleEvidenceNote: '经济与资源是这些对局的团队或区域观察，不是二人贡献；胜率区间不用于经济、资源差值。'
   combinationCloseSort: '关闭排序'
   combinationShowFilters: '展开筛选'
   combinationHideFilters: '收起筛选'
-  combinationScopeHelp: '范围口径'
-  combinationCloseScopeHelp: '关闭口径说明'
   combinationWorkspace: '组合比较'
-  combinationView: '组合视图'
   combinationRoles: '分路组合'
   combinationUpperPair: '上野'
   combinationMidPair: '中野'
   combinationBotPair: '下辅'
-  combinationMembers: '成员同队偏差'
-  combinationRoleScope: '按分路搭配统计；样本不一定等于二人全部共同出场。'
-  combinationMemberScope: '二人全部共同出场，与各自全部出场的个人基线比较。'
-  combinationLinkedSamples: '{{role}}组合 {{roleGames}} 场；二人共同 {{jointGames}} 场，样本范围分别统计。'
-  combinationRelatedSamples: '二人共同 {{jointGames}} 场 · 相关分路组合 {{count}} 组。'
   combinationReturnRoles: '返回分路组合'
   combinationReturnMembers: '返回同队偏差'
-  combinationClearLink: '清除联动定位'
+  combinationClearLink: '清除'
   combinationOpenMembers: '查看二人同队偏差'
   combinationOpenRoles: '查看相关分路组合'
   combinationRelatedRoles: '相关分路组合'
-  combinationNoRelatedRoles: '当前范围没有这两名成员的上野、中野或下辅组合；同队样本不等于分路组合样本。'
-  combinationSelectionUnavailable: '当前条件下原组合已不可见，已取消展开。'
-  combinationIdentityUnavailable: '组合成员身份无法唯一对应，暂不能联动定位。'
+  combinationNoRelatedRoles: '当前范围没有这两名成员的上野、中野或下辅组合。'
+  combinationIdentityUnavailable: '无法确定这两名成员'
   synergyHeroHeading: '同队时英雄'
-  synergyHeroScope: '仅统计所选二人的共同 {{count}} 场 · 按场数排列'
-  synergyHeroCoverage: '有英雄记录 {{valid}}/{{total}} 场'
   synergyHeroMemberTable: '{{player}} 的同队英雄统计，可横向滚动'
   synergyHeroChampion: '英雄 / 分路'
   synergyHeroUsage: '选用场数 / 占比'
   synergyHeroRecord: '胜 / 负'
   synergyHeroWinRate: '胜率 / 95% 区间'
-  synergyHeroSmallSample: '样本较少'
   synergyHeroPairs: '英雄共同组合 · {{count}} 组'
-  synergyHeroPairCoverage: '完整英雄记录 {{valid}}/{{total}} 场'
   synergyHeroPairTable: '二人英雄共同组合统计，可横向滚动'
   synergyHeroPages: '{{player}} 的英雄统计分页'
   synergyHeroPairPages: '英雄组合统计分页'
-  synergyHeroNote: '占比以所选组合的全部共同对局为分母，未知英雄单独列出。胜率下方为 Wilson 95% 区间；这些历史结果不代表英雄搭配的因果收益。'
   synergyHeroUnavailable: '英雄未提供'
-  synergyConfidenceMethod: '95% · Wilson'
   synergyDateTo: '至'
   synergyComparison: '{{count}} 组'
   synergyAllMembers: '全部成员'
@@ -583,69 +768,48 @@ zh-CN:
   synergySort: '组合排序'
   synergySortSample: '共同场数：多到少'
   synergySortDeviation: '偏差绝对值：大到小'
-  synergyLegendRate: '● 共同胜率'
-  synergyLegendBaseline: '◇ 个人基线'
-  synergyLegendInterval: '短线：共同胜率 95% 区间'
-  synergySelectionUnavailable: '当前范围不再包含选中的组合，已取消选择。'
+  synergyRateHelp: '圆点为共同胜率，菱形为个人基线，短线为 95% 区间。'
   synergyComparisonTable: '组合精确比较，可横向滚动'
-  synergyPair: '成员组合'
   synergyJointGames: '共同对局'
   synergyRateAndBaseline: '共同胜率 / 个人基线'
-  synergyObserved: '观测偏差'
-  synergyAdjusted: '收缩后偏差'
-  synergyObservedAbsolute: '观测偏差绝对值'
-  synergyAdjustedAbsolute: '收缩后偏差绝对值'
+  synergyAdjusted: '调整后差值'
+  synergyObservedAbsolute: '同队胜率差绝对值'
+  synergyAdjustedAbsolute: '调整后差值绝对值'
   synergyPoints: '百分点'
   synergyGames: '{{count}} 场'
   synergyRecord: '{{wins}} 胜 / {{losses}} 负'
-  synergySelected: '已选'
-  synergyBaselineSource: '个人基线来自哪里'
+  synergyBaselineSource: '个人基线'
   synergyMember: '成员'
   synergyMemberA: '成员 A'
   synergyMemberB: '成员 B'
   synergyPersonalGames: '个人全部对局（场）'
   synergyPersonalRate: '个人胜率'
   synergyOutsideGames: '未同队（场）'
-  synergyBaselineMean: '两人胜率的算术均值'
-  synergyBaselineNote: '个人样本包含共同对局；未同队场数仅表示覆盖，不是随机对照组。'
-  synergyShrinkageHeading: '样本对差值的影响'
-  synergyWeight: '收缩权重'
-  synergyShrinkageNote: '{{count}} ÷（{{count}} + 8） = {{weight}}；少量样本向零收缩。'
-  synergyCoverage: '共同样本覆盖'
+  synergyCoverage: '共同对局'
   synergyBlue: '蓝方'
   synergyRed: '红方'
   synergySideRecord: '{{games}} 场 · {{wins}} 胜'
   synergyInterval: '胜率区间'
   synergyDateRange: '样本日期'
-  synergyIntervalNote: '区间仅用于共同胜率，不是偏差或配合收益的置信区间。'
-  synergyCoverageNote: '位置、英雄、队友和对手未控制，不能解释为配合评分或同队的因果收益。'
   synergyTotalGames: '共 {{count}} 场'
   synergyRecentGames: '共 {{count}} 场 · 最近 5 场'
   synergyShowRecent: '只看最近 5 场'
-  synergyShowAll: '查看全部 {{count}} 场'
+  synergyShowAll: '查看全部'
   synergyJointTable: '共同对局明细，可横向滚动'
   synergyDate: '日期'
   synergyResult: '结果'
   synergySide: '方位'
   synergyDuration: '时长'
   synergyPatch: '版本'
-  synergyGameId: '对局编号'
   synergyMatchDetails: '战绩详情'
   synergyWin: '胜利'
   synergyLoss: '失败'
-  synergyMatchAction: '查看对局 {{id}} 战绩详情'
-  synergyMatchHeading: '对局 #{{id}}'
+  synergyMatchHeading: '对局 {{date}}'
   synergyHideMatch: '收起对局'
   synergyOpenMatch: '查看对局'
   synergyPages: '共同对局分页'
-  synergyMethod: '计算口径与低样本处理'
-  synergyMethodText: '收缩后偏差 =（共同胜率 − 两人个人胜率均值）× 共同场次 ÷（共同场次 + 8）。个人基线包含共同对局。少量样本参考线为 {{count}} 场；位置、英雄、版本、方位、队友和对手都可能影响结果，不证明更换成员会产生相同收益。'
-  synergyExactValues: '全部组合精确值'
   synergyJointRate: '共同胜率'
   synergyBaseline: '个人基线'
-  synergyPopulation: '成员出场范围，可横向滚动'
-  synergyIdenticalGames: '与其他成员共同对局'
-  synergyDifferenceValue: '{{value}} 个百分点'
   synergyRoleTop: '上路'
   synergyRoleJungle: '打野'
   synergyRoleMiddle: '中路'
@@ -653,66 +817,42 @@ zh-CN:
   synergyRoleUtility: '辅助'
   synergyUnknownRole: '分路未提供'
   synergyRolePair: '{role-a} / {role-b} · {{count}}/{{total}} 场'
-  synergySelectPair: '选择 {{a}} 与 {{b}}，共同 {{count}} 场，收缩后偏差 {{value}} 个百分点'
+  synergySelectPair: '选择 {{a}} 与 {{b}}，共同 {{count}} 场，调整后差值 {{value}} 个百分点'
   synergyClearPair: '取消选择 {{a}} 与 {{b}}'
   synergyRateDescription: '共同胜率 {{rate}}，个人基线 {{baseline}}，共同胜率 95% 区间 {{interval}}'
   experimentalPredictionGroup: '实验性功能'
   experimentalPredictionLabel: '阵容胜率预测'
-  experimentalPredictionHelp: '功能尚不完善，默认关闭。开启并保存后显示预测页，不保证下一场结果。'
-  synergyLimit: '描述性差异，不代表配合带来的因果收益。'
   synergyEvidence: '同队偏差证据'
   synergySharedGames: '共同 {{count}} 场'
-  synergyClose: '取消选择'
-  statBrier: '概率误差（Brier）'
-  statBrierHelp: '预测概率与实际结果（胜为 1，负为 0）的平方误差平均值。同一验证集上越低越好，0 表示概率与结果完全一致；不是预测命中率。'
-  statLogLoss: '概率损失（Log loss）'
-  statLogLossHelp: '衡量预测概率与实际结果的差异，对很有把握却预测错误的情况惩罚更重。同一验证集上越低越好；不是预测命中率。'
-  statPearson: '线性相关系数（Pearson r）'
-  statPearsonHelp: '正负表示两个指标的线性关联方向，绝对值越接近 1，线性关联越强。0 不代表完全没有关系；纵轴恒定时不可计算。相关不代表因果。'
-  statRSquared: '线性拟合 R²'
-  statRSquaredHelp: '描述当前样本在线性拟合下的变化解释程度。不是预测命中率，也不表示下一场预测效果；纵轴恒定时不可计算。'
-  statMcFadden: 'Logistic 拟合：McFadden 伪 R²'
-  statMcFaddenHelp: '比较当前 Logistic 模型与仅含截距模型的拟合改善。仅用于同一批有效样本的拟合比较，不能按普通 R² 解读，也不是预测命中率。'
-  statFitSummary: '拟合结果'
+  statPearson: '相关系数'
+  statPearsonHelp: '−1 到 1，越接近 1 两项越一起变大，越接近 −1 越一个大另一个小。'
+  statRSquared: '解释程度'
+  statRSquaredHelp: '0 到 1，越大表示横轴越能说明纵轴的变化。'
+  statMcFadden: '相关程度'
+  statMcFaddenHelp: '0 到 1，越大表示这项指标和胜负关系越大。'
+  statFitSummary: '曲线结果'
   statFitSample: '样本'
   statScatterObservationCount: '{{count}} 条'
-  statCoverage: '有效 {{valid}} 条 / 缺失 {{missing}} 条'
-  statFitUnavailable: '无法拟合：{{reason}}'
-  statLinearUnavailable: '至少需要 2 个有效观测且横轴不能恒定'
-  statConstantOutcome: '纵轴恒定，相关系数与 R² 不可计算'
+  statConstantOutcome: '纵轴恒定，相关系数与解释程度不可计算'
   statLowSample: '样本较少'
   statInsufficientSample: '样本过少'
-  statFitUnavailableShort: '无法拟合'
   statCorrelationUnavailable: '相关性不可用'
-  statFitMissing: '缺失 {{count}} 条'
-  statFitMinimum: '至少需要 {{count}} 个有效观测'
-  statConstantPredictor: '横轴指标恒定，无法估计关系'
-  statFitLimit: '相关和拟合仅描述当前样本，不代表因果关系或下一场预测效果。'
-  statFitDetails: '拟合详情'
-  statLinearFit: '线性拟合'
-  statLogisticFit: 'Logistic 拟合'
+  statFitMinimum: '至少需要 {{count}} 条记录'
+  statLinearFit: '趋势线'
+  statLogisticFit: '胜率曲线'
+  statEventFit: '概率曲线'
   statBinaryWins: '{{wins}} 胜 / {{losses}} 负'
   statBinaryEvents: '{{wins}} 是 / {{losses}} 否'
   roleMembers: '{{count}} 位成员'
   roleMetricHelp: '比较指标'
-  roleGoldHelp: '15 分钟时，相对敌方同分路的经济差；单位为金币。'
-  roleKpHelp: '逐场参团率的平均值；单位为百分比。'
-  poolTopHeroes: '常用英雄（前三）'
-  poolLegend: '外环：选用率 · 数字：胜率'
   poolMatrix: '成员分路英雄池，可横向滚动'
   poolMember: '成员'
   poolUsed: '用过 {{count}} 位英雄'
-  poolIdentified: '已识别 {{count}} 位英雄'
   poolGames: '{{count}} 场'
-  poolRecord: '{{wins}}胜/{{games}}场'
-  poolWins: '{{count}}胜'
-  poolTotalGames: '{{count}}场'
   poolOpen: '查看 {{member}} 的{{role}}完整英雄池'
   poolHeroLabel: '{{hero}}，选用率 {{pick}}，胜率 {{rate}}，{{wins}} 胜 / {{games}} 场'
-  poolEmptyRole: '暂无该分路对局'
-  poolExcludedRole: '未纳入当前分路筛选'
+  poolEmptyRole: '—'
   poolUnknown: '未识别英雄'
-  poolMissing: '{{count}} 场未识别英雄'
   poolPopover: '{{member}} · {{role}}英雄池'
   poolClose: '关闭英雄池'
   poolHeroDetails: '英雄指标'
@@ -723,298 +863,593 @@ zh-CN:
   poolSortHeroesAsc: '英雄数量：少到多'
   poolSortGames: '场数'
   poolSortHeroes: '英雄数'
-  poolResetSort: '恢复成员顺序'
   poolCancelHero: '收起英雄指标'
   poolWinRate: '胜率'
   poolPickRate: '选用率'
   poolInterval: '95% 胜率区间'
   poolBlue: '蓝方 {{rate}} · {{count}} 场'
   poolRed: '红方 {{rate}} · {{count}} 场'
-  poolInterpretation: '选用率是该成员在此分路的选用占比。胜率按当前范围内该英雄的对局统计，不等同于熟练度或因果效果。'
-  poolHelp: '英雄池指标说明'
-  eventWindowNote: 比例按事件窗口统计，不等于对局胜率，也不代表因果。
-  eventGameNote: 按对局展示相关汇总，不代表逐事件关联
-  noEventSelection: 选择指标数值查看对应对局。
-  earlyResultNote: 圆点为胜率，短线为 95% 区间；前期经济与胜负相关，不代表因果。
-  noEarlyGames: 当前范围没有该时刻的完整五路经济数据。
-  selectionUnavailable: 当前筛选已不含原选择，已清空对应详情。
+  noEarlyGames: 当前条件下没有该时刻的经济数据
   pairComparison: 组合表现
   chooseMember: 选择成员
-  historicalReferenceLimit: 仅供历史参考，不是所选阵容的下一场预测；少量对局的胜率和区间可能大幅波动。
-  lineupHistoryMethod: 相同阵容历史参考
-  blendedHistoryMethod: 成员表现与历史胜率
-  memberPerformanceMethod: 成员表现模型
-  collectionCount: 五人同队对局数量
-  collectionCountHelp: 选择全部时，查询到没有更多记录或达到查询上限为止。
-  historyQueryLimit: 每名成员最多查询场数
-  historyQueryLimitHelp: 增加场数可查找更早的对局，但查询时间和本地存储占用也会增加。
-  collectionModeHelp: 选择排位相关模式，或仅查询指定比赛模式的对局。
+  collectionCount: 收集对局数
+  historyQueryLimit: 每个账号最多查询场数
   rankedModes: 排位相关模式
-  collectionRecent: '最近 {{count}} 场五人同队对局'
+  collectionRecent: '每个范围最近 {{count}} 场'
   collectionAll: 全部可用对局
-  publicReferenceHelp: 仅获取公开的英雄统计，不上传成员或对局数据。
+  publicReferenceHelp: 不上传成员或对局数据。
   confirmCleanupTitle: 确认清理本地数据
-  firstRunHelp: 配置成员后，刷新以获取分析数据。
   retry: 重试
-  errorDisabled: 五排分析已关闭，请在设置中启用。
-  errorInitializing: 分析服务尚未就绪，请稍后重试。
-  errorSettings: 设置不完整或无效，请检查五排分析设置。
-  errorAnalysisUnavailable: 分析功能暂不可用，请重启应用后重试。
-  errorClientUnavailable: 未连接英雄联盟客户端，请启动并登录客户端后再刷新；现有数据没有变化。
-  errorJobRunning: 刷新正在进行，请等待完成或先取消刷新。
-  errorJobMissing: 刷新任务已结束，请重新刷新。
-  errorCancelled: 刷新已取消，现有数据没有变化。
-  errorUnavailable: 无法读取分析数据，请稍后重试。
-  timelineUnavailable: 时间线数据缺失，请刷新分析补齐。
+  stateLoading: 正在加载
+  stateDetails: 详情
+  errorInitializing: 分析服务尚未就绪
+  errorSettings: 设置不完整或无效
+  errorAnalysisUnavailable: 分析功能暂不可用
+  errorClientUnavailable: 未连接英雄联盟客户端
+  errorJobRunning: 刷新正在进行
+  errorJobMissing: 刷新任务已结束
+  errorCancelled: 刷新已取消
+  errorUnavailable: 无法读取分析数据
   matchingGames: 对应对局
   sortDescending: '{{label}}：按降序排序'
   sortAscending: '{{label}}：按升序排序'
   sortDefault: '{{label}}：恢复默认顺序'
-  rankSource: 来源：英雄联盟对局服务
-  rankSnapshotTitle: 查询时段位（非比赛当时）
   rankTabTitle: 对手段位
-  rankTableTitle: 段位分布与分组历史胜率
-  rankMatchContext: 对手查询时平均段位
-  rankUsableOpponents: 可用 {{count}}/5
-  rankEmptyMatches: 当前筛选范围内没有符合条件的对局，请调整顶部筛选。
-  rankAppearanceCoverage: 已定级对手 {{count}}/{{total}} 条出场记录
-  rankGameCoverage: 分组胜率纳入 {{count}}/{{total}} 场
-  rankPartialCoverage: 纳入对局中 {{count}} 场不足五名可用对手
-  rankStatusCounts: 异常对手出场记录数
-  rankAllStatusCounts: 全部对手出场记录状态
-  rankRankedCount: 已定级
-  rankUnrankedCount: 未定级
-  rankProvisionalCount: 定级中
-  rankMissingCount: 缺失/失败
-  rankPausedCount: 暂未查询
-  rankStaleCount: 旧快照
-  rankNotLoadedCount: 未采集
-  rankMethodTitle: 统计口径
-  rankShortLimit: 段位变化、重复对手和缺失可能影响比较。
-  rankComparisonLimit: 段位以查询时间为准，不代表比赛开始时的段位或实际实力；重复对手、段位变化和缺失数据可能影响比较。
+  rankTableTitle: 段位分布与分组胜率
+  rankEmptyMatches: 当前条件下没有对局
   rankQueue: '对手段位排位队列'
   rankFlex: '灵活组排'
   rankSolo: '单双排'
   rankTier: '大段'
   rankAppearances: '对手出场次数'
-  rankGroupedRate: '分组历史胜率'
+  rankGroupedRate: '分组胜率'
+  rankRateHelp: '圆点为胜率，短线为 95% 区间，空心点为少于 10 场。'
   rankGroupedGames: '分组对局'
-  rankLowSample: '样本少'
-  rankLowSampleLegend: '空心点：少于 10 场'
-  rankWilson: 'Wilson 95% 区间'
-  rankCoverage: '数据覆盖'
-  rankAppearanceTotal: '/ {{total}} 次'
-  rankCoverageShare: '已定级对手占比'
-  rankGamesIncluded: '胜率纳入'
-  rankGameFraction: '{{count}} / {{total}} 场'
-  rankPartialGames: '不足五名可用对手'
+  rankWilson: '95% 区间'
   rankGamesValue: '{{count}} 场'
   rankAppearancesValue: '{{count}} 次'
   rankSelected: '当前选中分组'
   rankWinsLosses: '胜 / 负'
   rankWinsLossesValue: '{{wins}} / {{losses}} 场'
   rankRankedShare: '已定级出场占比'
-  rankSelectPrompt: '选择段位，查看该分组的精确值。'
-  rankQueryTime: '查询时间（本地）：{{from}} 至 {{to}}'
-  rankHistoricalLimit: '历史描述，不代表下一局胜率'
-  rankEligibility: '沿用顶部筛选并排除不足 15 分钟对局。'
-  rankGroupingMethod: '段位分布按对手出场次数计数（同一人可重复）。分组胜率每场只计一次，按可用已定级对手的平均段位归入大段。未定级、定级中、缺失或旧快照不参与平均；无人可用时不计算。'
-  rankIntervalLimit: '段位序数均值不等于 MMR。Wilson 95% 区间表示历史胜率估计的不确定程度，不是未来胜率保证。'
-  rankRecovery: '尚无成功段位快照。请连接对应区服客户端后使用页面顶部“刷新”；旧数据不会自动补成段位。'
-  rankRowDescription: '{{tier}}，对手出场 {{appearances}} 次，分组 {{games}} 场、胜 {{wins}} 场，历史胜率 {{rate}}，Wilson 95% 区间 {{interval}}；选择以查看精确值。'
-  rankQueryTimeSingle: '查询时间（本地）：{{to}}'
-  predictionIntro: 顶部复盘筛选及范围不用于预测。
-  predictionProgress: 娱乐预测计算进度
-  predictionCalculating: 正在计算娱乐预测…
-  predictionMethod: 当前方法
-  predictionSample: '使用 {{total}} 场历史对局 · 验证 {{validation}} 场'
-  predictionNoAdvantage: 尚未发现比历史胜率参考更可靠的预测表现。
-  predictionInterval: 95% 模型估计区间
-  intervalUnavailable: 无法估计区间
-  predictionDetails: 使用说明与数据详情
-  predictionHelp: 使用说明
-  predictionHistoryMissing: 可在设置中扩大采集范围并刷新，补充对应分路和方位的历史。
-  predictionResultLimit: 仅供历史估计；区间不涵盖全部未来变化，不保证下一场结果。
-  predictionReferenceLimit: 整体历史参考，不代表这套阵容优于其他阵容。
-  predictionLineupMissing: 相同阵容暂无历史对局，缺少直接样本。
-  predictionLineupHistoryLimit: 历史描述，不是下一场预测。
-  hidePredictionDetails: 收起说明
-  predictionHistoryScope: 每位成员使用对应分路最近最多 20 场先前对局；蓝方或红方仅使用对应方历史，红蓝综合使用两方历史。排除不足 15 分钟的对局。
-  predictionLimit: 根据已加载的成员对局历史估计，未考虑下一场对手、英雄阵容和版本变化；不是阵容专属的真实胜率，也不是配合能力评分。
-  predictionIntervalLimit: 区间只反映当前历史与方法下的估计差异，不覆盖全部未来变化，也不保证下一场结果。
-  predictionValidationScope: '训练：{{trainFrom}}–{{trainTo}} · 验证：{{testFrom}}–{{testTo}}。验证结果只供参考，不保证未来表现。'
-  predictionValidation: 历史验证结果
-  predictionBaseline: 历史胜率参考
-  historyAverage: 近期场均
-  predictionInput: 用于预测
+  rankRecovery: '还没有对手段位'
+  rankRowDescription: '{{tier}}，对手出场 {{appearances}} 次，分组 {{games}} 场、胜 {{wins}} 场，胜率 {{rate}}，95% 区间 {{interval}}'
+  predictionProgress: 预测计算进度
+  predictionCalculating: 正在计算预测胜率…
   inputUsed: 是
-  inputUnused: 否
-  cleanupPreviewFailed: 无法生成清理预览，请稍后重试。
-  cleanupFailed: 清理未完成，请重新预览后重试。
-  closeHelp: 关闭说明
+  cleanupPreviewFailed: 无法生成清理预览
+  cleanupFailed: 清理未完成
   rate: 胜率
-  noRate: 无有效样本
+  noRate: —
   rateDescription: '{{label}} {{value}}，{{wins}}/{{games}}；95% 区间 {{low}} 至 {{high}}'
-  rateLegend: 圆点表示胜率，短线表示 95% 区间；越宽越不确定。
-  sameRoster: 成员出场范围相同，无法比较同队差异。
-  sameRosterDetail: 当前每场都是同一组成员，各组合与个人使用相同的胜负数据。这不是配合好坏的评分。
+  rateLegend: 圆点为胜率，短线为 95% 区间。
+  rateColumnHelp: '{{definition}}{{legend}}'
+  sameRoster: 成员出场范围相同
   noData: 当前范围没有可比较的数据。
   overlap: '{{count}} 人重叠'
   pointDescription: '{{count}} 个成员分路位于此处；点击或按回车查看精确值。'
-  clearSelection: 取消选择
-  selectedPoints: 选中位置的成员
   allValues: 全部精确值
-  saveFailed: 保存失败，输入已保留。请检查设置；若正在刷新，请先取消刷新。
-  oldData: 当前显示上次结果，采集范围信息不完整；请刷新。
+  saveFailed: 保存失败
   discard: 放弃未保存的修改？
   discardConfirm: 放弃修改
   keepEditing: 继续编辑
-  membersRequired: 启用后至少需要五名成员，并填写每名成员的服务器、名称和 Tag。
-  percentagePoints: '{{value}} 个百分点'
-  rankNotQueried: '本轮尚未查询，可再次刷新。'
-  rankRecordedAt: '记录时间'
-  predictionInsufficient: '符合预测条件的历史对局不足，暂不能提供下一场获胜概率。'
-  predictionOutcomeMissing: '部分验证时段缺少胜利或失败样本，暂不能充分验证预测表现。'
-  predictionCalculationFailed: '娱乐预测计算未能完成，暂不提供结果。请重试。'
-  openCollectionSettings: '打开采集设置'
-  viewValidationConditions: '查看验证条件'
-  predictionValidationConditions: '验证条件'
-  predictionValidationRequirements: '预测使用按时间顺序划分的历史对局进行验证。最早验证时段之前至少需要 30 场用于训练；三个验证时段各至少需要 10 场；最后另保留至少 20 场用于独立验证。用于比较的主要时段须同时包含胜利和失败。'
-  predictionEligibleRequirement: '以上数量指符合预测条件的历史对局，不等于已采集总场数；成员对应分路和方位的历史是否充分，也会影响可用样本。'
-  predictionEstimateTitle: '所选阵容 · {{side}} · 获胜概率估计'
-  predictionReferenceTitle: '整体历史胜率参考 · {{side}}'
-  predictionReferenceRate: '参考胜率'
-  predictionNextRate: '下一场获胜概率'
-  predictionReferenceInterval: '95% 参考估计区间'
-  predictionReferenceResult: '历史胜率参考结果'
-  predictionEstimateResult: '胜率预测结果'
-  refreshDisabledHelp: '刷新不可用原因'
-  refreshDisabledClosed: '五排分析已关闭，启用后可刷新。'
+  membersRequired: 至少需要五名成员
+  rankNotQueried: '暂未查询'
+  predictionCalculationFailed: '计算失败。'
   refreshDisabledMembers: '当前已配置 {{count}} 名成员，至少需要 5 名。'
-  refreshDisabledService: '分析功能暂不可用，请重启应用后重试。'
-  settingsSaved: '五排分析设置已保存'
+  settingsSaved: '组排分析设置已保存'
   openSettings: '打开设置'
   configureMembers: '配置成员'
   settingsMemberCount: '至少添加 5 名成员，当前 {{count}} 名。'
-  settingsServerRequired: '请填写服务器。'
-  settingsNameRequired: '请填写成员名称。'
-  settingsTagRequired: '请填写 Tag。'
   settingsModeRequired: '请选择比赛模式。'
-  settingsScanRequired: '请输入每名成员最多查询场数。'
-  settingsScanRange: '查询场数须在 100–5000 场之间。'
   settingsServerInvalid: '服务器 ID 仅允许 1–64 个字母、数字、下划线或连字符。'
-  settingsNameInvalid: '成员名称去除首尾空白后须为 1–96 个字符。'
-  settingsTagInvalid: 'Tag 去除首尾空白后须为 1–32 个字符。'
+  settingsNameInvalid: '成员名称须为 1–96 个字符。'
+  settingsTagInvalid: 'Tag 须为 1–32 个字符。'
   settingsScanInteger: '请输入 100–5000 的整数。'
   settingsStorageInvalid: '请输入 1–1000 的整数 GiB。'
-  settingsHistoryInvalid: '请选择支持的采集范围。'
+  settingsHistoryInvalid: '请选择支持的对局范围。'
   settingsFieldInvalid: '请检查此设置的格式。'
   settingsIssueCount: '还有 {{count}} 项设置需要填写或修正。'
   settingsShowIssues: '查看未完成项'
-  championEmptyTitle: '当前筛选下没有英雄数据'
-  championEmptyHelp: '试试调整条件或重置筛选。'
-  resetFilterConditions: '重置筛选条件'
-  recentFirst: '最近对局在前'
+  championEmptyTitle: '当前条件下没有对局'
+  resetFilterConditions: '清除筛选'
 en:
+  signalType_allInPings: All-in pings
+  signalType_assistMePings: Assist-me pings
+  signalType_basicPings: Basic pings
+  signalType_commandPings: Command pings
+  signalType_dangerPings: Danger pings
+  signalType_enemyMissingPings: Enemy-missing pings
+  signalType_enemyVisionPings: Enemy-vision pings
+  signalType_getBackPings: Get-back pings
+  signalType_holdPings: Hold pings
+  signalType_needVisionPings: Need-vision pings
+  signalType_onMyWayPings: On-my-way pings
+  signalType_pushPings: Push pings
+  signalType_retreatPings: Retreat pings
+  signalType_visionClearedPings: Vision-cleared pings
+  scatterMatchPings: Pings sent
+  analysisMetricUnit_minutes: minutes
+  analysisMetricUnit_seconds: seconds
+  roleTableSplitSides: Split by side
+  roleTableNoRoleData: No matches under the current filters
+  roleTableSelectRole: Choose a role for the table
+  roleTableMember: Member
+  roleTableSample: Sample
+  roleTableSortAscending: Sort {{label}} in ascending order
+  roleTableSortDescending: Sort {{label}} in descending order
+  roleTableSortClear: Clear sort for {{label}}
+  roleTableGankEvidence: Gank-death details
+  roleTableGankSelect: Choose a member and role to review
+  roleTableGankEmpty: No gank deaths
+  roleTableDateSide: Date / side
+  roleTableMemberChampion: Member champion
+  roleTableTime: Time
+  roleTableEnemyJungler: Enemy jungler
+  roleTableInvolvement: Involvement
+  roleTableKill: Kill
+  roleTableAssist: Assist
+  roleCompareRole: Comparison role
+  roleCompareMetric: Comparison metric
+  roleCompareSeries: Bar series
+  roleCompareScroll: Member comparison; scroll horizontally to see more members
+  roleCompareBar: '{{member}}, {{side}}, {{metric}}: {{value}}, {{games}}'
+  roleCompareTotal: Total
+  roleCompareEmpty: No matches under the current filters
+  roleCompareClear: Clear filters
+  analysisDisplayGames_other: '{{count}} games'
+  analysisDisplayWinsLosses: '{{wins}} W / {{losses}} L'
+  analysisDisplaySideValue: '{{side}} {{value}}'
+  analysisDisplayDetailSeparator: '; '
+  analysisDisplayMetricHelp: About {{label}}
+  analysisDisplayGames_one: '{{count}} game'
+  roleTableSideBlue: Blue
+  roleTableSideRed: Red
+  roleTableMembers_other: '{{count}} members'
+  roleTableMembers_one: '{{count}} member'
+  teamTableTitle: Team metrics
+  tableCompareBlueSide: Blue side
+  tableCompareRedSide: Red side
+  earlyViewTiming: Early game time
+  earlyViewGroup: Gold difference groups
+  earlyViewGroupCount: '{{group}} · {{games}}'
+  earlyViewAll: All
+  earlyViewAhead: Ahead
+  earlyViewBehind: Behind
+  earlyViewNeutral: Nearly even
+  earlyViewDiffRange: '{{min}} ≤ difference < {{max}}'
+  earlyViewTable: Gold difference buckets and win rates
+  earlyViewGames: Games
+  earlyViewRateRange: Win rate and 95% interval
+  earlyViewSelectedGames: Supporting games · {{range}}
+  earlyViewMinutes: '{{minutes}} minutes'
+  earlyViewEvidenceSource: '{{timing}} · {{group}}'
+  earlyViewEvidenceBucketSource: '{{timing}} · {{group}} · {{bucket}}'
+  teamTableChooseGroup: Team metric group
+  teamTableEmpty: No matches under the current filters
+  teamTableScroll: Team metrics table; scroll horizontally to see more
+  teamTableNumbered: Team metrics, group {{index}}
+  teamTableMetric: Metric
+  teamTableTotal: Total
+  teamTableGroupAll: All metrics
+  scatterFitAllVisibleMembers: All visible members
+  shellTitle: 'Premade analysis'
+  shellNavLabel: 'Premade analysis navigation'
+  shellGroupsLabel: 'Analysis categories'
+  shellPagesLabel: 'Analysis pages'
+  shellCancel: 'Cancel'
+  shellDisabledTitle: 'Premade analysis is disabled'
+  shellFirstRun: 'No members configured'
+  shellEmpty: 'No games match the current filters'
+  shellRefresh: 'Refresh'
+  shellUpdated: 'Updated {{time}}'
+  shellDataInfo: 'Data info'
+  shellResolveCount_one: 'Could not resolve {{count}} member'
+  shellResolveCount_other: 'Could not resolve {{count}} members'
+  shellMemberRoles: 'Member roles'
+  shellChampionPools: 'Champion pools'
+  shellJungle: 'Jungle analysis'
+  shellTeamMetrics: 'Team metrics'
+  shellTeamfight: 'Teamfight analysis'
+  shellEarlyOutcomes: 'Early game and outcomes'
+  shellMetricComparison: 'Metric comparison'
+  conditionalTitle: 'Conditional filters'
+  conditionalTarget: 'Metric to observe'
+  conditionalFilter: 'Filters'
+  conditionalRemove: 'Remove'
+  conditionalRemoveGroup: 'Remove group'
+  conditionalAdd: '+ Add condition'
+  conditionalAddNot: '+ Add exclusion'
+  conditionalFilterMetric: 'Filter metric'
+  conditionalOperator: 'Comparison'
+  conditionalOutcome: 'Outcome'
+  conditionalLow: 'Min'
+  conditionalHigh: 'Max'
+  conditionalResult: 'Observed result'
+  conditionalMatched: '{{count}} of {{total}} matches'
+  conditionalSample: 'Scope'
+  conditionalValue: 'Value'
+  conditionalAvailable: 'Games'
+  conditionalBefore: 'Before filtering'
+  conditionalAfter: 'After filtering'
+  conditionalNoMatches: 'No matches under the current filters'
+  conditionalNoScope: 'No matches under the current filters'
+  conditionalEvidence: 'View matching games'
+  conditionalWithUnit: '{{label}} {{unit}}'
+  conditionalInterval: '95% interval {{low}}–{{high}}'
+  conditionalBounds: '{{low}} to {{high}}'
+  conditionalRuleDescription: '{{label}} {{operator}} {{value}}'
+  conditionalGroupDescription: '({{conditions}})'
+  conditionalJoinAnd: ' AND '
+  conditionalJoinOr: ' OR '
+  conditionalMetricInGroup: '{{group}} · {{label}}'
+  conditionalSubjectRole: 'Role to observe'
+  conditionalChampionSelect: 'Choose champions'
+  conditionalSubjectMember: 'Member to observe'
+  conditionalSubjectPartner: 'Teammate'
+  conditionalSubjectChampion: 'Champion to observe'
+  conditionalSubjectAnyChampion: 'Any champion'
+  conditionalSubjectVersion: 'Patch to observe'
+  conditionalSubjectQueue: 'Ranked queue'
+  conditionalSubjectTier: 'Opponent current tier'
+  conditionalQueueSolo: 'Solo / duo'
+  conditionalQueueFlex: 'Flex'
+  conditionalFightPeriod: 'Teamfight period'
+  conditionalFightEarly: 'Before 15 minutes'
+  conditionalFightMiddle: '15–25 minutes'
+  conditionalFightLate: '25 minutes or later'
+  conditionalFightUnavailable: 'Teamfight data is unavailable.'
+  conditionalSubjectRolePair: 'Role pair to observe'
+  conditionalSubjectAllMatches: 'All matches'
+  conditionalScatterX: 'X-axis metric'
+  conditionalScatterY: 'Y-axis metric'
+  conditionalOpGte: '≥'
+  conditionalOpGt: '>'
+  conditionalOpLte: '≤'
+  conditionalOpLt: '<'
+  conditionalOpEq: '='
+  conditionalOpBetween: 'between'
+  conditionalOpOutside: 'not between'
+  conditionalTreeLogicAll: 'all'
+  conditionalTreeLogicAny: 'any'
+  conditionalTreeJoinAnd: 'and'
+  conditionalTreeJoinOr: 'or'
+  conditionalTreeGroupMatch: 'Match {logic} of these'
+  conditionalTreeRowLead: '{subject} · {field}'
+  conditionalTreeRowLeadBare: '{subject} {field}'
+  conditionalTreeGroup: 'Group'
+  conditionalTreeEveryMember: 'Every member'
+  conditionalTreeThisGame: 'This match'
+  conditionalTreeNamedMember: 'Specific member'
+  conditionalTreeRowSubject: 'Who the condition is about'
+  conditionalTreeField: 'Choose a condition'
+  conditionalTreeMemberChoice: 'Member picks'
+  conditionalTreeChampion: 'Champion'
+  conditionalTreePosition: 'Position'
+  conditionalTreeIs: 'is'
+  conditionalTreeIsNot: 'is not'
+  conditionalTreeMatchLabel: 'Is or is not'
+  conditionalTreeRole: 'Choose a position'
+  conditionalTreeClear: 'Clear filters'
+  conditionalTreeMore: 'More actions'
+  conditionalTreeDuplicate: 'Duplicate'
+  conditionalTreeDuplicateGroup: 'Duplicate group'
+  conditionalTreeDissolve: 'Ungroup'
+  conditionalTreeHits: 'Matches {{count}}'
+  conditionalTreeGroupHits: 'Group matches {{count}}'
+  conditionalTreeTargetConflict: 'Same as the observed metric; not applied'
+  conditionalTreeIncomplete: 'Incomplete; not applied'
+  conditionalTreeGroupIncomplete: 'Conditions incomplete'
+  conditionalTreeEmpty: 'No conditions yet.'
+  conditionalTreeAnyNotHint: 'This means “at least one member is not …”.'
+  conditionalTreeSummary: 'Conditions: {{conditions}}'
+  conditionalTreeNot: 'NOT {{conditions}}'
+  conditionalTreeHeadAny: 'same member: '
+  conditionalTreeHeadAll: 'every member: '
+  conditionalTreeHeadMember: '{{member}}: '
+  conditionalTreeRowText: '{{subject}} · {{condition}}'
+  conditionalTreeOutcomeIs: '{{label}}: {{value}}'
+  conditionalTreeChampionIs: 'champion is {{champions}}'
+  conditionalTreeChampionIsOneOf: 'champion is one of {{champions}}'
+  conditionalTreeChampionNot: 'champion is not {{champions}}'
+  conditionalTreeChampionNoneOf: 'champion is none of {{champions}}'
+  conditionalTreePositionIs: 'position is {{role}}'
+  conditionalTreePositionNot: 'position is not {{role}}'
+  conditionalTreeListJoin: ', '
+  conditionalTreeSubject: 'Choose who'
+  conditionalTreeAnyMember: 'Any member'
+  conditionalTreeThisGameHint: 'Team data: gold, objectives, duration…'
+  conditionalTreeAnyMemberHint: 'At least one member'
+  conditionalTreeEveryMemberHint: 'Every present member'
+  conditionalTreeMemberGames: 'Present in {{count}}'
+  conditionalTreePresent: 'is present'
+  conditionalTreePresentText: '{{member}} is present'
+  conditionalTreeHeadGame: 'this match: '
+  conditionalTreeJoinToggle: 'Joined by “{{logic}}”; change to “{{next}}”'
+  conditionalTreeBranch: '+ {{logic}}'
+  conditionalTreeBranchHint: 'Copy this and join the two by “{{logic}}”'
+  conditionalTreeAddOr: '+ or …'
+  conditionalTreeAddAnd: '+ and …'
+  conditionalTreeAddClauseAny: '+ The same member also …'
+  conditionalTreeAddClauseAll: '+ Each member also …'
+  conditionalTreeAddClauseMember: 'Add a condition for this member'
+  conditionalTreeExclude: 'Exclude games that match this'
+  conditionalTreeExcludeGroup: 'Exclude games that match this group'
+  conditionalTreeInclude: 'Stop excluding'
+  conditionalTreeExcluded: 'Exclude'
+  conditionalTreeMoveUp: 'Move up'
+  conditionalTreeMoveDown: 'Move down'
+  conditionalTreeGroupWithPrevious: 'Join with the previous one by “{{logic}}”'
+  conditionalTreeMoveOut: 'Move out of its group'
+  conditionalTreeDragHandle: 'Move this condition'
+  conditionalTreeKept: 'Keeps {{count}}'
+  conditionalTreeGroupKept: 'Group keeps {{count}}'
+  conditionalTreeDropCombine: 'Release to join with this by “{{logic}}”'
+  conditionalTreeDropBefore: 'Release to place it before this'
+  conditionalTreeDropAfter: 'Release to place it after this'
+  conditionalTreeDropInto: 'Release to place it in this group'
+  conditionalTreeAnyNotFix: 'Change to “no member is …”'
+  shellPrediction: 'Lineup win prediction'
+  shellChampionTiers: 'Champion tiers'
+  shellMatches: 'Match list'
+  shellSynergy: 'Teammate differences'
+  shellPersonalGroup: 'Individual analysis'
+  shellCombinationsGroup: 'Pair analysis'
+  shellTeamGroup: 'Team analysis'
+  shellMetricsGroup: 'Metric analysis'
+  shellGettingOpponentRanks: 'Fetching current opponent ranks'
+  shellJobStarting: 'Preparing refresh'
+  shellJobCollecting: 'Reading match history'
+  shellJobIndexing: 'Organizing local data'
+  shellJobAnalyzing: 'Generating analysis'
+  shellJobPublishing: 'Saving analysis'
+  shellJobCompleted: 'Refresh complete'
+  shellJobFailed: 'Refresh failed'
+  shellJobCancelled: 'Refresh canceled'
+  shellJobIdle: 'Waiting for refresh'
+  filterGroup: 'Premade analysis filters'
+  filterSearch: 'Search matches, members, or champions'
+  filterSearchPlaceholder: 'Match, member, champion'
+  filterSample: 'Sample range'
+  filterSampleCurrent: 'Sample range: {{range}}'
+  filterSampleCount: 'Number of recent games'
+  filterSampleAvailable: 'Choose 1–{{max}} games'
+  filterSampleSingle: 'Only 1 game available'
+  filterSampleEmpty: 'No games match the current filters'
+  filterSampleApply: 'Apply'
+  filterSameTeam: 'Included games: configured teammates on one side'
+  filterSameTeamFive: '5 teammates only'
+  filterSameTeamFour: '4+ teammates'
+  filterSameTeamThree: '3+ teammates'
+  filterSameTeamComposition: '5 teammates: {{five}} · 4: {{four}} · 3: {{three}}'
+  filterSide: 'Side'
+  filterOutcome: 'Outcome'
+  filterPatch: 'Patch'
+  filterAdvanced: 'Advanced filters'
+  filterHideAdvanced: 'Hide advanced filters'
+  filterFold: 'Filters'
+  filterChipRemove: 'Remove {{label}}'
+  scatterSettings: 'Options'
+  conditionalConditionCount_one: '{{count}} condition'
+  conditionalConditionCount_other: '{{count}} conditions'
+  conditionalEditorToggle: 'Expand'
+  filterMember: 'Member'
+  filterChampion: 'Champion'
+  filterDuration: 'Match duration (minutes)'
+  filterMinDuration: 'Minimum match duration in minutes'
+  filterMaxDuration: 'Maximum match duration in minutes'
+  filterMinMinutes: 'Min. minutes'
+  filterMaxMinutes: 'Max. minutes'
+  filterStartDate: 'Start date'
+  filterEndDate: 'End date'
+  filterRecentGames_one: 'Last {{count}} game'
+  filterRecentGames_other: 'Last {{count}} games'
+  filterAllSamples: 'All games'
+  filterAllSides: 'Both sides'
+  filterBlueOnly: 'Blue side only'
+  filterRedOnly: 'Red side only'
+  filterAllOutcomes: 'All outcomes'
+  filterAllPatches: 'All patches'
+  filterAllChampions: 'All champions'
+  settingsTitle: 'Premade analysis settings'
+  settingsUnavailableTitle: 'Could not read settings'
+  settingsEnableAnalysis: 'Enable premade analysis'
+  settingsCollectionScope: 'Match range'
+  settingsMatchMode: 'Match mode'
+  settingsStorageAndReference: 'Storage and reference'
+  settingsStorageLimit: 'Storage limit (GiB)'
+  settingsPublicReference: 'OP.GG public reference data'
+  settingsMemberList: 'Roster'
+  settingsAddMember: 'Add member'
+  settingsReorderHelp: 'Drag to reorder members. Use the Up and Down arrow keys to move, Home for first, and End for last.'
+  settingsMemberRow: 'Member {{position}}: {{member}}'
+  settingsReorderMember: 'Reorder member {{member}}'
+  settingsDeleteMember: 'Remove member {{member}}'
+  settingsRemove: 'Remove'
+  settingsCleanup: 'Local data cleanup'
+  settingsRawHistory: 'Downloaded matches'
+  settingsCleanupHelp: 'Used {{used}} / {{limit}}'
+  settingsCleanupPreview: 'Preview cleanup'
+  settingsCleanupSummary_one: 'Cleanup removes match data for the oldest game and frees about {{size}}. The current analysis will not be deleted.'
+  settingsCleanupSummary_other: 'Cleanup removes match data for the {{count}} oldest games and frees about {{size}}. The current analysis will not be deleted.'
+  settingsCleanupConfirm: 'Confirm cleanup'
+  settingsSave: 'Save settings'
+  settingsServerId: 'Server ID'
+  settingsMemberName: 'Member name'
+  settingsMemberRiotId: Name#Tag
+  settingsMemberMoved: 'Moved {{member}} to position {{position}}'
+  evidenceOpenMatch: View match
+  evidenceOpenMatchNamed: 'View match {{match}}'
+  evidenceDate: Date
+  evidenceOutcomeSide: Result / Side
+  evidenceResultLine: '{{outcome}} · {{side}}'
+  evidenceSortAscending: '{{label}}: ascending'
+  evidenceSortDescending: '{{label}}: descending'
+  evidenceUnsorted: '{{label}}: unsorted'
+  evidenceBlue: Blue side
+  evidenceRed: Red side
+  matchListTitle: Match list
+  matchListNoFixedTeam: No games match the current filters
+  matchListExpand: Expand details for the match at {{time}}
+  matchListCollapse: Collapse details for the match at {{time}}
+  matchNativeRegion: Full match details in Akari
+  matchNativeReadFailed: Could not read details for this match.
+  matchNativeScroll: Full match details, horizontally scrollable
+  matchOpponentTable: Ranks of the five opponents, horizontally scrollable
+  matchOpponentRole: Opponent / role
+  matchOpponentQueryStatus: Status
+  matchOpponentSlot: Opponent {{slot}}
+  matchChampionUnknown: Unknown champion
+  matchRankWithLp: '{{rank}} · {{lp}} LP'
+  matchRankWithoutLp: '{{rank}}'
+  matchRankStaleValue: '{{rank}} (old data)'
+  matchRankFailureDisconnected: League client not connected
+  matchRankFailureCrossRegion: Cross-region queries are unsupported
+  matchRankFailureUnsupported: This server is unsupported
+  matchRankFailureQuery: Query failed
+  matchRankFailureNotFound: Player not found
+  matchRankFailureIdentity: Opponent identity incomplete
+  scatterLaneScope: Role scope
+  scatterXAxisMetric: X-axis metric
+  scatterYAxisMetric: Y-axis metric
+  scatterVersus: vs.
+  scatterMinimum: Minimum games per member and role
+  scatterMinimumHelp: Filters by each member's games in the role.
+  scatterSeparateFits: Draw a line for each member
+  scatterMemberVisibility: Visible members in this role
+  scatterShowMembers: 'Show members:'
+  scatterZoomControls: Member summary zoom controls
+  scatterCancelZoomSelection: Cancel selection
+  scatterBoxZoom: Box zoom
+  scatterZoomInLabel: Zoom in on chart
+  scatterZoomIn: Zoom in
+  scatterZoomOut: Zoom out
+  scatterResetZoom: Reset zoom
+  scatterZoomed: Zoomed
+  scatterZoomHelp: With box zoom on, drag a rectangle over a blank area of the
+    chart. When these controls have focus, press + or − to zoom, the arrow keys
+    to pan, or Escape to cancel box selection.
+  scatterMatchCount_one: '{{count}} match'
+  scatterMatchCount_other: '{{count}} matches'
+  scatterLogisticChart: Match scatterplot with win rate curve
+  scatterLinearChart: Match scatterplot with trend line
+  scatterMemberChart: Member metric scatterplot
+  scatterChartInstructions: Select a point with the mouse or keyboard to highlight
+    the corresponding records in the exact values table.
+  scatterWinRateReference: The horizontal dashed line marks a 50% win-rate reference.
+  scatterZeroReference: The dashed zero line marks parity.
+  scatterScaledYAxisHelp: Y-axis ticks share a scale factor.
+  scatterAxisScale_3: ' (thousands{{unit}})'
+  scatterAxisScale_6: ' (millions{{unit}})'
+  scatterAxisScale_9: ' (billions{{unit}})'
+  scatterPointAction_one: '{{count}} record. {{point}}'
+  scatterPointAction_other: '{{count}} records. {{point}}'
+  scatterExactCount_one: All exact values ({{count}} record)
+  scatterExactCount_other: All exact values ({{count}} records)
+  scatterMatchWinBinary: Result
+  scatterMatchEventBinary: '{{event}}'
+  scatterWinProbability: Win probability (%)
+  scatterFirstBloodParticipation: First blood participation
+  scatterFirstTurretParticipation: First turret participation
+  scatterEventProbability: Probability of {{event}} (%)
+  scatterPointDescription: '{{player}}, {{x}}, {{y}}'
+  scatterPatchPointDescription: '{{player}}, {{patch}}, {{coverage}}, {{x}}, {{y}}'
+  scatterPatchPointWithoutCoverage: '{{player}}, {{patch}}, {{x}}, {{y}}'
+  scatterRecordsOverlap: '{{count}} overlapping records'
+  scatterExactSample: Sample
+  scatterResultWin: Win
+  scatterResultLoss: Loss
+  pairMetricSelect: Role-pair comparison metric
+  pairGroupCount_one: '{{count}} pair'
+  pairGroupCount_other: '{{count}} pairs'
+  pairMemberEvidence: '{{member}}, {{details}}'
+  pairSideResult: '{{side}} · {{sample}} · {{rate}}'
+  pairOpggReference: 'OP.GG lane kill rate reference difference'
+  pairOpggReferenceHelp: 'Unit: percentage points.'
+  pairOpggReferenceValue: ': {{value}}'
+  pairNoOpggReference: —
+  pairMetricWins: Wins
+  pairMetricLosses: Losses
   scatterMode: Scatter mode
   scatterMemberMode: Member summary
   scatterMatchMode: Per-match scatter
-  scatterPatchMode: Member × patch scatter
+  scatterPatchMode: By patch
   scatterPatchColumn: Patch
   scatterUnknownPatch: Unknown patch
   scatterPatchMinimum: Minimum member-role-patch games
-  scatterPatchMinimumHelp: Filters by actual games for each member, role and patch in the current sample, not by valid metric observations. Does not change the global sample.
-  scatterPatchHidden: '{{count}} member-role-patch groups hidden'
-  scatterPatchCount: '{{count}} member-role-patch groups'
-  scatterPatchSupport: '{{total}} games · X valid {{x}}/{{total}} · Y valid {{y}}/{{total}}'
-  scatterPatchValid: '{{valid}}/{{total}} valid games'
+  scatterPatchMinimumHelp: Filters by each member's games in the role and patch.
+  scatterPatchCount: '{{count}} groups'
+  scatterPatchSupport: '{{total}} games'
   scatterPatchOverlap: '{{count}} overlapping records'
   patchNotesExpandAll: 'Expand all'
   patchNotesCollapseAll: 'Collapse all'
-  patchNotesShowEntries: 'View {{count}} changes'
-  patchNotesHideEntries: 'Hide {{count}} changes'
+  patchNotesShowEntries: 'Expand'
   patchNotesBuff: '↑ Buff'
   patchNotesNerf: '↓ Nerf'
-  patchNotesDirectionHelp: 'Green ↑ buff · red ↓ nerf. Entries follow explicit numeric attributes and formulas. Objects list every observed category; bug fixes count as adjustments. Not an overall strength rating.'
   patchNotesRefresh: Refresh notes
   patchNotesVersion: Patch
   patchNotesRetry: Retry
-  patchNotesRetained: Previous notes have been kept.
-  patchNotesScopeTitle: Excerpt scope and version mapping
-  patchNotesNoMatch: No changes match the current search or category.
+  patchNotesNoMatch: No changes match the current filters
   patchNotesClearFilters: Clear filters
-  jobDiagnosticCollectionFailed: 'Match collection failed. Check client login, server and network, then retry. Existing analysis is unchanged.'
-  jobDiagnosticWorkerFailed: 'The analysis worker failed. Restart Akari Dev to load matching main and worker versions, then retry. Local data does not need clearing.'
-  jobDiagnosticIdentityWorkerUnavailable: 'The identity worker is unavailable. Restart Akari Dev to load matching main and worker versions, then retry. Local data does not need clearing.'
-  jobDiagnosticIdentityWorkerFailed: 'The identity worker failed. Restart Akari Dev to load matching main and worker versions, then retry. Existing analysis is unchanged.'
-  jobDiagnosticIdentityVerificationFailed: 'Member identity verification failed. Check the server and member IDs, then recollect. Existing analysis is unchanged.'
-  jobDiagnosticPublicationFailed: 'Saving analysis failed. Retry and check local storage availability. Existing saved analysis is retained.'
-  nativeClockUnit: min:sec
-  patchNotesSearch: 'Search changes'
-  patchNotesSearchPlaceholder: 'Champion, item, system or attribute'
+  jobDiagnosticCollectionFailed: 'Could not read matches'
+  jobDiagnosticWorkerFailed: 'Analysis error'
+  jobDiagnosticIdentityVerificationFailed: 'Member identity check failed'
+  jobDiagnosticPublicationFailed: 'Could not save analysis results'
   patchNotesAll: 'All changes'
-  patchNotesCounts: '{{targets}} targets / groups · {{changes}} changes'
   patchNotesHotfix: 'Mid-patch update'
   patchNotesRegularGroup: '{{patch}} · Regular changes'
   patchNotesHotfixGroup: '{{patch}} · Mid-patch updates'
-  patchNotesAttribute: 'Attribute / ability'
   patchNotesBefore: 'Before'
   patchNotesAfter: 'After'
   patchNotesChange: 'Change'
   patchNotesUnchanged: 'Unchanged'
-  patchNotesUnknown: 'Unverified'
   patchNotesIntroduced: 'New'
-  patchNotesTruncated: 'The article exceeds the reading limits. Only part of the parsed entries is shown; refer to the original article.'
-  nativeValidGames: '{{valid}}/{{total}} valid matches'
+  patchNotesTruncated: 'Only some changes are shown.'
   combinationTeamMetrics: Combination match metrics
-  combinationTeamMetricScope: Only matches belonging to this combination are included. Team context is not the sum of these members’ contributions; missing values are not zero.
   tierRole: Role
   tierMemberTitle: Member records
   tierDetailTitle: Champion details
-  tierBanTitle: Ban statistics
-  tierBanTable: 'Ban statistics for {{champion}}'
-  tierBanCoverage: 'Known in {{valid}}/{{total}} games'
-  tierBanScope: Bans are match-wide. The role selector only limits eligible matches; it does not identify who banned.
-  tierBanUnavailable: — No data
-  tierBanUnmatched: — No ID
   tierOpenRoleMembers: 'View member records for {{champion}} ({{role}})'
   tierOpenMembers: 'View member records for {{champion}}'
-  tierCloseMembers: Close details
-  tierMemberEmpty: Select a champion row to see member records and ban statistics.
+  detailCollapse: Collapse
   tierMemberRange: '{{role}} · {{games}} champion games · {{members}} members'
   tierMemberTable: 'Member records for {{champion}}'
   tierMemberPlayer: Member
   tierMemberRecord: Record
   tierMemberResult: '{{wins}} W {{losses}} L'
-  tierMemberScope: Only members who used this champion in the current shared sample and selected role are listed. Members are counted separately; several members in one match are not separate matches.
-  tierMembersUnavailable: Member identities are unavailable in the current sample.
-  tierSelectionCleared: The selected champion is outside the current scope. Details closed.
-  tierTable: Local champion tier table
-  tierScoreMetric: Score
-  tierScoreSortColumn: Local Tier (by local score)
-  tierSortHeader: '{{column}}: {{order}}; activate to change sorting'
+  tierMembersUnavailable: No member records
+  tierDetailRecord: '{{wins}} W {{losses}} L · Win rate {{rate}} · 95% win-rate interval {{interval}}'
+  tierCoreTitle: Core metrics
+  tierBaselineNote: 'Compared with every member match in {{role}}. Share differences are in percentage points.'
+  tierCoreTable: 'Core metrics for {{champion}}'
+  tierCoreMetric: Metric
+  tierCoreValue: Value
+  tierCompareHeader: vs role
+  tierEventRate: '{{rate}} · {{events}}/{{games}} matches'
+  tierSplitTitle: Side and patch
+  tierSplitRate: '{{rate}} · {{wins}}/{{games}} matches'
+  tierSplitNone: '0 matches'
+  tierPatch: 'Patch {{patch}}'
+  tierPatchUnknown: Unknown patch
+  tierTeammatesTitle: Teammate members’ champions
+  tierTeammatesEmpty: No other members were on the team in these matches.
+  tierTeammateRecord: '{{games}} matches · {{wins}} W · {{rate}}'
+  tierRecentTitle: Recent matches
+  tierRecentSource: 'Champion tier · {{champion}}'
+  tierRecentTable: 'Recent matches for {{champion}}'
+  tierRecentDate: Date
+  tierRecentResult: Result
+  tierRecentKda: K/D/A
+  tierTable: Champion tier table
+  tierSortHeader: '{{column}}: {{order}}'
   tierAscending: Ascending
   tierDescending: Descending
   tierDefault: Default order
   tierSearch: Search champion name, alias or pinyin
-  tierSearchEmpty: No matching champions. Change or clear the search.
-  tierLocalLabel: Local sample tiers · Not global strength
-  tierLocalColumn: Local Tier
+  tierSearchEmpty: No matching champions
+  tierLocalColumn: Tier
   tierLevel: 'Tier {{tier}}'
-  tierExperiment: Experimental tiers · Not the official OP.GG algorithm; small-sample bands are unstable.
-  tierNoVariationReason: No comparable variation in this role
   tierUnrated: Untiered
-  tierLowSampleReason: 'Fewer than {{minimum}} matches'
-  tierMissingBanReason: Ban records unavailable
-  tierUnknownChampionReason: Champion identity unmatched
-  tierScoreValue: 'Local score {{score}}'
-  tierRateSample: '{{numerator}}/{{denominator}} matches'
-  tierSortLabel: Sort
-  tierSortScore: Local score, descending
-  tierSortWinRate: Win rate, descending
-  tierSortPickRate: Pick rate, descending
-  tierSortBanRate: Ban rate, descending
-  tierSortGames: Matches, descending
   tierTop: Top
   tierJungle: Jungle
   tierMiddle: Mid
@@ -1023,99 +1458,56 @@ en:
   tierChampion: Champion
   tierWinRate: Win rate
   tierPickRate: Pick rate
-  tierBanRate: Ban rate
   tierGames: Games
   tierCoverage: '{{games}} games'
-  tierScope: Only our members’ champions in the current shared sample. Local tiers are descriptive, not the OP.GG algorithm, global strength, or a forecast. Fewer than 5 games are not tiered.
-  tierMethodTitle: Definitions and local tier formula
-  tierMethod: 'Emerald-style experimental score = 100 × raw win rate + 1.9 × ln(pick rate), using 0–1 ratios. z uses population SD across eligible champions within each current role sample. Bans are unweighted but required for grading. Not a validated strength model or the official OP.GG algorithm.'
-  tierThresholds: 'Frozen within-scope role z thresholds yield Tiers 1–5; OP additionally requires a sufficiently high and separated top score, not equal-sized groups; bands may be empty. Tied scores retain the same band. Fewer than 5 games, unmatched identity, unavailable bans or no comparable variation remain untiered.'
-  tierRates: 'Win rate is own wins/appearances for this champion and role. Pick rate is champion-role match incidence/role-eligible matches. All roles are graded independently before champion-role rows are combined. Ban rate is deduplicated both-team ban incidence/matches with both ban lists. Bans have no role attribution; details retain whole-match bans within that role sample.'
-  tierUnknown: '{{count}} games contain unknown champions, excluded from rows but retained in sample denominators.'
-  tierMinimumEmpty: No champion–role entries with at least 5 games in the current scope
-  tierEmpty: No own-team champions in the current sample
-  tierLowSample: Insufficient sample
-  tierMissingBan: Untiered (bans unknown)
+  tierMinimumEmpty: No champions match the current filters
   versionTrendPatchNotesTitle: Patch changes
   patchNotesTitle: 'Patch changes'
-  patchNotesGluttonousGreaves: 'Gluttonous Greaves'
-  patchNotesBastionBreaker: 'Bastion Breaker'
-  patchNotesRead: 'Read official notes'
-  patchNotesMapping: 'Client 15.xx / 16.xx maps to official 25.xx / 26.xx. These English excerpts do not establish that patch changes caused metric changes.'
-  patchNotesLoading: 'Reading official patch notes…'
-  patchNotesSource: 'Source: Riot Games · en-US'
-  patchNotesStale: '(stale cache; refresh failed)'
   patchNotesOriginal: 'View official article'
-  patchNotesUnavailable: 'The notes are unpublished, unavailable, or use an unsupported structure; this does not mean there were no changes.'
+  patchNotesUnavailable: 'These patch notes cannot be shown right now.'
   patchNotesCategory: 'Change category'
-  patchNotesEmpty: 'No entries of this category were recognized. Refer to the original article.'
-  patchNotesPartial: 'Only recognized champion, item and system headings and entries are extracted. Hotfixes and complex layouts may be incomplete; the original article is authoritative.'
-  patchNotesOfficialVersion: '{{public}} (client {{client}})'
+  patchNotesEmpty: 'No changes.'
   patchNotesChampion: 'Champions'
   patchNotesItem: 'Items'
   patchNotesSystem: 'Systems'
-  patchNotesFailed: 'Official notes could not be read. Please retry.'
+  patchNotesFailed: 'Refresh failed'
   versionTrendAllRoles: 'All roles'
-  banSideLabel: Banning team
-  banSearch: Search champions
-  banNoMatch: No champions match this search
-  banClearSearch: Clear search
-  banPagination: Banned champions pagination
-  banGameCount: '{{count}} matches'
-  banRateSample: '{{count}}/{{total}} matches'
-  banBoth: Both teams
-  banOwn: Own team
-  banEnemy: Enemy team
-  banCoverage: '{{valid}}/{{total}} valid games · {{missing}} not collected'
-  banEmpty: No champions banned in valid games
-  banUnavailable: No available ban records in this selection
-  banChampion: Champion
-  banGames: Matches banned
-  banRate: Match ban rate
-  scatterFilters: Comparison filters
-  scatterFilterScope: Refine the shared sample using the same selection rules as metric trends.
-  scatterClearFilters: Clear comparison filters
+  scatterFilters: Filter matches
+  scatterExportImage: Export image
+  scatterExportScope: 'Data scope: {{scope}} ({{sample}})'
+  scatterExportAllGames: All games
+  scatterExportFailed: Could not create the image
+  scatterClearFilters: Clear filters
   scatterAllMembers: All members
-  scatterAllObservations: Include missing observations
+  scatterAllObservations: All matches
   scatterCompletePairs: Matches with both metrics available
   scatterMinutes: min
-  scatterIdentityFailed: Member identities could not be loaded. Clear filters or reopen this page to retry.
-  scatterInvalidFilters: Invalid or conflicting patch, date, duration or member filters.
-  scatterIdentityLoading: Loading member identities to apply filters…
-  scatterUnresolved: '{{count}} matches lack reliable member identities and were excluded from additional filtering.'
-  scatterZeroDeaths: — (zero deaths)
-  predictionEntertainmentTitle: Entertainment prediction
-  predictionEntertainmentDisclaimer: For entertainment only; not a calibrated win probability.
-  predictionEntertainmentValue: Entertainment prediction value
-  predictionEntertainmentMethod: Estimated from the selected members’ recent role data, for entertainment only—not a true win rate or teamwork score. Review-page filters do not apply.
-  predictionEntertainmentSupportNote: Support describes historical coverage, not validation samples. No backtest or probability calibration.
-  predictionViewSupport: View data notes
-  predictionReasonLineup: Choose five distinct members for the five roles.
-  predictionReasonRequest: Invalid input. Choose the members and side again.
-  predictionReasonHistory: No applicable history is available for an entertainment prediction.
-  predictionReasonMetrics: No comparable applicable metrics are available.
+  scatterIdentityFailed: Filters could not be applied.
+  scatterInvalidFilters: Invalid filters.
+  predictionEntertainmentTitle: Prediction result
+  predictionEntertainmentValue: Predicted win rate
+  predictionEntertainmentMethod: Estimated from the selected members’ recent data in their roles.
+  predictionReasonLineup: The five roles need five distinct members.
+  predictionReasonRequest: Invalid members or side.
+  predictionReasonHistory: No usable past games for these members
+  predictionReasonMetrics: No comparable data for these members
   predictionReferenceGames: Reference matches
-  predictionSupportedRoles: Supported roles
   predictionUsedApplicable: Used / applicable metrics
-  predictionSupportedGroups: Supported metric groups
   predictionProfileSupportTitle: Selected member-by-role profiles
   predictionSameRoleGames: Same-role matches
   predictionOtherRoleGames: Other-role matches
   predictionBorrowedWeight: Borrowed equivalent weight
   predictionMetricCoverage: Metric coverage
-  predictionRoleValue: Role entertainment value
+  predictionRoleValue: Role predicted win rate
   predictionProfileCounts: Used {{used}} · missing {{missing}} · unsupported {{unsupported}} · not applicable {{excluded}}
-  predictionBorrowingNote: Other-role evidence is standardized within its original role. Equivalent borrowing weight is not an added match count. Each member row shows the maximum across metrics, not an additive sample size.
   predictionGroupSupportTitle: Metric group support
   predictionTopDrivers: Main contributing metrics
-  predictionContributionNote: Contributions are additive indices before mapping, not win-rate percentage points or causal effects.
   predictionMetricGroup: Metric group
   predictionSameRoleMean: Recent same-role mean
   predictionMetricSupport: Support (same / other / reference)
   predictionMetricSupportCounts: '{{same}} / {{other}} / {{reference}}'
   predictionMetricStatus: Use status
   predictionContribution: Index contribution
-  predictionSupportMethodTitle: Entertainment calculation and data notes
   predictionStatusMissing: Missing data
   predictionStatusNotApplicable: Not applicable
   predictionStatusInsufficient: Insufficient reference
@@ -1130,34 +1522,18 @@ en:
   predictionGroup_utility: Durability and utility
   predictionGroup_objectives: Objectives
   predictionGroup_safety: Early safety
-  predictionResultHeading: 'Result'
-  predictionResultScope: 'Result scope and limitations'
-  predictionBriefLimit: 'Historical estimate; no guarantee for the next match.'
-  predictionReferenceNotLineup: 'Overall historical reference, not a lineup prediction.'
-  predictionNoDirectSamples: 'No direct same-lineup samples.'
-  predictionBaselineNotExceeded: 'Has not outperformed the historical win-rate baseline.'
   predictionProfileMember: 'Role and member'
-  predictionProfileSides: 'Blue / Red'
-  predictionProfileDates: 'History period'
   predictionFeatureEvidence: 'Model inputs'
   predictionConfiguration: 'Lineup'
-  predictionScopeHelp: 'Prediction scope and background calculation'
-  predictionPending: 'Choose five distinct members to calculate an entertainment prediction.'
+  predictionPending: 'Choose five distinct members to calculate the predicted win rate.'
   predictionEvidence: 'Data and explanation'
-  predictionHideEvidence: 'Hide data and validation'
-  predictionScopeEvidenceTitle: 'Data scope and validation conditions'
-  predictionMemberEvidenceTitle: 'Member and lineup samples'
-  predictionModelEvidenceTitle: 'Validation and model inputs'
-  predictionHistorySamples: 'Historical matches'
-  predictionValidationSamples: 'Validation matches'
-  predictionLineupSamples: 'Direct same-lineup matches'
-  predictionPageLabel: 'Five-player lineup entertainment prediction'
+  predictionPageLabel: 'Lineup win prediction'
   predictionLineupLabel: 'Five-player member IDs and roles'
   predictionMemberId: '{{role}} member ID'
   predictionSide: 'Estimate side'
-  predictionCalculate: 'Calculate entertainment prediction'
+  predictionCalculate: 'Calculate'
   predictionCancel: 'Cancel calculation'
-  predictionDistinctMembers: 'Choose a different member for each of the five roles.'
+  predictionDistinctMembers: 'The five roles need different members.'
   predictionBothSides: 'Both sides'
   predictionBlueSide: 'Blue side'
   predictionRedSide: 'Red side'
@@ -1166,94 +1542,29 @@ en:
   predictionRoleMiddle: 'Mid'
   predictionRoleBottom: 'Bot'
   predictionRoleSupport: 'Support'
-  predictionOverallReferenceLabel: 'Overall historical reference when prediction is unavailable'
-  predictionOverallReferenceTitle: '{{side}} · Overall historical reference (not a lineup prediction)'
-  predictionOverallReferenceSummary: 'Loaded five-player team matches: {{wins}} wins / {{games}} matches; observed win rate {{rate}}; {{from}}–{{to}}.'
-  predictionHistoryWilson: 'Historical win rate Wilson 95% interval: {{interval}}.'
-  predictionProfileSummary: '{{role}}: {{member}} · {{games}} matches (blue {{blue}} / red {{red}}; {{from}}–{{to}})'
-  predictionNoHistory: 'No history'
-  predictionLineupHistorySummary: '{{side}} · Same-lineup history: {{wins}} wins / {{games}} matches, {{rate}}; Wilson 95% interval {{interval}}.'
-  predictionProbabilityRange: 'Probability range'
-  predictionGames: 'Matches'
-  predictionMeanEstimate: 'Mean estimate'
-  predictionObservedRate: 'Observed win rate'
   predictionHistoricalMetric: 'Historical metric'
-  predictionEligibleGames: 'Valid matches'
-  predictionCancelled: 'Calculation cancelled; unfinished results were not retained.'
-  predictionInvalidated: 'Members, roles, side or data changed. Calculate again.'
-  predictionWorkerFailed: 'Local prediction failed. Please retry.'
-  predictionStartupFailed: 'Could not start the local calculation. Please retry.'
-  predictionSelectionSparse: 'A selected member has fewer than 10 matches in their role. Only an overall baseline reference is provided, not a lineup-specific prediction.'
-  predictionSelectionBaseline: 'No candidate consistently outperformed the baseline during development. Smoothed historical win rate is used.'
-  predictionSelectionPassed: 'The candidate selected during development passed the final holdout check and is used.'
-  predictionSelectionFallback: 'The development candidate failed the final holdout check. The predefined rule falls back to the baseline without trying other candidates.'
-  predictionSelectionUnavailable: 'Method selection reason unavailable.'
-  predictionBootstrapDetails: 'Interval method: moving-block resampling of historical matches with the selected method fixed, using the 2.5%–97.5% quantiles; {{successful}}/100 successful fits. No interval is supplied below 80 successes; method-selection uncertainty is not included.'
-  predictionMetric_damageConversion: 'Damage conversion'
-  predictionMetric_dpm: 'Champion damage / min'
-  predictionMetric_gpm: 'Gold / min'
-  predictionMetric_kp: 'Kill participation'
-  predictionMetric_winRate: 'Win rate'
-  predictionMetric_gd15: 'Gold difference at 15 min'
-  predictionMetric_cspm: 'CS / min'
-  predictionMetric_vspm: 'Vision score / min'
-  predictionMetric_kda: 'KDA'
-  predictionMetric_killsPG: 'Kills / match'
-  predictionMetric_deathsPG: 'Deaths / match'
-  predictionMetric_assistsPG: 'Assists / match'
-  predictionMetric_killShare: 'Kill share'
-  predictionMetric_deathShare: 'Death share'
-  predictionMetric_damageShare: 'Damage share'
-  predictionMetric_goldShare: 'Gold share'
-  predictionMetric_damagePerGold: 'Damage / gold'
-  predictionMetric_wpm: 'Wards placed / min'
-  predictionMetric_wcpm: 'Wards cleared / min'
-  predictionMetric_cwpm: 'Control wards purchased / min'
-  predictionMetric_takenShare: 'Damage taken share'
-  predictionMetric_damageTakenPM: 'Damage taken / min'
-  predictionMetric_mitigatedPM: 'Damage mitigated / min'
-  predictionMetric_objectiveDamagePM: 'Objective damage / min'
-  predictionMetric_turretDamagePM: 'Turret damage / min'
-  predictionMetric_healPM: 'Healing / min'
-  predictionMetric_shieldPM: 'Ally shielding / min'
-  predictionMetric_ccPM: 'Crowd control / min'
-  predictionMetric_soloKillsPG: 'Solo kills / match'
-  predictionMetric_fbRate: 'First blood participation'
-  predictionMetric_ftRate: 'First turret participation'
-  predictionMetric_gd10: 'Gold difference at 10 min'
-  predictionMetric_csd15: 'CS difference at 15 min'
-  predictionMetric_xpd15: 'XP difference at 15 min'
-  predictionMetric_damageDiff15: 'Damage difference at 15 min'
-  predictionMetric_soloDiff15: 'Solo-kill difference at 15 min'
-  predictionMetric_dragon15: 'Dragons by 15 min'
-  predictionMetric_grub15: 'Void grubs by 15 min'
-  predictionMetric_objectiveFight15: 'Objective fights by 15 min'
-  predictionMetric_laneGankDeathsPG: 'Jungle-involved deaths / match'
+  predictionCancelled: 'Calculation cancelled.'
+  predictionInvalidated: 'Members, roles, side or data changed.'
+  predictionWorkerFailed: 'Calculation failed.'
+  predictionStartupFailed: 'Calculation failed.'
   roleFullMetrics: 'Full metrics'
   roleGankWindows: 'Gank-death windows'
+  roleGankWindowsHelp: 'Deaths in the lane with the enemy jungler involved, by time window.'
   roleGankWindowSort: 'Choose a gank-death window to sort'
-  roleGankWindowCount: '{{label}}: {{count}} events'
+  roleGankWindowCount: '{{label}}: {{count}}'
   roleGankWindowMissing: '{{label}}: unavailable'
   roleGankWindowScale: 'Gank-death count, shared maximum {{max}}'
-  versionTrendUnitGames: 'games'
-  versionTrendUnitMinutes: 'minutes'
-  versionTrendUnitCount: 'count'
-  versionTrendUnitGold: 'gold'
-  versionTrendUnitWeight: 'weight'
-  versionTrendUnitShare: 'share'
-  versionTrendUnitCountPerGame: 'count/game'
-  versionTrendUnitSeconds: 'seconds'
-  versionTrendUnitRatio: 'ratio'
   versionTrendTab: 'Metric trends'
   versionTrendSettingLabel: 'Enable metric trends'
-  versionTrendSettingHelp: 'View member metrics by patch or time. Turning this off keeps data.'
   versionTrendClosed: 'Metric trends are off'
-  versionTrendReadFailed: 'Unable to read records. Please retry.'
+  versionTrendReadFailed: 'Could not read records'
   versionTrendRetry: 'Retry'
-  versionTrendMethod: 'Method'
   versionTrendMember: 'Member'
   versionTrendRole: 'Role'
   versionTrendMetric: 'Metric'
+  versionTrendMetricScope: 'Metric scope'
+  versionTrendPersonalScope: 'Personal'
+  versionTrendTeamScope: 'Team'
   versionTrendChampion: 'Champion'
   versionTrendFilters: 'More filters'
   versionTrendPatchFrom: 'First patch'
@@ -1267,234 +1578,157 @@ en:
   versionTrendIncludeMembers: 'Include teammates'
   versionTrendExcludeMembers: 'Exclude teammates'
   versionTrendCompleteness: 'Data availability'
-  versionTrendPopulation: 'Collected five-player games'
-  versionTrendConfounding: 'Patch, champion and sample changes can affect metrics; trends do not establish individual improvement.'
-  versionTrendLoading: 'Calculating metric trends'
-  versionTrendStale: 'Filters changed. Updating results.'
-  versionTrendCoverage: '{{selected}} selected; {{unknown}} unknown patch, {{identities}} unresolved identity, {{legacy}} legacy semantics'
-  versionTrendTeamContext: 'This metric describes team events, not individual attribution.'
-  versionTrendEmpty: 'No matching games with reliable member identities'
-  versionTrendAxisNote: 'Aggregated by patch from collected samples only.'
-  versionTrendUnit: 'Unit: {{unit}}'
+  versionTrendEmpty: 'No games match the current filters'
+  versionTrendSquadEmpty: 'No games match the current filters'
+  versionTrendSquadMetricTitle: 'Team · {{metric}}'
   versionTrendChart: 'Metric trend chart'
-  versionTrendGapLegend: 'Dashed: unobserved interval'
-  versionTrendWilson: 'Intervals show the Wilson 95% confidence interval for win rate.'
-  versionTrendUncertainty: 'Valid sample counts and missingness are shown below.'
+  versionTrendReferenceLine: '{{value}} reference line'
   versionTrendExactValues: 'Exact metrics and samples'
   versionTrendPatch: 'Patch'
-  versionTrendSample: 'Valid / total samples'
-  versionTrendDenominator: 'Denominator'
+  versionTrendSample: 'Games'
   versionTrendMatches: 'Games'
   versionTrendMissing: 'No valid data'
-  versionTrendExposure: '{{value}} {{unit}}'
-  versionTrendAllMatches: 'View all samples'
-  versionTrendValidMatches: 'View valid samples'
   versionTrendAll: 'All'
   versionTrendBlue: 'Blue side'
   versionTrendRed: 'Red side'
   versionTrendWin: 'Win'
   versionTrendLoss: 'Loss'
-  versionTrendMetricKnown: 'Known metric only'
   versionTrendAxis: 'Horizontal axis'
   versionTrendTime: 'Time'
   versionTrendTimeBucket: 'Time interval'
   versionTrendDay: 'Day'
   versionTrendWeek: 'Week'
   versionTrendMonth: 'Month'
-  versionTrendTimeAxisNote: 'UTC intervals, weeks starting Monday. Collected samples do not imply complete interval coverage.'
-  versionTrendUnknownTimes: '{{count}} games lack a reliable timestamp'
   lpTrendRefreshCurrent: 'Update current ranks'
   lpTrendRefreshCancel: 'Cancel current rank update'
-  lpTrendRefreshWorking: 'Querying current member ranks…'
+  lpTrendRefreshWorking: 'Querying current account ranks…'
   lpTrendRefreshCancelling: 'Cancelling rank update…'
-  lpTrendRefreshCancelled: 'Update cancelled. Already collected observations are retained.'
-  lpTrendRefreshResult: 'Queried current ranks for {{updated}}/{{total}} members'
-  lpTrendRefreshMembersFailed: 'Not updated: {{members}}'
-  lpTrendRefreshFailed: 'Update could not finish. Try again shortly; existing observations are retained.'
-  lpTrendRefreshCooldown: 'Wait briefly before updating current ranks again'
-  lpTrendRefreshAnalysisBusy: 'Wait for the full analysis refresh to finish'
+  lpTrendRefreshCancelled: 'Update cancelled'
+  lpTrendRefreshFailedAccounts: 'Not updated: {{members}}'
+  lpTrendRefreshFailed: 'Update failed'
+  lpTrendRefreshCooldown: 'Current ranks were just updated'
+  lpTrendRefreshAnalysisBusy: 'Refreshing data'
   matchRankNone: 'Unranked'
   lpTrendLoadOlder: 'Load earlier observations'
   lpTrendTab: 'Rank changes'
   lpTrendLabel: 'Rank and LP trends'
   lpTrendSettingLabel: 'Enable rank changes'
-  lpTrendSettingHelp: 'Show member rank and LP trends. Turning this off keeps history.'
   lpTrendClosed: 'Rank changes are off'
   lpTrendEmpty: 'No rank or LP observations yet'
-  lpTrendLoading: 'Loading rank and LP observations'
-  lpTrendLoadFailed: 'Could not load records. Try again.'
-  lpTrendObservationCount: '{{count}} observations'
+  lpTrendLoadFailed: 'Could not read records'
   lpTrendTopRanks: 'Master and above'
-  lpTrendObservedAt: 'Observation time'
-  lpTrendAxis: 'Horizontal axis'
-  lpTrendObservationAxis: 'Observation order'
-  lpTrendObservationAxisHelp: 'Observations are equally spaced; unrecorded intervals are compressed. Dates are shown on the axis and in details, not evidence of unchanged rank.'
-  lpTrendTimeAxisHelp: 'Actual observation time. Rank between observations is unknown; connecting lines do not imply unchanged rank.'
-  memberImportHelp: 'Paste a member JSON array, a configuration with members, or one Name#Tag per line; or drop one JSON file here. Replaces only the draft member list. Save to apply.'
-  memberImportServer: 'Default server ID (used when missing)'
+  lpTrendObservedAt: 'Time'
+  lpTrendAccountFilter: 'Filter accounts'
+  lpTrendAllAccounts: 'All accounts for this member'
+  lpTrendAccountLegend: 'Account legend'
+  lpTrendPrimaryAccount: '{{account}} (primary)'
+  lpTrendAlternateAccount: '{{account}} (alternate {{index}})'
+  lpTrendAccountSeparator: ', '
+  dataNeedsRefresh: 'Data needs a refresh'
+  accountBindingAnalysisRefreshRequired: 'Data needs a refresh'
+  memberImportServer: 'Default server ID'
   memberImportInput: 'Paste member JSON or one Name#Tag per line'
   memberImportReplace: 'Import and replace member list'
-  memberImportSuccess: 'Imported {{count}} draft members. Review and save settings.'
+  memberExport: 'Export member list'
+  memberImportSuccess: 'Imported {{count}} members. Save to apply.'
   memberImportErrorEmpty: 'Enter at least one member.'
-  memberImportErrorJson: 'Invalid JSON. The member list was not changed.'
-  memberImportErrorShape: 'Provide a member array or a configuration containing a members array.'
+  memberImportErrorJson: 'Invalid JSON.'
+  memberImportErrorShape: 'No member list found.'
   memberImportErrorLimit: 'Import at most 20 members and no more than 256 KiB of text.'
-  memberImportErrorMember: 'Member {{row}} is invalid. Check server ID, name and tag; enter a default server if missing.'
-  memberImportErrorDuplicate: 'Member {{row}} is duplicated. The member list was not changed.'
-  memberImportErrorFile: 'Drop one JSON file no larger than 256 KiB. Paste its text if reading fails.'
+  memberImportErrorMember: 'Member {{row}} is invalid. Check server ID, name and tag.'
+  memberImportErrorDuplicate: 'Member {{row}} is duplicated.'
+  memberImportErrorFile: 'Drop one JSON file no larger than 256 KiB.'
+  settingsAlternateAdd: 'Add alternate account'
+  settingsAlternateAddLabel: 'Add an alternate account for {{member}}'
+  settingsAlternateRemove: 'Unlink'
+  settingsAlternateRemoveLabel: 'Unlink alternate account {{account}}'
+  settingsAlternateName: 'Alternate account name'
+  settingsAlternateTag: 'Alternate account tag'
+  settingsAlternateDuplicate: 'This account is already in the member list. An account can only be configured once.'
   lpTrendProgress: 'Rank'
-  lpTrendMethod: 'View explanation'
-  lpTrendMethodHelp: 'Ranks and LP are shown at their actual observation times, not as per-match gains.'
-  lpTrendUnresolved: 'Member identity has not been resolved'
-  lpTrendUnavailable: 'This observation cannot currently be plotted'
-  lpTrendRecordDetails: 'View observation records.'
-  lpTrendObservationCount_one: '{{count}} observation'
-  lpTrendObservationCount_other: '{{count}} observations'
-  matchRankPersonalHelp: 'Focus a player rank for both queues, source and query times.'
-  matchRankInfoClose: 'Close'
-  matchObservedUnknown: 'Capture time unknown'
-  matchFetchedMissing: 'No successful query'
-  matchAttemptedUnknown: 'Attempt time unknown'
-  matchRankNoRatedData: 'No usable ranked observations'
-  matchOpponentRankTitle: 'Opponent ranks at query time'
+  lpTrendUnresolved: 'No rank read yet'
+  matchOpponentRankTitle: 'Opponent ranks'
   matchOpponentRankTab: 'Opponent ranks'
-  matchEmbeddedRankSnapshot: 'Query-time snapshot'
-  matchEmbeddedRankTiming: 'Relation to match time unverified'
-  matchEmbeddedRankCapture: 'Captured'
-  matchEmbeddedRankLive: 'Marked as in-game collection'
-  matchOpponentCaptureHelp: 'Capture started: {{time}}. Use each actual query time; game-start ranks are not guaranteed.'
-  matchOpponentCaptureMissing: 'Not captured. Connect the matching-region client and refresh; historical ranks cannot be recovered.'
-  matchNativeUnavailable: 'Match details unavailable. Refresh analysis and retry.'
-  matchLegacyRankLiveMarked: 'Marked as in-game capture (exact timing unverified)'
-  matchLegacyRankSnapshot: 'Snapshot at query time (relation to match time unverified)'
-  matchRankDisplayQueue: 'Rank: flex'
-  matchRankTimingDuring: 'During match'
-  matchRankTimingAfter: 'After match'
-  matchRankTimingUnknown: 'Time unknown'
-  matchRankStale: 'Old snapshot'
+  matchOpponentCaptureMissing: 'No opponent ranks yet'
   matchRankUnranked: 'Unranked'
   matchRankProvisional: 'Provisional'
   matchRankMissing: 'Missing'
-  matchRankNoFailure: 'No recorded failure'
-  matchPersonalRankMissing: '{{identity}}: personal rank not captured or not reliably associated. Timing unknown.'
-  matchPersonalRankDetails: "{{identity}} · {{role}}\nSolo/duo: {{solo}}\nFlex: {{flex}}\nTiming: {{timing}}\nSource: {{source}}\nObserved: {{observed}}\nFetched: {{fetched}}\nAttempted: {{attempted}}\nStatus/reason: {{reason}}"
-  matchRankTimingDisclaimer: 'During match = queried in-game; after match = queried afterwards; unknown = insufficient timing evidence. Snapshots do not guarantee game-start or historical rank.'
+  matchPersonalRankMissing: '{{identity}}: rank unknown'
+  matchPersonalRankDetails: "{{identity}} · {{role}}\nSolo/duo: {{solo}}\nFlex: {{flex}}"
   matchNameMissing: 'Name unavailable'
   matchIdentityMissing: 'Identity unavailable'
   matchRoleUnknown: 'Unknown role'
-  matchRankNotCaptured: 'Not captured'
-  matchRankNotJoined: 'Unverified'
-  matchTenLoading: 'Reading the local ten-player summary'
-  matchTenReadFailed: 'Could not read the local ten-player summary'
-  matchTenUnavailable: 'Ten-player summary unavailable for this match.'
-  matchOwnTeam: 'Our team'
-  matchEnemyTeam: 'Opponents'
+  matchTenReadFailed: 'Could not read the match'
+  matchTenUnavailable: 'Could not load the players of this match'
   matchBlueSide: 'Blue'
   matchRedSide: 'Red'
   matchWin: 'Win'
   matchLoss: 'Loss'
   matchPatch: 'Patch {{patch}}'
-  matchRankInfo: 'Rank source, observation times and missing data'
-  matchRankNoCapture: 'Personal ranks not captured.'
-  matchRankUnjoined: 'Only opponent-slot snapshots are available; no individual association. Expand for per-slot ranks.'
-  matchRankCapture: 'Capture started at {{time}} during this match, not an exact game-start rank.'
-  matchRankPost: 'Queried afterwards; not the rank at match time.'
+  matchAlternateAccounts: 'Alternate accounts used in this match'
+  matchAlternateAccount: '{{member}} played as {{account}}'
   predictionBackgroundRunning: 'Lineup prediction is running in the background.'
-  predictionBackgroundCompleted: 'Lineup prediction is complete. Return to the prediction page to view the result.'
-  predictionBackgroundUnavailable: 'Lineup prediction is unavailable. Return to the prediction page to see why.'
-  predictionBackgroundFailed: 'Lineup prediction failed. Return to the prediction page to retry.'
+  predictionBackgroundCompleted: 'Lineup prediction is complete.'
+  predictionBackgroundUnavailable: 'Lineup prediction is unavailable.'
+  predictionBackgroundFailed: 'Lineup prediction failed.'
   scopeErrorEmpty: 'No matches support the current selection.'
-  scopeErrorInvalid: 'The supporting match scope could not be read. Select it again.'
-  scopeErrorAmbiguous: 'Match IDs are ambiguous; an exact scope cannot be shown.'
-  scopeErrorMissing: 'Some supporting matches are no longer in this analysis. Select them again.'
-  scopeErrorStale: 'Analysis data has changed. Select supporting matches from the metric again.'
-  matchScopeSummary: '{{source}} · {{visible}}/{{requested}} supporting matches ({{sample}} in the current scope)'
-  matchScopeExpired: 'Analysis data changed. Select the matches from the metric again.'
-  matchScopeClear: 'Clear supporting match scope'
+  scopeErrorInvalid: 'Could not open these matches'
+  scopeErrorAmbiguous: 'Could not open these matches'
+  scopeErrorMissing: 'Could not open these matches'
+  scopeErrorStale: 'Data has changed; this match selection has expired'
+  matchScopeSummary: '{{source}} · {{visible}} matches'
+  matchScopeExpired: 'Data has changed; this match selection has expired'
+  matchScopeClear: 'Clear filters'
   matchPageSummary: 'Matches {{first}}–{{last}} of {{total}}'
-  matchScopeEmpty: 'The current filters do not intersect these supporting matches.'
+  matchScopeEmpty: 'No matches under the current filters'
   evidenceOpenMatches: 'View supporting matches'
   evidenceMetricSelect: 'Evidence metric'
   evidenceSideSelect: 'Evidence side'
-  evidenceAllSides: 'All sides'
   evidenceBlueSide: 'Blue side'
   evidenceRedSide: 'Red side'
-  evidencePickPopulation: 'Pick share uses all champion games for this member and role, including games without this champion.'
-  scatterSelectionChanged: 'The selected data position or scope has changed. Select it again.'
-  roleSelectionUnavailable: 'The previously selected member and role can no longer be uniquely identified. Its details have been cleared.'
-  evidenceCurrentMetricScope: 'Matches supporting the current {{metric}} metric.'
   evidenceMetricUnavailable: 'No calculable result is available for this metric.'
-  overviewReloading: 'Updating analysis; the previous results remain available.'
-  overviewReloadFailed: 'Analysis update failed; previous results retained'
-  jobRefreshFailed: 'Refresh failed; this update was not published'
+  jobRefreshFailed: 'Refresh failed'
   overviewReloaded: 'Analysis updated'
-  legacyUnknownMetrics: 'Missingness of zero values and some metrics from older derivations cannot be verified; only verifiable facts are retained. Refresh can recompute from retained raw caches. Removed raw caches cannot be recovered.'
-  missingRequiredSummary: 'Required statistics are missing from the raw match data. This update was not published; collect the data again and retry.'
-  predictionTaskRunning: 'Running'
-  predictionTaskCompleted: 'Completed'
-  predictionTaskUnavailable: 'Unavailable'
-  predictionTaskFailed: 'Failed'
-  predictionContinuesAway: 'Calculation continues when you leave this page. Disabling experimental prediction stops it.'
-  matchEventSource: 'Source: event results · {{side}} · {{metric}}'
+  missingRequiredSummary: 'Some match data is incomplete'
   matchNavigationPending: 'Locating match.'
   matchNavigationLocated: 'Match located and expanded.'
-  matchNavigationAmbiguous: 'This dataset contains duplicate match numbers; the platform cannot be uniquely identified. No target was expanded.'
-  matchNavigationExcluded: 'The target is outside the current filters or sample. Filters are unchanged; return to the evidence and select again.'
-  matchNavigationMissing: 'The target is no longer in this dataset. Return to the evidence and select again.'
-  matchNavigationUnavailable: 'The target row could not be located. Return to the evidence and retry.'
-  matchNavigationScopeChanged: 'The data or filters changed, so navigation was cancelled. Select again from the current evidence.'
+  matchNavigationAmbiguous: 'Could not locate this match.'
+  matchNavigationExcluded: 'This match is outside the current filters.'
+  matchNavigationMissing: 'This match could not be found.'
+  matchNavigationUnavailable: 'Could not locate this match.'
+  matchNavigationScopeChanged: 'Filters changed; locating was cancelled.'
   combinationEvidencePlaceholder: 'Pair details'
-  combinationSelectMembers: 'Select a member pair on the left to inspect personal baselines, sample coverage and shared matches.'
-  combinationSelectRoles: 'Select a role pair on the left to inspect metrics, side coverage and hero usage within that role pairing.'
   combinationRoleHeroHeading: 'Heroes in this role pairing'
-  combinationRoleHeroScope: 'Only {{count}} matches of this ordered role pairing, excluding these members’ shared matches in other roles.'
-  combinationRoleHeroNote: 'Shares use all matches of the selected ordered role pairing. Missing heroes stay separate; reversed roles or hero ownership remain distinct. Wilson 95% intervals describe historical win rates, not causal benefits.'
   combinationDefaultSort: 'Default: most matches first'
   combinationRoleSort: 'Role-pair sorting'
   combinationRoleEvidence: 'Role-pair details'
-  combinationRoleEvidenceNote: 'Economy and objectives describe team or regional observations in these matches, not contributions of these two members. Win-rate intervals do not apply to economy or objective differences.'
   combinationCloseSort: 'Close sorting'
   combinationShowFilters: 'Show filters'
   combinationHideFilters: 'Hide filters'
-  combinationScopeHelp: 'Population'
-  combinationCloseScopeHelp: 'Close population help'
   combinationWorkspace: 'Pair comparisons'
-  combinationView: 'Pair view'
   combinationRoles: 'Role pairs'
   combinationUpperPair: 'Top/jungle'
   combinationMidPair: 'Mid/jungle'
   combinationBotPair: 'Bottom/support'
-  combinationMembers: 'Same-team differences'
-  combinationRoleScope: 'Grouped by role pairing; this sample may differ from all shared matches of the two members.'
-  combinationMemberScope: 'All shared matches compared with each member’s personal baseline across all appearances.'
-  combinationLinkedSamples: '{{role}} pairing: {{roleGames}} matches; both members together: {{jointGames}} matches. Populations are counted separately.'
-  combinationRelatedSamples: 'Both members together: {{jointGames}} matches · {{count}} related role pairs.'
   combinationReturnRoles: 'Return to role pairs'
   combinationReturnMembers: 'Return to same-team differences'
-  combinationClearLink: 'Clear linked context'
+  combinationClearLink: 'Clear'
   combinationOpenMembers: 'View these members’ same-team difference'
   combinationOpenRoles: 'View related role pairs'
   combinationRelatedRoles: 'Related role pairs'
-  combinationNoRelatedRoles: 'No top/jungle, mid/jungle or bottom/support pair for these members in the current range. Shared matches and role-pair samples are different populations.'
-  combinationSelectionUnavailable: 'The previous role pair is no longer visible under these conditions; its details have been closed.'
-  combinationIdentityUnavailable: 'This role pair cannot be mapped to unique member identities; linked navigation is unavailable.'
+  combinationNoRelatedRoles: 'No top/jungle, mid/jungle or bottom/support pair for these members in the current range.'
+  combinationIdentityUnavailable: 'These two members could not be identified'
   synergyHeroHeading: 'Heroes used together'
-  synergyHeroScope: 'Only the selected pair’s {{count}} shared matches · sorted by match count'
-  synergyHeroCoverage: 'Hero recorded in {{valid}}/{{total}} matches'
   synergyHeroMemberTable: '{{player}}’s shared-match hero usage, horizontally scrollable'
   synergyHeroChampion: 'Hero / role'
   synergyHeroUsage: 'Matches played / share'
   synergyHeroRecord: 'Wins / losses'
   synergyHeroWinRate: 'Win rate / 95% interval'
-  synergyHeroSmallSample: 'Small sample'
   synergyHeroPairs: 'Hero pairs · {{count}} combinations'
-  synergyHeroPairCoverage: 'Both heroes recorded in {{valid}}/{{total}} matches'
   synergyHeroPairTable: 'Hero-pair usage, horizontally scrollable'
   synergyHeroPages: 'Hero usage pages for {{player}}'
   synergyHeroPairPages: 'Hero-pair pages'
-  synergyHeroNote: 'Shares use all shared matches of the selected pair; unavailable heroes are separate entries. Win-rate ranges are Wilson 95% intervals. These historical results do not establish a causal benefit of a hero pairing.'
   synergyHeroUnavailable: 'Hero unavailable'
-  synergyConfidenceMethod: '95% · Wilson'
   synergyDateTo: 'to'
   synergyComparison: '{{count}} pairs'
   synergyAllMembers: 'All members'
@@ -1502,69 +1736,49 @@ en:
   synergySort: 'Pair ordering'
   synergySortSample: 'Shared matches: most first'
   synergySortDeviation: 'Absolute difference: largest first'
-  synergyLegendRate: '● Shared win rate'
-  synergyLegendBaseline: '◇ Personal baseline'
-  synergyLegendInterval: 'Short line: shared win rate 95% interval'
-  synergySelectionUnavailable: 'The selected pair is no longer in this range. Selection cleared.'
+  synergyRateHelp: 'The dot is the shared win rate, the diamond the personal baseline, and the line the 95% interval.'
   synergyComparisonTable: 'Exact pair comparison, horizontally scrollable'
-  synergyPair: 'Pair'
   synergyJointGames: 'Shared matches'
   synergyRateAndBaseline: 'Shared win rate / personal baseline'
-  synergyObserved: 'Observed difference'
-  synergyAdjusted: 'Shrunken difference'
-  synergyObservedAbsolute: 'Absolute observed difference'
+  synergyAdjusted: 'Adjusted difference'
+  synergyObservedAbsolute: 'Absolute together win rate difference'
   synergyAdjustedAbsolute: 'Absolute adjusted difference'
   synergyPoints: 'percentage points'
   synergyGames: '{{count}} matches'
+  synergyGames_one: '{{count}} match'
   synergyRecord: '{{wins}} wins / {{losses}} losses'
-  synergySelected: 'Selected'
-  synergyBaselineSource: 'Personal baseline source'
+  synergyBaselineSource: 'Personal baseline'
   synergyMember: 'Member'
   synergyMemberA: 'Member A'
   synergyMemberB: 'Member B'
   synergyPersonalGames: 'All personal matches'
   synergyPersonalRate: 'Personal win rate'
   synergyOutsideGames: 'Without this teammate'
-  synergyBaselineMean: 'Arithmetic mean of both win rates'
-  synergyBaselineNote: 'Personal samples include shared matches. Counts without this teammate describe coverage, not a randomized control group.'
-  synergyShrinkageHeading: 'Sample influence on the difference'
-  synergyWeight: 'Shrinkage weight'
-  synergyShrinkageNote: '{{count}} / ({{count}} + 8) = {{weight}}; small samples shrink towards zero.'
-  synergyCoverage: 'Shared sample coverage'
+  synergyCoverage: 'Shared matches'
   synergyBlue: 'Blue side'
   synergyRed: 'Red side'
   synergySideRecord: '{{games}} matches · {{wins}} wins'
   synergyInterval: 'Win-rate interval'
   synergyDateRange: 'Sample dates'
-  synergyIntervalNote: 'This interval describes the shared win rate, not the difference or a benefit from playing together.'
-  synergyCoverageNote: 'Roles, champions, teammates and opponents are not controlled. This is not a teamwork rating or a causal benefit of playing together.'
   synergyTotalGames: '{{count}} matches in total'
   synergyRecentGames: '{{count}} matches in total · latest 5'
   synergyShowRecent: 'Show latest 5 only'
-  synergyShowAll: 'View all {{count}} matches'
+  synergyShowAll: 'View all'
   synergyJointTable: 'Shared match evidence, horizontally scrollable'
   synergyDate: 'Date'
   synergyResult: 'Result'
   synergySide: 'Side'
   synergyDuration: 'Duration'
   synergyPatch: 'Patch'
-  synergyGameId: 'Match ID'
   synergyMatchDetails: 'Match details'
   synergyWin: 'Win'
   synergyLoss: 'Loss'
-  synergyMatchAction: 'View match {{id}} details'
-  synergyMatchHeading: 'Match #{{id}}'
+  synergyMatchHeading: 'Match {{date}}'
   synergyHideMatch: 'Close match'
   synergyOpenMatch: 'View match'
   synergyPages: 'Shared match pages'
-  synergyMethod: 'Definitions and small samples'
-  synergyMethodText: 'Shrunken difference = (shared win rate − mean of both personal win rates) × shared matches / (shared matches + 8). Personal baselines include shared matches. The small-sample reference is {{count}} matches. Roles, champions, patches, sides, teammates and opponents may affect results; changing members is not proven to reproduce this difference.'
-  synergyExactValues: 'All exact pair values'
   synergyJointRate: 'Shared win rate'
   synergyBaseline: 'Personal baseline'
-  synergyPopulation: 'Member participation, horizontally scrollable'
-  synergyIdenticalGames: 'Shared matches with each other member'
-  synergyDifferenceValue: '{{value}} percentage points'
   synergyRoleTop: 'Top'
   synergyRoleJungle: 'Jungle'
   synergyRoleMiddle: 'Mid'
@@ -1572,66 +1786,42 @@ en:
   synergyRoleUtility: 'Support'
   synergyUnknownRole: 'Role unavailable'
   synergyRolePair: '{role-a} / {role-b} · {{count}}/{{total}} matches'
-  synergySelectPair: 'Select {{a}} and {{b}}, {{count}} shared matches, shrunken difference {{value}} percentage points'
+  synergySelectPair: 'Select {{a}} and {{b}}, {{count}} shared matches, adjusted difference {{value}} percentage points'
   synergyClearPair: 'Clear selection of {{a}} and {{b}}'
   synergyRateDescription: 'Shared win rate {{rate}}, personal baseline {{baseline}}, shared win rate 95% interval {{interval}}'
   experimentalPredictionGroup: 'Experimental features'
-  experimentalPredictionLabel: 'Lineup win prediction (experimental)'
-  experimentalPredictionHelp: 'This feature is incomplete and off by default. Enable and save to show the prediction page; it does not guarantee the next result.'
-  synergyLimit: 'Descriptive differences do not establish a causal benefit from playing together.'
+  experimentalPredictionLabel: 'Lineup win prediction'
   synergyEvidence: 'Same-team difference evidence'
   synergySharedGames: '{{count}} shared matches'
-  synergyClose: 'Clear selection'
-  statBrier: 'Probability error (Brier)'
-  statBrierHelp: 'Mean squared error between predicted probability and outcome (win = 1, loss = 0). Lower is better on the same validation set; 0 means probabilities exactly match outcomes. This is not prediction accuracy.'
-  statLogLoss: 'Probability loss (Log loss)'
-  statLogLossHelp: 'Measures differences between predicted probabilities and outcomes, penalizing confident wrong predictions more heavily. Lower is better on the same validation set. This is not prediction accuracy.'
-  statPearson: 'Linear correlation (Pearson r)'
-  statPearsonHelp: 'The sign indicates the direction of linear association; magnitude closer to 1 indicates stronger linear association. Zero does not rule out other relationships. Undefined for constant outcomes. Correlation is not causation.'
-  statRSquared: 'Linear fit R²'
-  statRSquaredHelp: 'Describes variation explained by the linear fit in the current sample. It is not prediction accuracy or evidence of next-match performance. Undefined for constant outcomes.'
-  statMcFadden: 'Logistic fit: McFadden pseudo-R²'
-  statMcFaddenHelp: 'Compares the current Logistic fit with an intercept-only model on the same valid observations. It must not be interpreted as ordinary R² or prediction accuracy.'
-  statFitSummary: 'Fit results'
+  statPearson: 'Correlation'
+  statPearsonHelp: 'From −1 to 1; near 1 both rise together, near −1 one rises as the other falls.'
+  statRSquared: 'Explained'
+  statRSquaredHelp: 'From 0 to 1; higher means the X axis explains more of the Y-axis changes.'
+  statMcFadden: 'Strength'
+  statMcFaddenHelp: 'From 0 to 1; higher means this metric is more closely tied to winning.'
+  statFitSummary: 'Curve results'
   statFitSample: 'Sample'
   statScatterObservationCount: '{{count}} observations'
-  statCoverage: '{{valid}} valid / {{missing}} missing observations'
-  statFitUnavailable: 'Fit unavailable: {{reason}}'
-  statLinearUnavailable: 'At least 2 valid observations and a nonconstant predictor are required'
-  statConstantOutcome: 'Constant outcome: correlation and R² cannot be calculated'
+  statConstantOutcome: 'Constant outcome: correlation and explained share cannot be calculated'
   statLowSample: 'Small sample'
   statInsufficientSample: 'Insufficient sample'
-  statFitUnavailableShort: 'Fit unavailable'
   statCorrelationUnavailable: 'Correlation unavailable'
-  statFitMissing: '{{count}} missing'
-  statFitMinimum: 'At least {{count}} valid observations are required'
-  statConstantPredictor: 'The predictor is constant; the relationship cannot be estimated'
-  statFitLimit: 'Correlation and fits describe only the current sample, not causation or next-match performance.'
-  statFitDetails: 'Fit details'
-  statLinearFit: 'Linear fit'
-  statLogisticFit: 'Logistic fit'
+  statFitMinimum: 'At least {{count}} records are required'
+  statLinearFit: 'Trend line'
+  statLogisticFit: 'Win rate curve'
+  statEventFit: 'Probability curve'
   statBinaryWins: '{{wins}} wins / {{losses}} losses'
   statBinaryEvents: '{{wins}} yes / {{losses}} no'
   roleMembers: '{{count}} members'
   roleMetricHelp: 'Comparison metric definition'
-  roleGoldHelp: 'Gold difference from the opposing player in the same role at 15 minutes, in gold.'
-  roleKpHelp: 'Mean of per-match kill participation, as a percentage.'
-  poolTopHeroes: 'Most-played champions (top three)'
-  poolLegend: 'Ring: pick share · Number: win rate'
   poolMatrix: 'Member champion pools by role, scroll horizontally'
   poolMember: 'Member'
   poolUsed: 'Played {{count}} champions'
-  poolIdentified: '{{count}} champions identified'
   poolGames: '{{count}} games'
-  poolRecord: '{{wins}}W/{{games}}G'
-  poolWins: '{{count}}W'
-  poolTotalGames: '{{count}}G'
   poolOpen: 'Open the full {{role}} champion pool for {{member}}'
   poolHeroLabel: '{{hero}}, pick share {{pick}}, win rate {{rate}}, {{wins}} wins in {{games}} games'
-  poolEmptyRole: 'No matches in this role'
-  poolExcludedRole: 'Outside the selected role'
+  poolEmptyRole: '—'
   poolUnknown: 'Unidentified champion'
-  poolMissing: 'Unidentified champions in {{count}} games'
   poolPopover: '{{member}} · {{role}} champion pool'
   poolClose: 'Close champion pool'
   poolHeroDetails: 'Champion metrics'
@@ -1642,196 +1832,94 @@ en:
   poolSortHeroesAsc: 'Champions: fewest first'
   poolSortGames: 'games'
   poolSortHeroes: 'champions'
-  poolResetSort: 'Restore member order'
   poolCancelHero: 'Hide champion metrics'
   poolWinRate: 'Win rate'
   poolPickRate: 'Pick share'
   poolInterval: '95% win-rate interval'
   poolBlue: 'Blue {{rate}} · {{count}} games'
   poolRed: 'Red {{rate}} · {{count}} games'
-  poolInterpretation: 'Pick share is this member’s champion selection share within this role. Win rate uses this champion’s games in the current sample; it does not measure mastery or a causal effect.'
-  poolHelp: 'Champion pool metric definitions'
-  eventWindowNote: Rates use event windows, not independent matches, and do not imply causation.
-  eventGameNote: Match-level summaries, not individual event links
-  noEventSelection: Select a metric value to see matching games.
-  earlyResultNote: Dots show win rates and lines show 95% intervals; early gold and results are associated, not causal.
-  noEarlyGames: No complete five-role gold data is available at this time in the current sample.
-  selectionUnavailable: The current filters no longer include the selection. Its details have been cleared.
+  noEarlyGames: No gold data at this time under the current filters
   pairComparison: Pair performance
   chooseMember: Choose a member
-  historicalReferenceLimit: Historical reference only, not a next-match prediction for this lineup. Rates and intervals may vary substantially with few matches.
-  lineupHistoryMethod: Same-lineup history reference
-  blendedHistoryMethod: Member performance and historical win rate
-  memberPerformanceMethod: Member performance model
-  collectionCount: Five-player team matches
-  collectionCountHelp: All available matches are queried until history ends or the query limit is reached.
-  historyQueryLimit: Maximum matches queried per member
-  historyQueryLimitHelp: A higher limit can find older matches, but takes longer and uses more local storage.
-  collectionModeHelp: Choose ranked-related modes or query one specific game mode.
+  collectionCount: Matches to collect
+  historyQueryLimit: Maximum matches queried per account
   rankedModes: Ranked-related modes
-  collectionRecent: 'Latest {{count}} five-player team matches'
+  collectionRecent: 'Latest {{count}} per range'
   collectionAll: All available matches
-  publicReferenceHelp: Fetches public champion statistics only; member and match data are not uploaded.
+  publicReferenceHelp: Member and match data are not uploaded.
   confirmCleanupTitle: Confirm local data cleanup
-  firstRunHelp: Configure members, then refresh to get analysis data.
   retry: Retry
-  errorDisabled: Member analysis is off. Enable it in settings.
-  errorInitializing: Analysis is not ready. Try again shortly.
-  errorSettings: Some settings are missing or invalid. Check member analysis settings.
-  errorAnalysisUnavailable: Analysis is unavailable. Restart the app and try again.
-  errorClientUnavailable: The League client is not connected. Start and sign in to the client, then refresh. Existing data is unchanged.
-  errorJobRunning: A refresh is running. Wait for it or cancel it first.
-  errorJobMissing: The refresh has ended. Start a new refresh.
-  errorCancelled: Refresh cancelled. Existing data is unchanged.
-  errorUnavailable: Could not read analysis data. Try again shortly.
-  timelineUnavailable: Timeline data is missing. Refresh the analysis to retrieve it.
+  stateLoading: Loading
+  stateDetails: Details
+  errorInitializing: Analysis is not ready
+  errorSettings: Some settings are missing or invalid
+  errorAnalysisUnavailable: Analysis is unavailable
+  errorClientUnavailable: The League client is not connected
+  errorJobRunning: A refresh is running
+  errorJobMissing: The refresh has ended
+  errorCancelled: Refresh cancelled
+  errorUnavailable: Could not read analysis data
   matchingGames: Matching matches
   sortDescending: '{{label}}: sort descending'
   sortAscending: '{{label}}: sort ascending'
   sortDefault: '{{label}}: restore default order'
-  rankSource: 'Source: League of Legends match service'
-  rankSnapshotTitle: Rank at query time (not at match time)
   rankTabTitle: Opponent ranks
-  rankTableTitle: Rank distribution and grouped historical win rates
-  rankMatchContext: Opponents’ average rank at query time
-  rankUsableOpponents: '{{count}}/5 usable'
-  rankEmptyMatches: No eligible matches in the current filtered range. Adjust the filters above.
-  rankAppearanceCoverage: 'Ranked opponents: {{count}}/{{total}} appearance records'
-  rankGameCoverage: 'Grouped win rates include {{count}}/{{total}} matches'
-  rankPartialCoverage: '{{count}} included matches have fewer than five usable opponents'
-  rankStatusCounts: Unavailable opponent appearance counts
-  rankAllStatusCounts: All opponent appearance statuses
-  rankRankedCount: Ranked
-  rankUnrankedCount: Unranked
-  rankProvisionalCount: Provisional
-  rankMissingCount: Missing/failed
-  rankPausedCount: Not queried yet
-  rankStaleCount: Stale snapshot
-  rankNotLoadedCount: Not collected
-  rankMethodTitle: Statistical definitions
-  rankShortLimit: Rank changes, repeated opponents and missing data may affect comparisons.
-  rankComparisonLimit: Ranks reflect query time, not match-start ranks or skill. Repeated opponents, rank changes and missing data may affect comparisons.
+  rankTableTitle: Rank distribution and grouped win rates
+  rankEmptyMatches: No matches under the current filters
   rankQueue: 'Opponent rank queue'
   rankFlex: 'Ranked flex'
   rankSolo: 'Ranked solo/duo'
   rankTier: 'Tier'
   rankAppearances: 'Opponent appearances'
-  rankGroupedRate: 'Grouped historical win rate'
+  rankGroupedRate: 'Grouped win rate'
+  rankRateHelp: 'The dot is the win rate and the line its 95% interval; hollow dots mark fewer than 10 matches.'
   rankGroupedGames: 'Grouped matches'
-  rankLowSample: 'Small sample'
-  rankLowSampleLegend: 'Hollow dot: fewer than 10 matches'
-  rankWilson: 'Wilson 95% interval'
-  rankCoverage: 'Data coverage'
-  rankAppearanceTotal: '/ {{total}} appearances'
-  rankCoverageShare: 'Ranked opponent share'
-  rankGamesIncluded: 'Win rate includes'
-  rankGameFraction: '{{count}} / {{total}} matches'
-  rankPartialGames: 'Fewer than five usable opponents'
+  rankWilson: '95% interval'
   rankGamesValue: '{{count}} matches'
   rankAppearancesValue: '{{count}} appearances'
   rankSelected: 'Selected group'
   rankWinsLosses: 'Wins / losses'
   rankWinsLossesValue: '{{wins}} / {{losses}} matches'
   rankRankedShare: 'Share of ranked appearances'
-  rankSelectPrompt: 'Select a tier to view exact group values.'
-  rankQueryTime: 'Queried (local): {{from}} to {{to}}'
-  rankHistoricalLimit: 'Historical description, not a next-match prediction'
-  rankEligibility: 'Uses the filters above and excludes matches shorter than 15 minutes.'
-  rankGroupingMethod: 'Rank distribution counts opponent appearances, including repeated players. Each match counts once for grouped win rates, grouped by the average tier of usable ranked opponents. Unranked, provisional, missing and stale snapshots are excluded from the average; no rate is computed without usable opponents.'
-  rankIntervalLimit: 'The mean of rank ordinals is not MMR. The Wilson 95% interval expresses uncertainty in the historical win rate, not a guarantee of future results.'
-  rankRecovery: 'No successful rank snapshots. Connect the client for the corresponding region and use Refresh above; legacy data is not automatically filled with ranks.'
-  rankRowDescription: '{{tier}}, {{appearances}} opponent appearances, {{games}} grouped matches, {{wins}} wins, historical win rate {{rate}}, Wilson 95% interval {{interval}}. Select to view exact values.'
-  rankQueryTimeSingle: 'Queried (local): {{to}}'
-  predictionIntro: Review filters and sample limits above do not apply to prediction.
-  predictionProgress: Entertainment prediction calculation progress
-  predictionCalculating: Calculating entertainment prediction…
-  predictionMethod: Current method
-  predictionSample: '{{total}} historical matches used · {{validation}} validation matches'
-  predictionNoAdvantage: No more reliable prediction performance than the historical win rate reference has been found.
-  predictionInterval: 95% model estimate interval
-  intervalUnavailable: Interval unavailable
-  predictionDetails: Help and data details
-  predictionHelp: How to use
-  predictionHistoryMissing: Expand collection in settings and refresh to add history for the selected roles and side.
-  predictionResultLimit: Historical estimate only. The interval does not cover all future changes or guarantee the next result.
-  predictionReferenceLimit: Overall historical reference, not evidence that this lineup outperforms others.
-  predictionLineupMissing: No same-lineup matches available; direct historical evidence is missing.
-  predictionLineupHistoryLimit: Describes past results, not a next-match prediction.
-  hidePredictionDetails: Hide help
-  predictionHistoryScope: Uses each member's latest 20 earlier matches in their role. Blue or red uses that side's history; combined uses both. Matches shorter than 15 minutes are excluded.
-  predictionLimit: Estimated from loaded member match history, without the next opponent, champion composition or patch changes. Not a lineup-specific true win rate or a teamwork rating.
-  predictionIntervalLimit: The interval reflects estimation differences under current history and method, not all future changes or a guaranteed next-match result.
-  predictionValidationScope: 'Training: {{trainFrom}}–{{trainTo}} · Validation: {{testFrom}}–{{testTo}}. Validation is a reference, not a guarantee of future performance.'
-  predictionValidation: Historical validation results
-  predictionBaseline: Historical win rate reference
-  historyAverage: Recent per-match average
-  predictionInput: Used for prediction
+  rankRecovery: 'No opponent ranks yet'
+  rankRowDescription: '{{tier}}, {{appearances}} opponent appearances, {{games}} grouped matches, {{wins}} wins, win rate {{rate}}, 95% interval {{interval}}'
+  predictionProgress: Prediction progress
+  predictionCalculating: Calculating predicted win rate…
   inputUsed: Yes
-  inputUnused: No
-  cleanupPreviewFailed: Could not prepare a cleanup preview. Please try again later.
-  cleanupFailed: Cleanup did not finish. Generate a new preview and try again.
-  closeHelp: Close explanation
+  cleanupPreviewFailed: Could not prepare a cleanup preview
+  cleanupFailed: Cleanup did not finish
   rate: Win rate
-  noRate: No eligible samples
+  noRate: —
   rateDescription: '{{label}} {{value}}, {{wins}}/{{games}}; 95% interval {{low}} to {{high}}'
-  rateLegend: The dot shows win rate; the line shows its 95% interval. Wider means more uncertainty.
-  sameRoster: Identical participation prevents a meaningful same-team comparison.
-  sameRosterDetail: Every match contains the same members, so pairs and individuals share the same results. This is not a teamwork rating.
+  rateLegend: The dot is the win rate; the line is its 95% interval.
+  rateColumnHelp: '{{definition}} {{legend}}'
+  sameRoster: Members played the same matches
   noData: No comparable data in this scope.
   overlap: '{{count}} members overlap'
   pointDescription: '{{count}} member-role entries at this position. Click or press Enter for exact values.'
-  clearSelection: Clear selection
-  selectedPoints: Members at selected position
   allValues: All exact values
-  saveFailed: Settings could not be saved. Your input is kept. Check the settings or cancel the active refresh first.
-  oldData: Showing the previous result with incomplete collection coverage. Refresh to update.
+  saveFailed: Could not save
   discard: Discard unsaved changes?
   discardConfirm: Discard changes
   keepEditing: Keep editing
-  membersRequired: When enabled, add at least five members with server, name and Tag.
-  percentagePoints: '{{value}} percentage points'
+  membersRequired: At least five members are required
 
-  rankNotQueried: 'Not queried in this refresh. You can refresh again.'
-  rankRecordedAt: 'Recorded at'
-  predictionInsufficient: 'Too few eligible historical matches to estimate the next-match win probability.'
-  predictionOutcomeMissing: 'Some validation periods lack wins or losses, so prediction performance cannot be adequately validated.'
-  predictionCalculationFailed: 'Entertainment prediction could not finish. No result is provided. Please retry.'
-  openCollectionSettings: 'Open collection settings'
-  viewValidationConditions: 'View validation requirements'
-  predictionValidationConditions: 'Validation requirements'
-  predictionValidationRequirements: 'Validation uses chronological historical matches: at least 30 training matches before the first validation period, at least 10 matches in each of three validation periods, and at least 20 matches reserved for independent validation. The main comparison periods must include both wins and losses.'
-  predictionEligibleRequirement: 'These counts refer to eligible prediction matches, not the total collected. Sufficient earlier member history for each role and side also affects eligibility.'
-  predictionEstimateTitle: 'Selected lineup · {{side}} · Win probability estimate'
-  predictionReferenceTitle: 'Overall historical win rate reference · {{side}}'
-  predictionReferenceRate: 'Reference win rate'
-  predictionNextRate: 'Next-match win probability'
-  predictionReferenceInterval: '95% reference estimate interval'
-  predictionReferenceResult: 'Historical win rate reference result'
-  predictionEstimateResult: 'Win prediction result'
-  refreshDisabledHelp: 'Why refresh is unavailable'
-  refreshDisabledClosed: 'Member analysis is off. Enable it to refresh.'
+  rankNotQueried: 'Not queried yet'
+  predictionCalculationFailed: 'Calculation failed.'
   refreshDisabledMembers: '{{count}} members configured; at least 5 are required.'
-  refreshDisabledService: 'Analysis is unavailable. Restart the app and try again.'
   settingsSaved: 'Premade analysis settings saved'
   openSettings: 'Open settings'
   configureMembers: 'Configure members'
   settingsMemberCount: 'Add at least 5 members; {{count}} currently added.'
-  settingsServerRequired: 'Enter a server.'
-  settingsNameRequired: 'Enter a member name.'
-  settingsTagRequired: 'Enter a Tag.'
   settingsModeRequired: 'Choose a game mode.'
-  settingsScanRequired: 'Enter the maximum matches queried per member.'
-  settingsScanRange: 'The query limit must be between 100 and 5000 matches.'
   settingsServerInvalid: 'Server ID must contain 1–64 letters, digits, underscores or hyphens.'
-  settingsNameInvalid: 'Member name must contain 1–96 characters after trimming surrounding whitespace.'
-  settingsTagInvalid: 'Tag must contain 1–32 characters after trimming surrounding whitespace.'
+  settingsNameInvalid: 'Member name must contain 1–96 characters.'
+  settingsTagInvalid: 'Tag must contain 1–32 characters.'
   settingsScanInteger: 'Enter an integer from 100 to 5000.'
   settingsStorageInvalid: 'Enter an integer from 1 to 1000 GiB.'
-  settingsHistoryInvalid: 'Select a supported collection range.'
+  settingsHistoryInvalid: 'Select a supported match range.'
   settingsFieldInvalid: 'Check the format of this setting.'
   settingsIssueCount: '{{count}} settings still need to be completed or corrected.'
   settingsShowIssues: 'View incomplete settings'
-  championEmptyTitle: 'No champion data matches the current filters'
-  championEmptyHelp: 'Try adjusting or resetting the filters.'
-  resetFilterConditions: 'Reset filter conditions'
-  recentFirst: 'Newest matches first'
+  championEmptyTitle: 'No matches under the current filters'
+  resetFilterConditions: 'Clear filters'

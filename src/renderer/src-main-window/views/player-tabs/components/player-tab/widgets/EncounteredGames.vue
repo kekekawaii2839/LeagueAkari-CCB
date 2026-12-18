@@ -57,8 +57,8 @@
               class="text-xs font-bold"
               :class="
                 game.type === 'enemy'
-                  ? 'text-red-600 dark:text-red-300'
-                  : 'text-green-700 dark:text-green-300'
+                  ? 'text-red-700 dark:text-red-300'
+                  : 'text-blue-700 dark:text-blue-300'
               "
               v-if="game.type"
             >
@@ -88,8 +88,8 @@
                 class="text-[11px] font-bold"
                 :class="
                   game.p1.win
-                    ? 'text-green-700 dark:text-green-300'
-                    : 'text-red-600 dark:text-red-300'
+                    ? 'text-blue-700 dark:text-blue-300'
+                    : 'text-red-700 dark:text-red-300'
                 "
               >
                 {{
@@ -114,8 +114,8 @@
                 class="text-[11px] font-bold"
                 :class="
                   game.p2.win
-                    ? 'text-green-700 dark:text-green-300'
-                    : 'text-red-600 dark:text-red-300'
+                    ? 'text-blue-700 dark:text-blue-300'
+                    : 'text-red-700 dark:text-red-300'
                 "
               >
                 {{

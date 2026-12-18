@@ -3,3 +3,4 @@ dist
 pnpm-lock.yaml
 LICENSE.md
 .yarn
+test-fixtures/riot-patch-notes/*.html

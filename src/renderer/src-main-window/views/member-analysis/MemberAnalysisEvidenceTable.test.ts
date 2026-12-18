@@ -59,7 +59,7 @@ test('sortable evidence uses role-table direction glyphs without replacing nativ
 })
 
 test('every evidence action navigates to the exact game without opening an inline detail', async () => {
-  const game = { gameId: 900041, players: [] } as unknown as MemberAnalysisGame
+  const game = { gameId: 900041, date: '2026-01-30', players: [] } as unknown as MemberAnalysisGame
   for (const viewportHeight of [undefined, 240]) {
     const navigateToMatch = vi.fn()
     await renderToString(
@@ -77,7 +77,8 @@ test('every evidence action navigates to the exact game without opening an inlin
     expect(table.props.renderExpandIcon).toBeUndefined()
     expect(table.props.expandedRowKeys).toBeUndefined()
     const button = column.render(game) as VNode
-    expect(button.props!['aria-label']).toBe(`查看对局 ${game.gameId}`)
+    // The accessible name uses the match date; game IDs stay off screen.
+    expect(button.props!['aria-label']).toBe(`查看对局 ${game.date}`)
     expect(button.props!['aria-expanded']).toBeUndefined()
     expect(await renderToString(createSSRApp({ render: () => button }))).toContain('查看对局')
     const stopPropagation = vi.fn()

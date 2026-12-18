@@ -31,7 +31,7 @@ function fixture(packaged = false) {
     compatibility: { storage: 15, catalog: 2, analysis: 2, ranks: 4, derivation: '5' }
   }
   const enable = () => writeFileSync(join(target, SHARED_PROFILE_MARKER), JSON.stringify(marker))
-  const databases = () => {
+  const databases = (derivation = '5') => {
     mkdirSync(join(target, 'member-analysis/db'), { recursive: true })
     for (const [file, sql] of [
       [
@@ -41,7 +41,7 @@ function fixture(packaged = false) {
       ['member-analysis/db/catalog.sqlite3', 'PRAGMA user_version=2;'],
       [
         'member-analysis/db/analysis.sqlite3',
-        "PRAGMA user_version=2; CREATE TABLE metadata(key TEXT,value TEXT); INSERT INTO metadata VALUES('derivation_version','5');"
+        `PRAGMA user_version=2; CREATE TABLE metadata(key TEXT,value TEXT); INSERT INTO metadata VALUES('derivation_version','${derivation}');`
       ],
       ['member-analysis/db/opponent-ranks.sqlite3', 'PRAGMA user_version=4;']
     ]) {
@@ -98,17 +98,24 @@ describe('machine-local shared CCB profile', () => {
     expect(() => checkSharedProfileCompatibility(f.target)).toThrow(/compatible/)
     expect(readFileSync(path)).toEqual(before)
   })
-  it('accepts matching storage versions and rejects future derivation', () => {
+  it.each(['5', '6'])('accepts an epoch-1 profile publishing derivation %s', (derivation) => {
     const f = fixture()
-    f.databases()
-    const directory = join(f.target, 'member-analysis/db')
-    const path = join(directory, 'analysis.sqlite3')
+    f.enable()
+    f.databases(derivation)
+    expect(selectSharedProfile(f.app)).toBe(f.target)
     expect(() => checkSharedProfileCompatibility(f.target)).not.toThrow()
-    const newer = new DatabaseSync(path)
-    newer.exec("UPDATE metadata SET value='6'")
-    newer.close()
-    expect(() => checkSharedProfileCompatibility(f.target)).toThrow(/compatible/)
   })
+  it.each(['4', '7'])(
+    'rejects unsupported shared derivation %s without rewriting it',
+    (derivation) => {
+      const f = fixture()
+      f.databases(derivation)
+      const path = join(f.target, 'member-analysis/db/analysis.sqlite3')
+      const before = readFileSync(path)
+      expect(() => checkSharedProfileCompatibility(f.target)).toThrow(/compatible/)
+      expect(readFileSync(path)).toEqual(before)
+    }
+  )
   it('does not silently create a missing shared database', () => {
     const f = fixture()
     expect(() => checkSharedProfileCompatibility(f.target)).toThrow(/missing/)

@@ -1,34 +1,9 @@
 <template>
-  <section ref="root" class="combination-workspace" :aria-label="uiText('combinationWorkspace')">
-    <div class="combination-selector">
-      <NPopover
-        v-model:show="scopeHelp"
-        trigger="click"
-        placement="bottom"
-        @keydown.esc.stop.prevent="closeScopeHelp"
-      >
-        <template #trigger
-          ><NButton
-            ref="scopeTrigger"
-            size="small"
-            quaternary
-            class="combination-scope-help"
-            :aria-expanded="scopeHelp"
-            :aria-controls="scopeHelpId"
-            @keydown.esc.stop.prevent="closeScopeHelp"
-            >{{ uiText('combinationScopeHelp') }}</NButton
-          ></template
-        >
-        <div
-          :id="scopeHelpId"
-          class="combination-scope-content"
-          @keydown.esc.stop.prevent="closeScopeHelp"
-        >
-          <p>{{ uiText(view === 'pairs' ? 'combinationRoleScope' : 'combinationMemberScope') }}</p>
-          <p v-if="contextNote">{{ contextNote }}</p>
-        </div>
-      </NPopover>
-    </div>
+  <section
+    ref="root"
+    class="ma-page-wide combination-workspace"
+    :aria-label="uiText('combinationWorkspace')"
+  >
     <div v-if="linkedMembers" class="combination-link" role="status">
       <span>{{ linkedMembers[0] }} × {{ linkedMembers[1] }}</span>
       <NButton v-if="origin" size="small" quaternary @click="returnToOrigin">{{
@@ -51,8 +26,8 @@
 </template>
 
 <script setup lang="ts">
-import { NButton, NPopover } from 'naive-ui'
-import { computed, nextTick, ref, useId, watch } from 'vue'
+import { NButton } from 'naive-ui'
+import { computed, nextTick, ref, watch } from 'vue'
 import PairView from './PairView.vue'
 import SynergyView from './SynergyView.vue'
 import {
@@ -65,18 +40,9 @@ import { useMemberAnalysisData } from './useMemberAnalysisData'
 import { uiText } from './ui-text'
 
 type View = 'pairs' | 'synergy'
-const props = defineProps<{ view: View; contextNote?: string }>()
+const props = defineProps<{ view: View }>()
 const emit = defineEmits<{ 'update:view': [view: View] }>()
 const root = ref<HTMLElement | null>(null)
-const scopeHelp = ref(false)
-const scopeHelpId = useId()
-const scopeTrigger = ref<InstanceType<typeof NButton> | null>(null)
-async function closeScopeHelp() {
-  scopeHelp.value = false
-  await nextTick()
-  const trigger = scopeTrigger.value?.$el as HTMLElement | undefined
-  trigger?.focus()
-}
 const roleView = ref<InstanceType<typeof PairView> | null>(null)
 const memberView = ref<InstanceType<typeof SynergyView> | null>(null)
 const linkedMembers = ref<CombinationMembers | null>(null)
@@ -117,12 +83,6 @@ watch(
         region.scrollLeft = saved.horizontal[index] ?? 0
         region.scrollTop = saved.vertical[index] ?? 0
       })
-  }
-)
-watch(
-  () => props.view,
-  () => {
-    scopeHelp.value = false
   }
 )
 async function openSynergy(link: RolePairLink) {
@@ -167,43 +127,19 @@ watch([pairs, synergy], () => {
 .combination-workspace {
   min-width: 0;
 }
-.combination-selector,
 .combination-link {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 12px;
+  /* Like the shell notice: the page content follows 16 below it. */
+  margin-bottom: 16px;
   padding: 8px 16px;
-}
-.combination-link {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
   border-bottom: 1px solid var(--ma-grid);
 }
 .combination-link > span {
   overflow-wrap: anywhere;
-}
-.combination-scope-help {
-  display: none;
-}
-.combination-scope-content {
-  max-width: 320px;
-  font-size: 14px;
-  line-height: 1.5;
-}
-.combination-scope-content p {
-  margin: 0;
-}
-.combination-scope-content p + p {
-  margin-top: 8px;
-}
-@media (max-height: 600px) {
-  .combination-selector {
-    padding-top: 4px;
-    padding-bottom: 4px;
-  }
-  .combination-scope-help {
-    display: inline-flex;
-  }
 }
 </style>

@@ -7,6 +7,8 @@
 import { isEligibleMemberAnalysisGame } from '@shared/shards/member-analysis/eligibility'
 import { aggregateNativeMetric } from '@shared/shards/member-analysis/native-metrics'
 
+import { type SignalMetric, signalMeans, summarizeSignals } from './signal-metrics'
+
 export type SideLabel = '总计' | '蓝方' | '红方'
 export type RoleAggregate = {
   player: string
@@ -67,7 +69,7 @@ export type RoleAggregate = {
   laneGankAffectedGames: number | null
   laneGankAffectedRate: number | null
   champions: string
-}
+} & Partial<Record<SignalMetric, number | null>>
 export type ChampionAggregate = {
   player: string
   role: MemberAnalysisPlayerGame['role']
@@ -229,6 +231,17 @@ export function filterMemberAnalysisGames(
   filters: MemberAnalysisFilters,
   matchChampion?: (pattern: string, canonical: string) => boolean
 ) {
+  return filterAdvancedMatchConditions(
+    filterSamplePopulation(games, filters, matchChampion),
+    filters
+  )
+}
+
+function filterSamplePopulation(
+  games: MemberAnalysisGame[],
+  filters: MemberAnalysisFilters,
+  matchChampion?: (pattern: string, canonical: string) => boolean
+) {
   const query = filters.query.toLocaleLowerCase('zh-CN')
   // Many matches repeat the same heroes; resource/pinyin matching runs once per identity/query.
   const championMatches = new Map<string, boolean>()
@@ -240,8 +253,26 @@ export function filterMemberAnalysisGames(
   }
   return games.filter((game) => {
     if (!isEligibleMemberAnalysisGame(game)) return false
+    if ((game.sameTeamMemberCount ?? 5) < (filters.minimumSameTeam ?? 5)) return false
     if (filters.outcome === 'win' && !game.win) return false
     if (filters.outcome === 'loss' && game.win) return false
+    if (!query) return true
+    return (
+      [
+        game.gameId,
+        game.roster,
+        ...game.players.flatMap((row) => [row.player, row.player.split('#')[0], row.champion])
+      ]
+        .join(' ')
+        .toLocaleLowerCase('zh-CN')
+        .includes(query) ||
+      Boolean(matchChampion && game.players.some((row) => matchesChampion(row.champion)))
+    )
+  })
+}
+
+function filterAdvancedMatchConditions(games: MemberAnalysisGame[], filters: MemberAnalysisFilters) {
+  return games.filter((game) => {
     if (filters.patch !== 'all' && game.patch !== filters.patch) return false
     if (filters.dateFrom && game.date < filters.dateFrom) return false
     if (filters.dateTo && game.date > filters.dateTo) return false
@@ -260,18 +291,7 @@ export function filterMemberAnalysisGames(
       )
     )
       return false
-    if (!query) return true
-    return (
-      [
-        game.gameId,
-        game.roster,
-        ...game.players.flatMap((row) => [row.player, row.player.split('#')[0], row.champion])
-      ]
-        .join(' ')
-        .toLocaleLowerCase('zh-CN')
-        .includes(query) ||
-      Boolean(matchChampion && game.players.some((row) => matchesChampion(row.champion)))
-    )
+    return true
   })
 }
 
@@ -279,22 +299,25 @@ export function selectMemberAnalysisSample(
   games: MemberAnalysisGame[],
   filters: MemberAnalysisFilters,
   side: 'all' | 'Blue' | 'Red',
-  sampleSize: 20 | 50 | 100 | 'all',
+  sampleSize: number | 'all',
   matchChampion?: (pattern: string, canonical: string) => boolean
 ) {
-  const globallyFiltered = filterMemberAnalysisGames(games, filters, matchChampion)
+  const population = filterSamplePopulation(games, filters, matchChampion)
     .filter((game) => side === 'all' || game.side === side)
     .sort((left, right) => right.timestamp - left.timestamp || right.gameId - left.gameId)
+  // Advanced conditions can only narrow this window; older matches cannot refill it.
+  const recentWindow = sampleSize === 'all' ? population : population.slice(0, sampleSize)
   return {
-    globallyFiltered,
-    sample: sampleSize === 'all' ? globallyFiltered : globallyFiltered.slice(0, sampleSize)
+    availableSampleCount: population.length,
+    sample: filterAdvancedMatchConditions(recentWindow, filters)
   }
 }
 
 export function aggregateRoles(
   games: MemberAnalysisGame[],
   role = 'all',
-  player = 'all'
+  player = 'all',
+  includeSignalMeans = false
 ): RoleAggregate[] {
   const groups = new Map<
     string,
@@ -352,6 +375,7 @@ export function aggregateRoles(
         champions.set(x.champion, stats)
       })
       return {
+        ...(includeSignalMeans ? signalMeans(summarizeSignals(r)) : {}),
         player: groupPlayer,
         role: groupRole,
         games: r.length,
@@ -500,30 +524,34 @@ export function aggregateRolesBySide(
   side: 'all' | 'Blue' | 'Red',
   role = 'all',
   player = 'all',
-  breakdown = true
+  breakdown = true,
+  includeSignalMeans = false
 ): RoleAggregate[] {
   if (side !== 'all' || !breakdown)
     return aggregateRoles(
       side === 'all' ? games : games.filter((g) => g.side === side),
       role,
-      player
+      player,
+      includeSignalMeans
     ).map((row) => ({
       ...row,
       sideLabel: side === 'Blue' ? '蓝方' : side === 'Red' ? '红方' : '总计'
     }))
-  const totals = aggregateRoles(games, role, player)
+  const totals = aggregateRoles(games, role, player, includeSignalMeans)
   const blue = new Map(
     aggregateRoles(
       games.filter((g) => g.side === 'Blue'),
       role,
-      player
+      player,
+      includeSignalMeans
     ).map((row) => [`${row.role}|${row.player}`, row])
   )
   const red = new Map(
     aggregateRoles(
       games.filter((g) => g.side === 'Red'),
       role,
-      player
+      player,
+      includeSignalMeans
     ).map((row) => [`${row.role}|${row.player}`, row])
   )
   return totals.flatMap((total) => {
@@ -789,6 +817,10 @@ function jungleGroup(
         voidgrubsPG: averageNullable(jungles.map((x) => x.voidgrubs)),
         heraldsPG: averageNullable(jungles.map((x) => x.heralds)),
         baronsPG: averageNullable(jungles.map((x) => x.barons)),
+        // The table shows the team's own 场均小龙／场均大龙 over these games, the same value as
+        // 团队指标; the jungle record's count above also holds elder dragons.
+        teamDragonsPG: aggregateNativeMetric(groupGames, 'teamDragonsPG').value,
+        teamBaronsPG: aggregateNativeMetric(groupGames, 'teamBaronsPG').value,
         dragon15: averageNullable(groupGames.map((g) => g.dragon15Diff)),
         grub15: averageNullable(groupGames.map((g) => g.grub15Diff)),
         objectiveFight15: averageNullable(groupGames.map((g) => g.objectiveFight15Diff)),
@@ -902,6 +934,11 @@ export function earlyGoldDiff(game: MemberAnalysisGame, timing: '15' | '20'): nu
   if (timing === '20')
     return game.duration >= 1200 && Number.isFinite(game.gold20Diff) ? game.gold20Diff : null
   if (game.duration < 900) return null
+  if (game.sameTeamMemberCount !== undefined) {
+    return game.upperGold15 !== null && game.botGold15 !== null
+      ? game.upperGold15 + game.botGold15
+      : null
+  }
   const values = roles.map((role) => game.players.find((row) => row.role === role)?.gd15 ?? null)
   return values.every((value): value is number => value !== null && Number.isFinite(value))
     ? sum(values)

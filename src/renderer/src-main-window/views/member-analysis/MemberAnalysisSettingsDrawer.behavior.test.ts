@@ -15,6 +15,12 @@ vi.mock('@renderer-shared/composables/useSgpTagOptions', () => ({
   useSgpTagOptions: () => ({ value: [] })
 }))
 vi.mock('@vicons/fluent', () => ({ ReOrderDotsVertical20Regular: () => null }))
+// The browser download itself needs a DOM; the exported content is checked in member-import.test.ts.
+const downloadMemberExport = vi.hoisted(() => vi.fn())
+vi.mock('./member-import', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./member-import')>()),
+  downloadMemberExport
+}))
 vi.mock('@renderer-shared/components/SettingsRow.vue', () => ({
   default: (_props: unknown, { slots }: Vue.SetupContext) =>
     h('div', [slots.label?.(), slots.labelDescription?.(), slots.default?.()])
@@ -169,7 +175,7 @@ function harness(embedded = false) {
   }
   const control = (kind: string, predicate: (n: Node) => boolean = () => true) =>
     all().find((n) => n.props.kind === kind && predicate(n))!
-  const name = () => control('NInput', (n) => n.props['aria-label'] === '成员名称')
+  const name = () => control('NInput', (n) => n.props['input-props']?.['aria-label'] === '成员名称')
   const button = () => control('NButton', (n) => n.props.type === 'primary')
   const editName = async (value: string) => {
     name().props['onUpdate:value'](value)
@@ -180,11 +186,99 @@ function harness(embedded = false) {
 }
 
 describe('settings draft and contract behavior', () => {
+  test('switching to English preserves unsaved roster edits and relabels collection choices', async () => {
+    const f = harness()
+    try {
+      await f.editName('RenamedSyntheticMember')
+      await i18next.changeLanguage('en')
+      await nextTick()
+      expect(
+        f.control('NInput', (n) => n.props['input-props']?.['aria-label'] === 'Member name').props
+          .value
+      ).toBe('RenamedSyntheticMember')
+      const collection = f.control('NSelect', (n) => n.props.value === 100)
+      expect(
+        collection.props.options.find(({ value }: { value: unknown }) => value === 'all')?.label
+      ).toBe('All available matches')
+      expect(f.save).not.toHaveBeenCalled()
+      expect(f.props.settings.members[0].gameName).toBe('Member0')
+    } finally {
+      f.app.unmount()
+      await i18next.changeLanguage('zh-CN')
+    }
+  })
+
+  test('adds a same-server alternate to one member and removes it without editing saved settings', async () => {
+    const f = harness()
+    try {
+      const add = f.control('NButton', (n) =>
+        String(n.props['aria-label']).startsWith('为 Member0#TESTONLY 添加备用账号')
+      )
+      add.props.onClick()
+      await nextTick()
+      expect(f.button().props.disabled).toBe(true)
+      const name = f.control('NInput', (n) =>
+        String(n.props['input-props']?.['aria-label']).startsWith('备用账号名称')
+      )
+      name.props['onUpdate:value']('Alternate#TESTONLY')
+      await nextTick()
+      expect(f.props.settings.members[0].alternateAccounts).toBeUndefined()
+      expect(f.button().props.disabled).toBe(false)
+      f.submit()
+      const [saved, complete] = f.save.mock.calls[0]
+      expect(saved.members).toHaveLength(5)
+      expect(saved.members[0]).toEqual({
+        ...fixture().members[0],
+        alternateAccounts: [{ gameName: 'Alternate', tagLine: 'TESTONLY' }]
+      })
+      f.props.settings = saved
+      complete(saved)
+      await nextTick()
+      f.control(
+        'NButton',
+        (n) => n.props['aria-label'] === '解绑备用账号 Alternate#TESTONLY'
+      ).props.onClick()
+      await nextTick()
+      expect(f.props.settings.members[0].alternateAccounts).toHaveLength(1)
+      f.submit()
+      expect(f.save.mock.calls[1][0].members[0]).toEqual(fixture().members[0])
+    } finally {
+      f.app.unmount()
+    }
+  })
+
+  test('does not save a duplicate account across members, even with different casing', async () => {
+    const f = harness()
+    try {
+      f.control(
+        'NButton',
+        (n) => n.props['aria-label'] === '为 Member4#TESTONLY 添加备用账号'
+      ).props.onClick()
+      await nextTick()
+      const name = f.control('NInput', (n) =>
+        String(n.props['input-props']?.['aria-label']).startsWith('备用账号名称')
+      )
+      name.props['onUpdate:value']('member0#testonly')
+      name.props.onBlur()
+      await nextTick()
+      expect(f.button().props.disabled).toBe(true)
+      expect(f.all().some((n) => n.text.includes('此账号已在成员列表中'))).toBe(true)
+      f.submit()
+      expect(f.save).not.toHaveBeenCalled()
+    } finally {
+      f.app.unmount()
+    }
+  })
+
   test('moves complete member identities with stable row nodes and saves the order across reopen', async () => {
     const f = harness()
     const rows = () => f.all().filter((n) => n.props['data-member-row'] !== undefined)
     const names = () =>
-      f.all().filter((n) => n.props.kind === 'NInput' && n.props['aria-label'] === '成员名称')
+      f
+        .all()
+        .filter(
+          (n) => n.props.kind === 'NInput' && n.props['input-props']?.['aria-label'] === '成员名称'
+        )
     try {
       const original = fixture().members
       const firstRow = rows()[0]
@@ -442,7 +536,7 @@ describe('settings draft and contract behavior', () => {
     const f = harness()
     try {
       expect(
-        f.control('NSwitch', (n) => n.props['aria-label'] === '启用五排分析').props.value
+        f.control('NSwitch', (n) => n.props['aria-label'] === '启用组排分析').props.value
       ).toBe(true)
       expect(
         f.control('NSwitch', (n) => n.props['aria-label'] === 'OP.GG 公共参考数据')
@@ -544,9 +638,19 @@ describe('settings draft and contract behavior', () => {
   test.each([
     ['storage null', 'NInputNumber', (n: Node) => n.props.min === 1, null],
     ['scan fractional', 'NInputNumber', (n: Node) => n.props.min === 100, 100.5],
-    ['invalid server', 'NInput', (n: Node) => n.props['aria-label'] === '服务器 ID', 'bad/server'],
-    ['blank name', 'NInput', (n: Node) => n.props['aria-label'] === '成员名称', '   '],
-    ['blank tag', 'NInput', (n: Node) => n.props['aria-label'] === 'Tag', '   ']
+    [
+      'invalid server',
+      'NInput',
+      (n: Node) => n.props['input-props']?.['aria-label'] === '服务器 ID',
+      'bad/server'
+    ],
+    [
+      'blank name',
+      'NInput',
+      (n: Node) => n.props['input-props']?.['aria-label'] === '成员名称',
+      '   '
+    ],
+    ['blank tag', 'NInput', (n: Node) => n.props['input-props']?.['aria-label'] === 'Tag', '   ']
   ])(
     'rejects %s before emitting and associates a nearby field error',
     async (_label, kind, predicate, value) => {
@@ -762,6 +866,31 @@ test('imports one explicitly dropped JSON file but ignores a read completed afte
     await pending
     expect(f.name().props.value).toBe('Dropped0')
     expect(f.props.settings.members).toEqual(original)
+  } finally {
+    f.app.unmount()
+  }
+})
+
+test('exports the list as shown, unsaved edits included, but points at an incomplete row instead', async () => {
+  const f = harness()
+  try {
+    downloadMemberExport.mockClear()
+    const exportButton = () =>
+      f.control('NButton', (n) => n.children.some((child) => child.text.includes('导出成员列表')))
+    await f.editName(' Renamed ')
+    exportButton().props.onClick()
+    expect(downloadMemberExport).toHaveBeenCalledTimes(1)
+    const [exported] = downloadMemberExport.mock.calls[0]
+    expect(exported).toHaveLength(5)
+    expect(exported[0]).toEqual({ ...fixture().members[0], gameName: 'Renamed' })
+    expect(f.save).not.toHaveBeenCalled()
+    expect(f.props.settings.members[0].gameName).toBe('Member0')
+
+    await f.editName('')
+    exportButton().props.onClick()
+    await nextTick()
+    expect(downloadMemberExport).toHaveBeenCalledTimes(1)
+    expect(f.name().props['input-props']['aria-invalid']).toBe(true)
   } finally {
     f.app.unmount()
   }

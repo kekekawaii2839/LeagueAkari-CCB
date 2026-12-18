@@ -244,7 +244,7 @@ const currentStreak = computed(() => {
 
 const getStreakBadgeClass = (isWinning: boolean, _count: number) => {
   return isWinning
-    ? 'border border-emerald-500/45 bg-emerald-500/12 font-semibold text-emerald-700 dark:border-emerald-300/55 dark:bg-emerald-300/15 dark:text-emerald-300'
+    ? 'border border-blue-500/45 bg-blue-500/12 font-semibold text-blue-700 dark:border-blue-300/55 dark:bg-blue-300/15 dark:text-blue-300'
     : 'border border-red-500/45 bg-red-500/12 font-semibold text-red-700 dark:border-red-300/55 dark:bg-red-300/15 dark:text-red-300'
 }
 

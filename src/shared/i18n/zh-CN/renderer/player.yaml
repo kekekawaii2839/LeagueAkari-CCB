@@ -1,6 +1,9 @@
 playerSearch:
   title: 搜索召唤师
   combinedServersReference: 合区参照
+  combinedServersIndependent: '{servers} 仍保持各自独立。'
+  combinedServersSeparator: 、
+  combinedServersSource: 跨区域查询依赖 SGP 数据源。
   searchTypePuuid: PUUID
   searchTypeExact: 精确
   searchTypeFuzzy: 模糊

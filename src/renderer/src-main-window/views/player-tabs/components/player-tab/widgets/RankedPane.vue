@@ -83,7 +83,7 @@
       >
         <NButton
           :focusable="false"
-          :title="t('playerTabs.profile.rankedMore', '更多排位信息')"
+          :title="t('playerTabs.profile.rankedMore')"
           size="small"
           secondary
           @click="isShowingRankedModal = true"

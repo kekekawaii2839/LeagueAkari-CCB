@@ -7,39 +7,33 @@
     @keydown.esc="onEscape"
     @keydown.tab="trapTab"
   >
+    <header class="popover-header">
+      <div>
+        <strong class="popover-member-role ma-group-title">
+          <span>{{ short(pool.player) }} ·</span>
+          <span class="popover-role-label">
+            <PositionIcon
+              v-if="championPoolRoles.includes(pool.role)"
+              class="popover-role-icon"
+              :position="pool.role"
+              aria-hidden="true"
+            />
+            <span>{{ roleLabel }}</span>
+          </span> </strong
+        ><span>{{ uiText('poolGames', { count: pool.games }) }}</span>
+      </div>
+      <MemberAnalysisDetailClose
+        ref="closeButton"
+        :label="uiText('poolClose')"
+        @click="$emit('close')"
+      />
+    </header>
     <NScrollbar
       ref="scrollbar"
       class="pool-scroll"
       trigger="none"
       :content-style="{ paddingRight: '20px' }"
     >
-      <header class="popover-header">
-        <div>
-          <strong class="popover-member-role">
-            <span>{{ short(pool.player) }} ·</span>
-            <span class="popover-role-label">
-              <PositionIcon
-                v-if="championPoolRoles.includes(pool.role)"
-                class="popover-role-icon"
-                :position="pool.role"
-                aria-hidden="true"
-              />
-              <span>{{ roleLabel }}</span>
-            </span> </strong
-          ><span>{{ uiText('poolGames', { count: pool.games }) }}</span>
-        </div>
-        <NButton
-          ref="closeButton"
-          size="small"
-          quaternary
-          :aria-label="uiText('poolClose')"
-          @click="$emit('close')"
-          >×</NButton
-        >
-      </header>
-      <p v-if="pool.unidentifiedGames" class="pool-missing">
-        {{ uiText('poolMissing', { count: pool.unidentifiedGames }) }}
-      </p>
       <div class="popover-heroes">
         <button
           v-for="row in pool.rows"
@@ -55,10 +49,16 @@
           <ChampionIcon class="popover-portrait" :champion-id="championId(row.champion)" />
           <span class="popover-identity"
             ><strong>{{ championName(row.champion) }}</strong
-            ><small>{{ uiText('poolRecord', { wins: row.wins, games: row.games }) }}</small></span
+            ><small>{{
+              uiText('analysisDisplayWinsLosses', { wins: row.wins, losses: row.games - row.wins })
+            }}</small></span
           >
           <span class="popover-rates"
-            ><strong>{{ uiText('poolWinRate') }} {{ formatMetric(row.winRate, 'pct') }}</strong
+            ><strong
+              >{{ uiText('poolWinRate') }}
+              <span :class="winRateClass(row.winRate)">{{
+                formatMetric(row.winRate, 'pct')
+              }}</span></strong
             ><small
               >{{ uiText('poolPickRate') }} {{ formatMetric(row.pickRate, 'pct') }}</small
             ></span
@@ -110,7 +110,6 @@
             </dt>
             <dd :class="metric.signed ? toneClass(selected.performance[metric.key]) : ''">
               <span class="metric-value">{{ metric.value }}</span>
-              <span v-if="metric.unit" class="metric-unit"> {{ metric.unit }}</span>
             </dd>
           </div>
         </dl>
@@ -126,9 +125,11 @@ import ChevronUp20Regular from '@vicons/fluent/es/ChevronUp20Regular'
 import ChampionIcon from '@renderer-shared/components/widgets/ChampionIcon.vue'
 import PositionIcon from '@renderer-shared/components/icons/position-icons/PositionIcon.vue'
 import { championPoolRoles, type ChampionPool } from './champion-pools'
+import MemberAnalysisDetailClose from './components/MemberAnalysisDetailClose.vue'
 import MetricHelp from './MetricHelp.vue'
-import { formatMetric, roleMetricMeta, roleMetricName, roleMetricDetail } from './metric-defs'
-import { finiteOrNull, formatSigned, wilsonInterval } from './visualization'
+import { formatMetric } from './metric-defs'
+import { formatMetricValue, metricHelp, metricName, metricSigned } from './metrics'
+import { finiteOrNull, wilsonInterval, winRateClass } from './visualization'
 import { uiText } from './ui-text'
 import { createChampionPoolMotion } from './champion-pool-motion'
 const props = defineProps<{
@@ -142,7 +143,7 @@ const emit = defineEmits<{ close: [] }>()
 const panel = ref<HTMLElement | null>(null)
 const detail = ref<HTMLElement | null>(null)
 const scrollbar = ref<InstanceType<typeof NScrollbar> | null>(null)
-const closeButton = ref<InstanceType<typeof NButton> | null>(null)
+const closeButton = ref<InstanceType<typeof MemberAnalysisDetailClose> | null>(null)
 const detailId = useId()
 const selectedChampion = ref(props.initialChampion)
 const selected = computed(() =>
@@ -183,23 +184,18 @@ async function collapseDetail() {
   // Focus without scrolling the parent page (which could dismiss the anchored pool).
   trigger?.focus({ preventScroll: true })
   const scroller = scrollbar.value?.scrollbarInstRef?.containerRef
-  if (trigger && panel.value && scroller) {
-    const headerBottom = panel.value.querySelector('header')?.getBoundingClientRect().bottom ?? 0
+  if (trigger && scroller) {
+    const viewport = scroller.getBoundingClientRect()
     const bounds = trigger.getBoundingClientRect()
-    if (bounds.top < headerBottom + 8) scroller.scrollTop += bounds.top - headerBottom - 8
-    else if (bounds.bottom > panel.value.getBoundingClientRect().bottom)
-      scroller.scrollTop += bounds.bottom - panel.value.getBoundingClientRect().bottom
+    if (bounds.top < viewport.top) scroller.scrollTop += bounds.top - viewport.top
+    else if (bounds.bottom > viewport.bottom) scroller.scrollTop += bounds.bottom - viewport.bottom
   }
 }
 function scrollToDetail() {
   const scroller = scrollbar.value?.scrollbarInstRef?.containerRef
-  if (!panel.value || !detail.value || !scroller) return
-  const headerHeight = panel.value.querySelector('header')?.getBoundingClientRect().height ?? 0
+  if (!detail.value || !scroller) return
   scroller.scrollTop +=
-    detail.value.getBoundingClientRect().top -
-    panel.value.getBoundingClientRect().top -
-    headerHeight -
-    8
+    detail.value.getBoundingClientRect().top - scroller.getBoundingClientRect().top
 }
 onMounted(async () => {
   await nextTick()
@@ -239,75 +235,20 @@ const toneClass = (value: unknown) => {
   const n = finiteOrNull(value)
   return n === null || n === 0 ? '' : n > 0 ? 'ma-positive' : 'ma-negative'
 }
-const detailMetrics = [
-  {
-    key: 'kda',
-    label: roleMetricName('kda'),
-    fmt: 'num',
-    signed: false,
-    description: roleMetricMeta.kda.description
-  },
-  {
-    key: 'dpm',
-    label: roleMetricName('dpm'),
-    fmt: 'num',
-    signed: false,
-    description: roleMetricMeta.dpm.description
-  },
-  {
-    key: 'gpm',
-    label: roleMetricName('gpm'),
-    fmt: 'num',
-    signed: false,
-    description: roleMetricMeta.gpm.description
-  },
-  {
-    key: 'kp',
-    label: roleMetricName('kp'),
-    fmt: 'pct',
-    signed: false,
-    description: roleMetricMeta.kp.description
-  },
-  {
-    key: 'damageConversion',
-    label: roleMetricName('damageConversion'),
-    fmt: 'pct',
-    signed: false,
-    description: roleMetricMeta.damageConversion.description
-  },
-  {
-    key: 'gd15',
-    label: roleMetricName('gd15'),
-    fmt: 'num',
-    signed: true,
-    description: roleMetricMeta.gd15.description
-  }
-] as const
+// The catalog's name, i (with the unit) and format; values carry no unit suffix.
+const detailMetrics = ['kda', 'dpm', 'gpm', 'kp', 'damageConversion', 'gd15'] as const
 const displayedMetrics = computed(() =>
-  detailMetrics.map((metric) => {
-    const raw = selected.value?.performance[metric.key]
-    const formatted = roleMetricDetail(
-      metric.key,
-      raw,
-      metric.signed ? formatSigned(raw, 1) : formatMetric(raw, metric.fmt)
-    )
-    const unit = formatted === '—' ? '' : (roleMetricMeta[metric.key].unit ?? '')
-    return {
-      ...metric,
-      value: unit ? formatted.slice(0, -(unit.length + 1)) : formatted,
-      unit
-    }
-  })
+  detailMetrics.map((key) => ({
+    key,
+    label: metricName(key),
+    description: metricHelp(key),
+    signed: metricSigned(key),
+    value: formatMetricValue(key, selected.value?.performance[key])
+  }))
 )
 </script>
 <style scoped>
 .pool-popover {
-  font-family:
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    sans-serif;
   /* Move only the rail into 8px of the popover's existing right padding.
      Matching content padding preserves the text width and column positions. */
   width: calc(100% + 8px);
@@ -317,26 +258,23 @@ const displayedMetrics = computed(() =>
   color: var(--la-color-text-primary);
   font-variant-numeric: tabular-nums;
   container-type: inline-size;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
 }
 .pool-popover :deep(.pool-scroll) {
   height: auto;
-  max-height: inherit;
 }
 .pool-popover :deep(.n-scrollbar-container) {
   overflow-x: hidden;
   overscroll-behavior: contain;
 }
 .popover-header {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--la-color-bg-primary);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 8px;
-  padding-bottom: 4px;
+  padding: 0 20px 4px 0;
 }
 .popover-header > div {
   display: flex;
@@ -377,16 +315,9 @@ const displayedMetrics = computed(() =>
 .popover-role-icon :deep(svg) {
   display: block;
 }
-.popover-header strong {
-  font-size: 14px;
-}
-.popover-header > div > span,
-.pool-missing {
+.popover-header > div > span {
   font-size: 12px;
   color: var(--ma-muted);
-}
-.pool-missing {
-  margin: 8px 0;
 }
 .popover-heroes {
   display: grid;
@@ -395,7 +326,7 @@ const displayedMetrics = computed(() =>
 }
 .popover-hero {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) max-content;
+  grid-template-columns: var(--ma-champion-size-row) minmax(0, 1fr) max-content;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -405,26 +336,24 @@ const displayedMetrics = computed(() =>
   background: transparent;
   border: 0;
   border-bottom: 1px solid var(--ma-grid);
-  border-radius: 4px;
+  border-radius: var(--ma-radius-control);
   padding: 10px 2px;
   cursor: pointer;
 }
-.popover-hero:hover,
-.popover-hero.selected {
+.popover-hero:hover {
   background: var(--ma-hover);
 }
-.popover-hero.selected .popover-identity strong {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.popover-hero.selected {
+  background: var(--ma-selected);
 }
 .popover-hero:focus-visible {
   outline: 2px solid var(--la-color-link);
   outline-offset: -1px;
 }
 .popover-portrait {
-  width: 34px;
-  height: 34px;
-  border-radius: 4px;
+  width: var(--ma-champion-size-row);
+  height: var(--ma-champion-size-row);
+  border-radius: var(--ma-champion-portrait-radius);
 }
 .popover-identity {
   min-width: 0;
@@ -437,6 +366,13 @@ const displayedMetrics = computed(() =>
 }
 .popover-hero strong {
   font-size: 14px;
+}
+/* Same type as table rows (design-spec §3.3): hero name 400, value 600. */
+.popover-identity strong {
+  font-weight: 400;
+}
+.popover-rates strong {
+  font-weight: 600;
 }
 .popover-hero small {
   font-size: 12px;
@@ -461,8 +397,6 @@ const displayedMetrics = computed(() =>
   flex: 1 1 180px;
   min-width: 0;
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -470,7 +404,7 @@ const displayedMetrics = computed(() =>
   flex: 0 0 auto;
 }
 .popover-detail p {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
   color: var(--ma-muted);
   margin: 8px 0;
@@ -479,7 +413,7 @@ const displayedMetrics = computed(() =>
   display: flex;
   gap: 8px 16px;
   flex-wrap: wrap;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
 }
 .detail-metrics {
@@ -521,12 +455,6 @@ const displayedMetrics = computed(() =>
   font-weight: 600;
   text-align: right;
   white-space: nowrap;
-}
-.metric-unit {
-  margin-inline-start: 4px;
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--ma-muted);
 }
 @container (max-width: 438px) {
   .popover-heroes {

@@ -1,5 +1,6 @@
 import { EMPTY_PUUID } from '@shared/constants/common'
 import {
+  MAX_MEMBER_ANALYSIS_ALTERNATE_ACCOUNTS,
   MemberAnalysisGameSchema,
   type MemberAnalysisPublishedMemberIdentitiesPage
 } from '@shared/shards/member-analysis'
@@ -12,7 +13,7 @@ import { promisify } from 'node:util'
 import { gunzip } from 'node:zlib'
 import { z } from 'zod'
 
-import type { ProfileIconLookup } from './profile-icon-lookup'
+import { type ProfileIconLookup, profileIconIdentity } from './profile-icon-lookup'
 
 export type PublishedIdentityTask = {
   serverId: string
@@ -215,27 +216,27 @@ export async function projectPublishedIdentity(
       throw new Error('invalid-context')
     const derived = MemberAnalysisGameSchema.parse(JSON.parse(task.payload))
     const own = actors.filter((actor) => actor.teamId === (derived.side === 'Blue' ? 100 : 200))
+    const memberCount = derived.sameTeamMemberCount ?? 5
     if (
       derived.gameId !== task.gameId ||
-      derived.players.length !== 5 ||
-      new Set(derived.players.map((player) => player.participantId)).size !== 5 ||
+      derived.players.length !== memberCount ||
+      new Set(derived.players.map((player) => player.participantId)).size !== memberCount ||
       derived.players.some(
         (player) =>
           player.participantId === undefined ||
           !own.some((actor) => actor.participantId === player.participantId)
       ) ||
-      new Set(derived.players.map((player) => player.player)).size !== 5
+      new Set(derived.players.map((player) => player.player)).size !== memberCount
     )
       throw new Error('invalid-context')
-    if (batch.profileToken) {
-      if (!/^[A-Za-z0-9_-]{32}$/.test(batch.profileToken)) throw new Error('invalid-context')
+    const profileToken = batch.profileToken
+    if (profileToken) {
+      if (!/^[A-Za-z0-9_-]{32}$/.test(profileToken)) throw new Error('invalid-context')
       result.profiles = derived.players.map((player) => {
         const actor = own.find((actor) => actor.participantId === player.participantId)!
         return {
           player: player.player,
-          identity: createHash('sha256')
-            .update(JSON.stringify([batch.profileToken, task.serverId, actor.puuid]))
-            .digest('hex'),
+          identity: profileIconIdentity(profileToken, task.serverId, actor.puuid),
           profileIconId: actor.profileIconId
         }
       })
@@ -248,13 +249,25 @@ export async function projectPublishedIdentity(
         }
       })
     }
-    for (const member of batch.members) {
-      if (!member.puuid || member.serverId !== task.serverId) continue
-      const actor = own.find((actor) => actor.puuid === member.puuid)
+    const accountsBySlot = new Map<number, Set<string>>()
+    for (const { slot, serverId, puuid } of batch.members) {
+      if (serverId !== task.serverId) continue
+      // An unresolved configured account is not proof that the member was absent.
+      if (!puuid) throw new Error('invalid-context')
+      const accounts = accountsBySlot.get(slot) ?? new Set<string>()
+      accounts.add(puuid)
+      accountsBySlot.set(slot, accounts)
+    }
+    for (const [slot, accounts] of accountsBySlot) {
+      const present = actors.filter((actor) => accounts.has(actor.puuid))
+      // Never treat two accounts of the same member (even across sides) as a
+      // single appearance, or choose which of the two accounts to attribute.
+      if (present.length > 1) throw new Error('invalid-context')
+      const [actor] = present
+      const onOwnTeam = actor?.teamId === (derived.side === 'Blue' ? 100 : 200)
       const player =
-        actor && derived.players.find((player) => player.participantId === actor.participantId)
-      if (player)
-        result.members.push({ memberId: `member-slot-${member.slot}`, player: player.player })
+        onOwnTeam && derived.players.find((player) => player.participantId === actor.participantId)
+      if (player) result.members.push({ memberId: `member-slot-${slot}`, player: player.player })
     }
     if (new Set(result.members.map((member) => member.player)).size !== result.members.length)
       throw new Error('invalid-context')
@@ -270,7 +283,11 @@ export async function projectPublishedIdentityBatch(
   batch: PublishedIdentityBatch,
   boundary: () => void = () => {}
 ): Promise<PublishedIdentityGame[]> {
-  if (!isAbsolute(batch.dataRoot) || batch.tasks.length > 25 || batch.members.length > 20)
+  if (
+    !isAbsolute(batch.dataRoot) ||
+    batch.tasks.length > 25 ||
+    batch.members.length > 20 * (1 + MAX_MEMBER_ANALYSIS_ALTERNATE_ACCOUNTS)
+  )
     throw new Error('invalid-context')
   let database: DatabaseSync | null = null
   if (batch.verifyFacts || batch.tasks.some((task) => !task.identityFacts)) {

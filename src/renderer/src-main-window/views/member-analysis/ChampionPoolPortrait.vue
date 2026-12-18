@@ -22,12 +22,12 @@
       </svg>
     </span>
     <span class="pool-hero-name">{{ name }}</span>
-    <strong class="pool-win-rate">{{ Math.round(row.winRate * 100) }}%</strong>
-    <span class="pool-record"
-      ><span>{{ uiText('poolWins', { count: row.wins }) }}/</span><wbr /><span>{{
-        uiText('poolTotalGames', { count: row.games })
-      }}</span></span
-    >
+    <strong class="pool-win-rate" :class="winRateClass(row.winRate)">{{
+      formatMetric(row.winRate, 'pct')
+    }}</strong>
+    <span class="pool-record">{{
+      uiText('analysisDisplayWinsLosses', { wins: row.wins, losses: row.games - row.wins })
+    }}</span>
   </button>
 </template>
 <script setup lang="ts">
@@ -36,6 +36,7 @@ import ChampionIcon from '@renderer-shared/components/widgets/ChampionIcon.vue'
 import type { ChampionAggregate } from './analytics'
 import { formatMetric } from './metric-defs'
 import { uiText } from './ui-text'
+import { winRateClass } from './visualization'
 const props = defineProps<{ row: ChampionAggregate; name: string; championId: number }>()
 defineEmits<{ open: [event: MouseEvent] }>()
 const ringShare = computed(() => {
@@ -56,7 +57,7 @@ const ringShare = computed(() => {
   background: transparent;
   font: inherit;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--ma-radius-control);
   cursor: pointer;
 }
 .pool-hero:hover {
@@ -75,10 +76,10 @@ const ringShare = computed(() => {
 }
 .pool-icon {
   position: absolute;
-  top: 6px;
-  left: 6px;
-  width: 36px;
-  height: 36px;
+  top: calc((48px - var(--ma-champion-size-tile)) / 2);
+  left: calc((48px - var(--ma-champion-size-tile)) / 2);
+  width: var(--ma-champion-size-tile);
+  height: var(--ma-champion-size-tile);
 }
 .pool-portrait svg {
   position: absolute;
@@ -107,11 +108,12 @@ const ringShare = computed(() => {
   font-size: 12px;
   line-height: 16px;
   min-height: 32px;
-  overflow-wrap: anywhere;
+  /* Wrap at word boundaries; only a word wider than the tile is broken. */
+  overflow-wrap: break-word;
 }
 .pool-win-rate {
   padding-top: 3px;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.25;
 }
@@ -119,9 +121,6 @@ const ringShare = computed(() => {
   font-size: 12px;
   line-height: 1.5;
   color: var(--ma-muted);
-  overflow-wrap: anywhere;
-}
-.pool-record > span {
-  white-space: nowrap;
+  overflow-wrap: break-word;
 }
 </style>

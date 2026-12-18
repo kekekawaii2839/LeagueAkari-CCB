@@ -93,7 +93,7 @@ export function synergyDifferenceDomain(edges: SynergyAggregate[]): number {
 // Suppress a signed zero after display rounding, without changing the underlying score.
 export function formatSynergyDifference(value: number): string {
   if (!Number.isFinite(value)) return '—'
-  return Math.round(Math.abs(value) * 1000) === 0 ? '0.0' : formatSigned(value * 100, 1)
+  return Math.round(Math.abs(value) * 1000) === 0 ? '0' : formatSigned(value * 100, 1)
 }
 
 export type SharedHeroRow = {

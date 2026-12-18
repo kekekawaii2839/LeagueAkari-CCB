@@ -12,7 +12,7 @@
   >
     <component
       :is="embedded ? 'div' : NDrawerContent"
-      title="五排分析设置"
+      :title="uiText('settingsTitle')"
       closable
       :class="{ 'analysis-settings-embedded-content': embedded }"
     >
@@ -37,12 +37,13 @@
               </div>
             </NAlert>
           </div>
-          <SettingsSection title="五排分析">
-            <SettingsRow
-              label="启用五排分析"
-              label-description="关闭后停止更新，已保存的本地分析数据不会自动删除。"
-            >
-              <NSwitch size="small" v-model:value="draft.enabled" aria-label="启用五排分析" />
+          <SettingsSection :title="uiText('shellTitle')">
+            <SettingsRow :label="uiText('settingsEnableAnalysis')">
+              <NSwitch
+                size="small"
+                v-model:value="draft.enabled"
+                :aria-label="uiText('settingsEnableAnalysis')"
+              />
             </SettingsRow>
           </SettingsSection>
 
@@ -53,13 +54,10 @@
                 tabindex="-1"
                 class="settings-section-title settings-heading"
               >
-                采集范围
+                {{ uiText('settingsCollectionScope') }}
               </h3>
             </template>
-            <SettingsRow
-              :label="uiText('collectionCount')"
-              :label-description="uiText('collectionCountHelp')"
-            >
+            <SettingsRow :label="uiText('collectionCount')">
               <div class="member-analysis-settings__field" data-validation-key="historyDepth">
                 <NSelect
                   size="small"
@@ -82,17 +80,15 @@
                 </p>
               </div>
             </SettingsRow>
-            <SettingsRow
-              :label="uiText('historyQueryLimit')"
-              :label-description="uiText('historyQueryLimitHelp')"
-            >
+            <SettingsRow :label="uiText('historyQueryLimit')">
               <div class="member-analysis-settings__field" data-validation-key="scanLimitPerMember">
                 <NInputNumber
                   size="small"
                   :status="fieldError('scanLimitPerMember') ? 'error' : undefined"
                   v-model:value="draft.scanLimitPerMember"
-                  aria-label="每名成员最多查询场数"
-                  :input-props="validationInputProps('scanLimitPerMember')"
+                  :input-props="
+                    validationInputProps('scanLimitPerMember', uiText('historyQueryLimit'))
+                  "
                   @blur="touch('scanLimitPerMember')"
                   :min="100"
                   :max="5000"
@@ -107,14 +103,14 @@
                 </p>
               </div>
             </SettingsRow>
-            <SettingsRow label="比赛模式" :label-description="uiText('collectionModeHelp')">
+            <SettingsRow :label="uiText('settingsMatchMode')">
               <div class="member-analysis-settings__field" data-validation-key="historyTag">
                 <NSelect
                   size="small"
                   :status="fieldError('historyTag') ? 'error' : undefined"
                   v-model:value="draft.historyTag"
                   :options="historyTagOptions"
-                  aria-label="比赛模式"
+                  :aria-label="uiText('settingsMatchMode')"
                   :aria-invalid="Boolean(fieldError('historyTag'))"
                   :aria-describedby="fieldError('historyTag') ? errorId('historyTag') : undefined"
                   @blur="touch('historyTag')"
@@ -130,17 +126,18 @@
             </SettingsRow>
           </SettingsSection>
 
-          <SettingsSection title="存储与参考">
-            <SettingsRow label="本地存储软上限（GiB）">
+          <SettingsSection :title="uiText('settingsStorageAndReference')">
+            <SettingsRow :label="uiText('settingsStorageLimit')">
               <div class="member-analysis-settings__field" data-validation-key="storageLimitGiB">
                 <NInputNumber
                   size="small"
                   :status="fieldError('storageLimitGiB') ? 'error' : undefined"
-                  aria-label="本地存储软上限（GiB）"
                   v-model:value="draft.storageLimitGiB"
                   :min="1"
                   :max="1000"
-                  :input-props="validationInputProps('storageLimitGiB')"
+                  :input-props="
+                    validationInputProps('storageLimitGiB', uiText('settingsStorageLimit'))
+                  "
                   @blur="touch('storageLimitGiB')"
                 />
                 <p
@@ -153,13 +150,13 @@
               </div>
             </SettingsRow>
             <SettingsRow
-              label="OP.GG 公共参考数据"
+              :label="uiText('settingsPublicReference')"
               :label-description="uiText('publicReferenceHelp')"
             >
               <NSwitch
                 size="small"
                 v-model:value="draft.opggEnabled"
-                aria-label="OP.GG 公共参考数据"
+                :aria-label="uiText('settingsPublicReference')"
               />
             </SettingsRow>
           </SettingsSection>
@@ -171,16 +168,10 @@
                   uiText('experimentalPredictionLabel')
                 }}</span></template
               >
-              <template #labelDescription
-                ><span id="experimental-prediction-help">{{
-                  uiText('experimentalPredictionHelp')
-                }}</span></template
-              >
               <NSwitch
                 size="small"
                 v-model:value="draft.experimentalPredictionEnabled"
                 aria-labelledby="experimental-prediction-label"
-                aria-describedby="experimental-prediction-help"
                 :disabled="saving"
               />
             </SettingsRow>
@@ -190,16 +181,10 @@
                   uiText('lpTrendSettingLabel')
                 }}</span></template
               >
-              <template #labelDescription
-                ><span id="experimental-lp-trend-help">{{
-                  uiText('lpTrendSettingHelp')
-                }}</span></template
-              >
               <NSwitch
                 size="small"
                 v-model:value="draft.experimentalLpTrendEnabled"
                 aria-labelledby="experimental-lp-trend-label"
-                aria-describedby="experimental-lp-trend-help"
                 :disabled="saving"
               />
             </SettingsRow>
@@ -209,16 +194,10 @@
                   uiText('versionTrendSettingLabel')
                 }}</span></template
               >
-              <template #labelDescription
-                ><span id="experimental-version-trend-help">{{
-                  uiText('versionTrendSettingHelp')
-                }}</span></template
-              >
               <NSwitch
                 size="small"
                 v-model:value="draft.experimentalVersionTrendEnabled"
                 aria-labelledby="experimental-version-trend-label"
-                aria-describedby="experimental-version-trend-help"
                 :disabled="saving"
               />
             </SettingsRow>
@@ -228,27 +207,26 @@
             <SettingsSection>
               <template #header>
                 <div class="settings-member-header">
-                  <h3 class="settings-section-title settings-heading">固定成员列表</h3>
+                  <h3 class="settings-section-title settings-heading">
+                    {{ uiText('settingsMemberList') }}
+                  </h3>
                   <NButton
                     size="small"
                     :disabled="
                       sortingLocked || Boolean(draggedMember) || draft.members.length >= 20
                     "
                     @click="addMember"
-                    >添加成员</NButton
+                    >{{ uiText('settingsAddMember') }}</NButton
                   >
                 </div>
               </template>
               <div class="settings-section-content">
                 <div class="member-import" @dragover="allowImportDrop" @drop="dropImportFile">
-                  <p class="member-analysis-settings__description">
-                    {{ uiText('memberImportHelp') }}
-                  </p>
                   <NInput
                     size="small"
                     v-model:value="importServerId"
                     :disabled="sortingLocked"
-                    :aria-label="uiText('memberImportServer')"
+                    :input-props="{ 'aria-label': uiText('memberImportServer') }"
                     :placeholder="uiText('memberImportServer')"
                   />
                   <NInput
@@ -256,16 +234,24 @@
                     v-model:value="importText"
                     type="textarea"
                     :disabled="sortingLocked"
-                    :aria-label="uiText('memberImportInput')"
+                    :input-props="{ 'aria-label': uiText('memberImportInput') }"
                     :placeholder="uiText('memberImportInput')"
                     :autosize="{ minRows: 2, maxRows: 6 }"
                   />
-                  <NButton
-                    size="small"
-                    :disabled="sortingLocked || Boolean(draggedMember) || !importText.trim()"
-                    @click="importMembers(importText)"
-                    >{{ uiText('memberImportReplace') }}</NButton
-                  >
+                  <div class="member-import-actions">
+                    <NButton
+                      size="small"
+                      :disabled="sortingLocked || Boolean(draggedMember) || !importText.trim()"
+                      @click="importMembers(importText)"
+                      >{{ uiText('memberImportReplace') }}</NButton
+                    >
+                    <NButton
+                      size="small"
+                      :disabled="sortingLocked || Boolean(draggedMember) || !draft.members.length"
+                      @click="exportMembers"
+                      >{{ uiText('memberExport') }}</NButton
+                    >
+                  </div>
                   <p
                     v-if="importFeedback"
                     :class="
@@ -293,7 +279,7 @@
                 </div>
                 <span class="sr-only" role="status">{{ memberOrderFeedback }}</span>
                 <span :id="`${formId}-member-order-help`" class="sr-only">
-                  拖动调整成员顺序；键盘使用上、下方向键移动，Home 移至首位，End 移至末位。
+                  {{ uiText('settingsReorderHelp') }}
                 </span>
                 <TransitionGroup
                   name="member-order"
@@ -315,7 +301,12 @@
                       'member-drop-after': dropTarget === member && dropAfter
                     }"
                     role="group"
-                    :aria-label="`成员 ${index + 1}：${member.gameName}#${member.tagLine}`"
+                    :aria-label="
+                      uiText('settingsMemberRow', {
+                        position: index + 1,
+                        member: member.gameName + '#' + member.tagLine
+                      })
+                    "
                     @dragover="dragOverMember($event, member)"
                     @drop="dropMember($event, member)"
                     @keydown.esc="cancelMemberDrag($event)"
@@ -325,7 +316,11 @@
                       class="member-drag-handle"
                       :draggable="!sortingLocked"
                       :disabled="sortingLocked"
-                      :aria-label="`拖动排序成员 ${member.gameName}#${member.tagLine}`"
+                      :aria-label="
+                        uiText('settingsReorderMember', {
+                          member: member.gameName + '#' + member.tagLine
+                        })
+                      "
                       :aria-describedby="`${formId}-member-order-help`"
                       @dragstart="startMemberDrag($event, member)"
                       @dragend="cancelMemberDrag()"
@@ -344,9 +339,13 @@
                         :value="member[field.key]"
                         @update:value="updateMemberField(member, field.key, $event)"
                         :input-props="
-                          memberInputProps(member, draft.members.indexOf(member), field.key)
+                          memberInputProps(
+                            member,
+                            draft.members.indexOf(member),
+                            field.key,
+                            field.label
+                          )
                         "
-                        :aria-label="field.label"
                         :placeholder="field.placeholder"
                         :status="
                           fieldError(memberKey(draft.members.indexOf(member), field.key))
@@ -370,9 +369,108 @@
                         type="error"
                         :disabled="sortingLocked"
                         :aria-disabled="sortingLocked || Boolean(draggedMember)"
-                        :aria-label="`删除成员 ${member.gameName}#${member.tagLine}`"
+                        :aria-label="
+                          uiText('settingsDeleteMember', {
+                            member: member.gameName + '#' + member.tagLine
+                          })
+                        "
                         @click="removeMember(draft.members.indexOf(member))"
-                        >删除</NButton
+                        >{{ uiText('settingsRemove') }}</NButton
+                      >
+                    </div>
+                    <div class="member-alternate-accounts">
+                      <div
+                        v-for="(account, accountIndex) in member.alternateAccounts"
+                        :key="alternateRowKey(account)"
+                        class="member-alternate-account"
+                      >
+                        <div
+                          v-for="field in alternateFields"
+                          :key="field.key"
+                          :data-validation-key="
+                            alternateKey(draft.members.indexOf(member), accountIndex, field.key)
+                          "
+                          class="member-input-field"
+                        >
+                          <NInput
+                            size="small"
+                            :value="account[field.key]"
+                            :disabled="sortingLocked || Boolean(draggedMember)"
+                            :placeholder="uiText(field.placeholder)"
+                            :input-props="
+                              alternateInputProps(
+                                account,
+                                draft.members.indexOf(member),
+                                accountIndex,
+                                field.key,
+                                uiText(field.label)
+                              )
+                            "
+                            :status="
+                              fieldError(
+                                alternateKey(draft.members.indexOf(member), accountIndex, field.key)
+                              )
+                                ? 'error'
+                                : undefined
+                            "
+                            @update:value="updateAlternateField(account, field.key, $event)"
+                            @blur="
+                              touch(
+                                alternateKey(draft.members.indexOf(member), accountIndex, field.key)
+                              )
+                            "
+                          />
+                          <p
+                            v-if="
+                              fieldError(
+                                alternateKey(draft.members.indexOf(member), accountIndex, field.key)
+                              )
+                            "
+                            :id="
+                              errorId(
+                                alternateKey(draft.members.indexOf(member), accountIndex, field.key)
+                              )
+                            "
+                            class="settings-field-error"
+                          >
+                            {{
+                              fieldError(
+                                alternateKey(draft.members.indexOf(member), accountIndex, field.key)
+                              )
+                            }}
+                          </p>
+                        </div>
+                        <NButton
+                          size="small"
+                          quaternary
+                          type="error"
+                          :disabled="sortingLocked || Boolean(draggedMember)"
+                          :aria-label="
+                            uiText('settingsAlternateRemoveLabel', {
+                              account: account.gameName + '#' + account.tagLine
+                            })
+                          "
+                          @click="removeAlternateAccount(member, accountIndex)"
+                          >{{ uiText('settingsAlternateRemove') }}</NButton
+                        >
+                      </div>
+                      <NButton
+                        size="small"
+                        quaternary
+                        class="member-add-alternate"
+                        :disabled="
+                          sortingLocked ||
+                          Boolean(draggedMember) ||
+                          (member.alternateAccounts?.length ?? 0) >=
+                            MAX_MEMBER_ANALYSIS_ALTERNATE_ACCOUNTS
+                        "
+                        :aria-label="
+                          uiText('settingsAlternateAddLabel', {
+                            member: member.gameName + '#' + member.tagLine
+                          })
+                        "
+                        @click="addAlternateAccount(member)"
+                        >{{ uiText('settingsAlternateAdd') }}</NButton
                       >
                     </div>
                   </div>
@@ -381,18 +479,20 @@
             </SettingsSection>
           </section>
 
-          <SettingsSection title="本地数据清理">
-            <SettingsRow label="历史原始数据">
+          <SettingsSection :title="uiText('settingsCleanup')">
+            <SettingsRow :label="uiText('settingsRawHistory')">
               <template #labelDescription>
-                当前占用 {{ formatBytes(storageStatus?.totalBytes ?? 0) }}；软上限
                 {{
-                  formatBytes(
-                    storageStatus?.limitBytes ?? (draft.storageLimitGiB ?? 0) * 1024 ** 3
-                  )
-                }}。 不会自动删除数据；清理仅移除最旧的历史原始数据，并保留设置和当前分析结果。
+                  uiText('settingsCleanupHelp', {
+                    used: formatBytes(storageStatus?.totalBytes ?? 0),
+                    limit: formatBytes(
+                      storageStatus?.limitBytes ?? (draft.storageLimitGiB ?? 0) * 1024 ** 3
+                    )
+                  })
+                }}
               </template>
               <NButton size="small" :loading="cleaning" @click="$emit('preview-cleanup')">
-                预览清理
+                {{ uiText('settingsCleanupPreview') }}
               </NButton>
             </SettingsRow>
             <div
@@ -407,10 +507,12 @@
                 class="settings-feedback"
               >
                 <NAlert type="warning" :title="uiText('confirmCleanupTitle')">
-                  将清理 {{ cleanupPreview.gameCount }} 场最旧历史原始数据，预计释放
                   {{
-                    formatBytes(cleanupPreview.reclaimableBytes)
-                  }}。当前可查看的分析结果不会被删除。
+                    uiText('settingsCleanupSummary', {
+                      count: cleanupPreview.gameCount,
+                      size: formatBytes(cleanupPreview.reclaimableBytes)
+                    })
+                  }}
                   <NButton
                     class="member-analysis-storage__confirm"
                     size="small"
@@ -418,7 +520,7 @@
                     :loading="cleaning"
                     @click="$emit('confirm-cleanup', cleanupPreview.previewId)"
                   >
-                    确认清理
+                    {{ uiText('settingsCleanupConfirm') }}
                   </NButton>
                 </NAlert>
               </div>
@@ -432,7 +534,7 @@
             <span role="status">{{
               uiText('settingsIssueCount', { count: validationIssues.length })
             }}</span>
-            <NButton size="small" quaternary @click="showIssues">{{
+            <NButton size="small" quaternary @click="showIssues()">{{
               uiText('settingsShowIssues')
             }}</NButton>
           </div>
@@ -442,7 +544,7 @@
             :loading="saving"
             :disabled="!valid"
             @click="saveDraft"
-            >保存设置</NButton
+            >{{ uiText('settingsSave') }}</NButton
           >
         </div>
       </div>
@@ -478,12 +580,22 @@ import type {
   MemberAnalysisStorageStatus
 } from '@shared/shards/member-analysis'
 
-import { MemberAnalysisSettingsSchema } from '@shared/shards/member-analysis'
+import {
+  MAX_MEMBER_ANALYSIS_ALTERNATE_ACCOUNTS,
+  MemberAnalysisSettingsSchema
+} from '@shared/shards/member-analysis'
 
 import { parseRiotId } from './riot-id'
-import { MEMBER_IMPORT_MAX_BYTES, MemberImportError, parseMemberImport } from './member-import'
+import {
+  MEMBER_IMPORT_MAX_BYTES,
+  MemberImportError,
+  downloadMemberExport,
+  parseMemberImport
+} from './member-import'
 
 type Member = MemberAnalysisSettings['members'][number]
+type AlternateAccount = NonNullable<Member['alternateAccounts']>[number]
+type AlternateField = keyof AlternateAccount
 
 const props = defineProps<{
   show: boolean
@@ -507,7 +619,12 @@ const emit = defineEmits<{
 function cloneSettings(settings: MemberAnalysisSettings): MemberAnalysisSettings {
   return {
     enabled: settings.enabled,
-    members: settings.members.map((member) => ({ ...member })),
+    members: settings.members.map(({ alternateAccounts, ...member }) => ({
+      ...member,
+      ...(alternateAccounts?.length
+        ? { alternateAccounts: alternateAccounts.map((account) => ({ ...account })) }
+        : {})
+    })),
     historyDepth: settings.historyDepth,
     scanLimitPerMember: settings.scanLimitPerMember,
     historyTag: settings.historyTag,
@@ -603,7 +720,7 @@ watch(
   () => props.show,
   (show) => {
     if (!show) pendingSave.value = null
-    memberOrderFeedback.value = ''
+    movedMember.value = null
     confirmDiscard.value = false
     touched.value.clear()
     revealIssues.value = false
@@ -615,15 +732,25 @@ const touched = ref(new Set<string>())
 const revealIssues = ref(false)
 const collectionHeading = ref<HTMLElement | null>(null)
 type MemberField = 'serverId' | 'gameName' | 'tagLine'
-const memberFields: { key: MemberField; label: string; placeholder: string }[] = [
-  { key: 'serverId', label: '服务器 ID', placeholder: '服务器 ID' },
-  { key: 'gameName', label: '成员名称', placeholder: 'Riot ID（可粘贴 名称#Tag）' },
+const memberFields = computed<{ key: MemberField; label: string; placeholder: string }[]>(() => [
+  { key: 'serverId', label: uiText('settingsServerId'), placeholder: uiText('settingsServerId') },
+  {
+    key: 'gameName',
+    label: uiText('settingsMemberName'),
+    placeholder: uiText('settingsMemberRiotId')
+  },
   { key: 'tagLine', label: 'Tag', placeholder: 'Tag' }
-]
+])
 const memberKey = (index: number, field: MemberField) => 'member-' + index + '-' + field
+const alternateFields = [
+  { key: 'gameName', label: 'settingsAlternateName', placeholder: 'settingsMemberRiotId' },
+  { key: 'tagLine', label: 'settingsAlternateTag', placeholder: 'settingsAlternateTag' }
+] as const
+const alternateKey = (member: number, account: number, field: AlternateField) =>
+  `member-${member}-alternate-${account}-${field}`
 const errorId = (key: string) => formId + '-error-' + key
 const validationIssues = computed(() => {
-  const issues: { key: string; message: string }[] = []
+  const issues: { key: string; message: string; immediate?: boolean }[] = []
   if (draft.enabled && draft.members.length < 5)
     issues.push({
       key: 'members',
@@ -632,29 +759,49 @@ const validationIssues = computed(() => {
   const parsed = MemberAnalysisSettingsSchema.safeParse(draft)
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
-      const [field, index, memberField] = issue.path
+      const [field, index, memberField, accountIndex, accountField] = issue.path
+      if (field === 'members' && typeof index === 'number' && memberField === 'alternateAccounts') {
+        issues.push({
+          key: alternateKey(
+            index,
+            typeof accountIndex === 'number' ? accountIndex : 0,
+            accountField === 'tagLine' ? 'tagLine' : 'gameName'
+          ),
+          immediate: issue.code === 'custom',
+          message: uiText(
+            issue.code === 'custom'
+              ? 'settingsAlternateDuplicate'
+              : accountField === 'tagLine'
+                ? 'settingsTagInvalid'
+                : 'settingsNameInvalid'
+          )
+        })
+        continue
+      }
       const key =
         field === 'members' && typeof index === 'number' && memberField
           ? memberKey(index, memberField as MemberField)
           : String(field)
       const messageKey =
-        field === 'members' && memberField
-          ? memberField === 'serverId'
-            ? 'settingsServerInvalid'
-            : memberField === 'gameName'
-              ? 'settingsNameInvalid'
-              : 'settingsTagInvalid'
-          : field === 'scanLimitPerMember'
-            ? 'settingsScanInteger'
-            : field === 'storageLimitGiB'
-              ? 'settingsStorageInvalid'
-              : field === 'historyDepth'
-                ? 'settingsHistoryInvalid'
-                : field === 'historyTag'
-                  ? 'settingsModeRequired'
-                  : 'settingsFieldInvalid'
+        field === 'members' && issue.code === 'custom'
+          ? 'settingsAlternateDuplicate'
+          : field === 'members' && memberField
+            ? memberField === 'serverId'
+              ? 'settingsServerInvalid'
+              : memberField === 'gameName'
+                ? 'settingsNameInvalid'
+                : 'settingsTagInvalid'
+            : field === 'scanLimitPerMember'
+              ? 'settingsScanInteger'
+              : field === 'storageLimitGiB'
+                ? 'settingsStorageInvalid'
+                : field === 'historyDepth'
+                  ? 'settingsHistoryInvalid'
+                  : field === 'historyTag'
+                    ? 'settingsModeRequired'
+                    : 'settingsFieldInvalid'
       if (!issues.some((existing) => existing.key === key))
-        issues.push({ key, message: uiText(messageKey) })
+        issues.push({ key, message: uiText(messageKey), immediate: issue.code === 'custom' })
     }
   }
   return issues
@@ -664,24 +811,41 @@ function touch(key: string) {
   touched.value.add(key)
 }
 function fieldError(key: string) {
-  return revealIssues.value || touched.value.has(key)
-    ? (validationIssues.value.find((issue) => issue.key === key)?.message ?? '')
+  const issue = validationIssues.value.find((issue) => issue.key === key)
+  return issue && (issue.immediate || revealIssues.value || touched.value.has(key))
+    ? issue.message
     : ''
 }
-function validationInputProps(key: string) {
+function validationInputProps(key: string, label: string) {
   const error = fieldError(key)
-  return { 'aria-invalid': Boolean(error), 'aria-describedby': error ? errorId(key) : undefined }
-}
-function memberInputProps(member: Member, index: number, field: MemberField) {
   return {
-    ...validationInputProps(memberKey(index, field)),
+    'aria-label': label,
+    'aria-invalid': Boolean(error),
+    'aria-describedby': error ? errorId(key) : undefined
+  }
+}
+function memberInputProps(member: Member, index: number, field: MemberField, label: string) {
+  return {
+    ...validationInputProps(memberKey(index, field), label),
     ...(field === 'gameName' ? riotIdInputProps(member) : {})
   }
 }
-async function showIssues() {
+function alternateInputProps(
+  account: AlternateAccount,
+  memberIndex: number,
+  accountIndex: number,
+  field: AlternateField,
+  label: string
+) {
+  return {
+    ...validationInputProps(alternateKey(memberIndex, accountIndex, field), label),
+    ...(field === 'gameName' ? riotIdInputProps(account) : {})
+  }
+}
+async function showIssues(include: (key: string) => boolean = () => true) {
   revealIssues.value = true
   await nextTick()
-  const key = validationIssues.value[0]?.key
+  const key = validationIssues.value.find((issue) => include(issue.key))?.key
   if (!key) return
   const root = memberList.value?.closest('.member-analysis-settings')
   const field = root?.querySelector<HTMLElement>('[data-validation-key="' + key + '"]')
@@ -717,13 +881,13 @@ const historyTagOptions = computed(() =>
     )
     .filter((group) => group.type !== 'group' || group.children?.length)
 )
-const historyOptions: { label: string; value: number | 'all' }[] = [
-  20, 50, 100, 200, 500, 1000
-].map((value) => ({
-  label: uiText('collectionRecent', { count: value }),
-  value
-}))
-historyOptions.push({ label: uiText('collectionAll'), value: 'all' })
+const historyOptions = computed<{ label: string; value: number | 'all' }[]>(() => [
+  ...[20, 50, 100, 200, 500, 1000].map((value) => ({
+    label: uiText('collectionRecent', { count: value }),
+    value
+  })),
+  { label: uiText('collectionAll'), value: 'all' }
+])
 const memberList = ref<HTMLElement | null>(null)
 // Draft-only keys follow the whole member object through edits and reordering.
 // They are never persisted or used as player identities or historical slots.
@@ -737,7 +901,20 @@ function memberRowKey(member: Member) {
   }
   return key
 }
-const memberOrderFeedback = ref('')
+const alternateRowKeys = new WeakMap<AlternateAccount, number>()
+let nextAlternateRowKey = 0
+function alternateRowKey(account: AlternateAccount) {
+  let key = alternateRowKeys.get(account)
+  if (key === undefined) {
+    key = ++nextAlternateRowKey
+    alternateRowKeys.set(account, key)
+  }
+  return key
+}
+const movedMember = ref<{ member: string; position: number } | null>(null)
+const memberOrderFeedback = computed(() =>
+  movedMember.value ? uiText('settingsMemberMoved', movedMember.value) : ''
+)
 const draggedMember = ref<Member | null>(null)
 const dropTarget = ref<Member | null>(null)
 const dropAfter = ref(false)
@@ -842,7 +1019,7 @@ async function dropMember(event: DragEvent, member?: Member) {
   cancelMemberDrag()
   draft.members.splice(0, draft.members.length, ...order)
   touched.value.clear()
-  memberOrderFeedback.value = `${source.gameName}#${source.tagLine} 已移至第 ${target + 1} 位`
+  movedMember.value = { member: source.gameName + '#' + source.tagLine, position: target + 1 }
   await focusMemberHandle(source)
 }
 function moveMemberByKey(event: KeyboardEvent, member: Member) {
@@ -877,7 +1054,7 @@ async function moveMember(index: number, target: number) {
   draft.members.splice(index, 1)
   draft.members.splice(target, 0, member)
   touched.value.clear()
-  memberOrderFeedback.value = `${member.gameName}#${member.tagLine} 已移至第 ${target + 1} 位`
+  movedMember.value = { member: member.gameName + '#' + member.tagLine, position: target + 1 }
   await focusMemberHandle(member)
 }
 async function focusMemberHandle(member: Member) {
@@ -889,7 +1066,7 @@ async function focusMemberHandle(member: Member) {
 }
 async function addMember() {
   if (sortingLocked.value || draggedMember.value || draft.members.length >= 20) return
-  memberOrderFeedback.value = ''
+  movedMember.value = null
   draft.members.push({ serverId: '', gameName: '', tagLine: '' })
   await nextTick()
   memberList.value
@@ -898,7 +1075,7 @@ async function addMember() {
 }
 async function removeMember(index: number) {
   if (sortingLocked.value || draggedMember.value) return
-  memberOrderFeedback.value = ''
+  movedMember.value = null
   draft.members.splice(index, 1)
   touched.value.clear()
   await nextTick()
@@ -906,9 +1083,54 @@ async function removeMember(index: number) {
   rows?.[Math.min(index, rows.length - 1)]?.querySelector<HTMLInputElement>('input')?.focus()
 }
 
+async function addAlternateAccount(member: Member) {
+  if (
+    sortingLocked.value ||
+    draggedMember.value ||
+    (member.alternateAccounts?.length ?? 0) >= MAX_MEMBER_ANALYSIS_ALTERNATE_ACCOUNTS
+  )
+    return
+  member.alternateAccounts ??= []
+  member.alternateAccounts.push({ gameName: '', tagLine: '' })
+  const key = alternateKey(
+    draft.members.indexOf(member),
+    member.alternateAccounts.length - 1,
+    'gameName'
+  )
+  await nextTick()
+  memberList.value?.querySelector<HTMLInputElement>(`[data-validation-key="${key}"] input`)?.focus()
+}
+
+async function removeAlternateAccount(member: Member, index: number) {
+  if (sortingLocked.value || draggedMember.value || !member.alternateAccounts) return
+  member.alternateAccounts.splice(index, 1)
+  if (!member.alternateAccounts.length) delete member.alternateAccounts
+  await nextTick()
+  const row = memberList.value?.querySelector<HTMLElement>(
+    `[data-member-row="${memberRowKey(member)}"]`
+  )
+  const key = alternateKey(
+    draft.members.indexOf(member),
+    Math.min(index, (member.alternateAccounts?.length ?? 0) - 1),
+    'gameName'
+  )
+  const target =
+    row?.querySelector<HTMLInputElement>(`[data-validation-key="${key}"] input`) ??
+    row?.querySelector<HTMLButtonElement>('.member-add-alternate')
+  target?.focus()
+}
+
 const importText = ref('')
 const importServerId = ref(props.settings.members[0]?.serverId ?? '')
-const importFeedback = ref('')
+const importFeedbackMessage = ref<{
+  key: Parameters<typeof uiText>[0]
+  values?: Record<string, unknown>
+} | null>(null)
+const importFeedback = computed(() =>
+  importFeedbackMessage.value
+    ? uiText(importFeedbackMessage.value.key, importFeedbackMessage.value.values)
+    : ''
+)
 const importFailed = ref(false)
 let importGeneration = 0
 watch(
@@ -916,7 +1138,7 @@ watch(
   () => {
     importGeneration++
     importText.value = ''
-    importFeedback.value = ''
+    importFeedbackMessage.value = null
     importServerId.value = draft.members[0]?.serverId ?? ''
   }
 )
@@ -931,7 +1153,7 @@ function importMembers(text: string) {
     touched.value.clear()
     revealIssues.value = false
     importFailed.value = false
-    importFeedback.value = uiText('memberImportSuccess', { count: members.length })
+    importFeedbackMessage.value = { key: 'memberImportSuccess', values: { count: members.length } }
   } catch (error) {
     importFailed.value = true
     const issue = error instanceof MemberImportError ? error.issue : 'file'
@@ -944,10 +1166,21 @@ function importMembers(text: string) {
       duplicate: 'memberImportErrorDuplicate',
       file: 'memberImportErrorFile'
     } as const
-    importFeedback.value = uiText(keys[issue], {
-      row: error instanceof MemberImportError ? error.row : 0
-    })
+    importFeedbackMessage.value = {
+      key: keys[issue],
+      values: { row: error instanceof MemberImportError ? error.row : 0 }
+    }
   }
+}
+// Exports the list as shown, saved or not; an incomplete row is pointed out like on save.
+function exportMembers() {
+  if (sortingLocked.value || draggedMember.value || !draft.members.length) return
+  const parsed = MemberAnalysisSettingsSchema.shape.members.safeParse(draft.members)
+  if (!parsed.success) {
+    void showIssues((key) => key.startsWith('member-'))
+    return
+  }
+  downloadMemberExport(parsed.data)
 }
 function allowImportDrop(event: DragEvent) {
   if (!Array.from(event.dataTransfer?.types ?? []).includes('Files')) return
@@ -966,7 +1199,7 @@ async function dropImportFile(event: DragEvent) {
     files[0].size > MEMBER_IMPORT_MAX_BYTES
   ) {
     importFailed.value = true
-    importFeedback.value = uiText('memberImportErrorFile')
+    importFeedbackMessage.value = { key: 'memberImportErrorFile' }
     return
   }
   const generation = ++importGeneration
@@ -978,7 +1211,7 @@ async function dropImportFile(event: DragEvent) {
   } catch {
     if (generation !== importGeneration) return
     importFailed.value = true
-    importFeedback.value = uiText('memberImportErrorFile')
+    importFeedbackMessage.value = { key: 'memberImportErrorFile' }
   }
 }
 function updateMemberField(member: Member, field: MemberField, value: string) {
@@ -992,7 +1225,13 @@ function updateMemberField(member: Member, field: MemberField, value: string) {
   member[field] = value
 }
 
-function riotIdInputProps(member: Member) {
+function updateAlternateField(account: AlternateAccount, field: AlternateField, value: string) {
+  const parsed = field === 'gameName' ? parseRiotId(value) : null
+  if (parsed) Object.assign(account, parsed)
+  else account[field] = value
+}
+
+function riotIdInputProps(member: AlternateAccount) {
   return {
     onPaste: (event: ClipboardEvent) => {
       const parsed = parseRiotId(event.clipboardData?.getData('text/plain') ?? '')
@@ -1022,6 +1261,11 @@ function formatBytes(value: number) {
 }
 .member-import > .n-input {
   width: 100%;
+}
+.member-import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .member-analysis-settings {
@@ -1074,6 +1318,20 @@ function formatBytes(value: number) {
   position: relative;
   margin-top: 8px;
 }
+.member-alternate-accounts {
+  grid-column: 2 / -1;
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  min-width: 0;
+}
+.member-alternate-account {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(54px, 26%) auto;
+  align-items: start;
+  gap: 8px;
+  width: 100%;
+}
 .member-analysis-storage__confirm {
   margin-top: 8px;
 }
@@ -1113,7 +1371,7 @@ function formatBytes(value: number) {
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--ma-radius-control);
   background: transparent;
   color: var(--la-color-text-primary);
   font: inherit;

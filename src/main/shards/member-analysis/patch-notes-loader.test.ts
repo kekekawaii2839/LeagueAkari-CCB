@@ -20,7 +20,7 @@ afterEach(async () => {
 })
 const html = `<h1>Patch 26.1 Notes</h1><h2>Champions</h2><h3>Synthetic Hero</h3><h4>Q</h4><ul><li>Damage 10 &rArr; 12</li></ul><h2>Items</h2><h3>Synthetic Item</h3><li>Cost 100 &rArr; 90</li><h2>System</h2><h3>Minions</h3><li>Spawn time 30 &rArr; 25</li><h2>ARAM</h2><h3>Not SR</h3><li>Do not include</li><script>alert('no')</script>`
 describe('fixed official patch notes adapter', () => {
-  test.each([2, 3, 4, 5, 6])(
+  test.each([2, 3, 4, 5, 6, 7, 8])(
     'refreshes v%s cache automatically and retains it as stale if offline',
     async (parserVersion) => {
       const directory = await root()
@@ -44,7 +44,7 @@ describe('fixed official patch notes adapter', () => {
       const fetch = vi.fn(async () => html)
       const current = await new PatchNotesLoader(directory, fetch, () => 3000).read('16.1')
       expect(fetch).toHaveBeenCalled()
-      expect(current.parserVersion).toBe(7)
+      expect(current.parserVersion).toBe(9)
     }
   )
   test('maps every client 15/16 patch to official annual names including seasonal exceptions', () => {

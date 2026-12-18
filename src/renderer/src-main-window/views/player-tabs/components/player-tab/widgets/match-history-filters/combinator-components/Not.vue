@@ -12,6 +12,7 @@
 
       <div class="flex gap-1">
         <NDropdown
+          v-bind="dropdownProps"
           trigger="click"
           :options="combinators"
           size="small"
@@ -40,7 +41,13 @@
       v-else
       class="flex h-16 items-center justify-center rounded border border-dashed border-black/20 dark:border-white/20"
     >
-      <NDropdown trigger="click" :options="combinators" size="small" @select="handleAddNode">
+      <NDropdown
+        v-bind="dropdownProps"
+        trigger="click"
+        :options="combinators"
+        size="small"
+        @select="handleAddNode"
+      >
         <NButton tertiary size="tiny" type="primary">
           <template #icon>
             <NIcon size="14"><Add20Regular /></NIcon>
@@ -62,7 +69,7 @@ import { useMatchHistoryFilterEditor } from '../context'
 import CombinatorComp from '../CombinatorComp.vue'
 import { NotCombinator } from '../combinator-nodes'
 import { getScope } from '../combinator-runtime'
-import { createCombinatorDropdownOptions, createCombinatorNode } from '../registry'
+import { useCombinatorEditorRegistry } from '../registry'
 
 const { t } = useTranslation()
 
@@ -71,6 +78,8 @@ const { nodeId } = defineProps<{
 }>()
 
 const { nodeMap, addNodeAndUpdateNode, deleteNode } = useMatchHistoryFilterEditor()
+const { dropdownProps, createCombinatorDropdownOptions, createCombinatorNode } =
+  useCombinatorEditorRegistry()
 
 const node = computed(() => nodeMap.value[nodeId] as NotCombinator)
 

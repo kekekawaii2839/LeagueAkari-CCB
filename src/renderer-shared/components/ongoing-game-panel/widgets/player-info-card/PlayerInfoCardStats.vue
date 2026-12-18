@@ -7,10 +7,10 @@
             v-if="analysis"
             class="flex-1 text-center text-[13px] font-bold"
             :class="{
-              'text-green-700 dark:text-green-300': analysis.winLoss.cherry.winRate >= 0.53,
+              'text-green-800 dark:text-green-300': analysis.winLoss.cherry.winRate >= 0.53,
               'text-black/80 dark:text-white/80':
                 analysis.winLoss.cherry.winRate > 0.47 && analysis.winLoss.cherry.winRate < 0.53,
-              'text-red-700 dark:text-red-400': analysis.winLoss.cherry.winRate <= 0.47
+              'text-red-700 dark:text-red-300': analysis.winLoss.cherry.winRate <= 0.47
             }"
           >
             {{ (analysis.winLoss.cherry.winRate * 100).toFixed() }}%
@@ -53,10 +53,10 @@
             v-if="analysis"
             class="flex-1 text-center text-[13px] font-bold"
             :class="{
-              'text-green-700 dark:text-green-300': analysis.winLoss.all.winRate >= 0.53,
+              'text-green-800 dark:text-green-300': analysis.winLoss.all.winRate >= 0.53,
               'text-black/80 dark:text-white/80':
                 analysis.winLoss.all.winRate > 0.47 && analysis.winLoss.all.winRate < 0.53,
-              'text-red-700 dark:text-red-400': analysis.winLoss.all.winRate <= 0.47
+              'text-red-700 dark:text-red-300': analysis.winLoss.all.winRate <= 0.47
             }"
           >
             {{ (analysis.winLoss.all.winRate * 100).toFixed() }}%
@@ -90,9 +90,9 @@
           v-if="analysis"
           class="flex-1 text-center text-[13px] font-bold"
           :class="{
-            'text-green-700 dark:text-green-300': kdaIqr === 'over',
+            'text-green-800 dark:text-green-300': kdaIqr === 'over',
             'text-black/80 dark:text-white/80': kdaIqr === null || kdaIqr === undefined,
-            'text-red-700 dark:text-red-400': kdaIqr === 'below'
+            'text-red-700 dark:text-red-300': kdaIqr === 'below'
           }"
         >
           {{ analysis.summary.avgKda.toFixed(2) }}

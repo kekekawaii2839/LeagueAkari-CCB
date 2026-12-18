@@ -56,7 +56,8 @@ vi.mock('./useMemberMatchDetails', () => ({
     load: vi.fn()
   })
 }))
-vi.mock('naive-ui', () => ({
+vi.mock('naive-ui', async (importOriginal) => ({
+  NPagination: (await importOriginal<typeof import('naive-ui')>()).NPagination,
   useThemeVars: () =>
     computed(() => ({
       textColor2: 'currentColor',
@@ -66,7 +67,6 @@ vi.mock('naive-ui', () => ({
       opacityDisabled: '0.5',
       cubicBezierEaseInOut: 'ease'
     })),
-  NPagination: () => null,
   NIcon: (_: unknown, { slots }: { slots: Record<string, Function> }) => slots.default?.(),
   NTooltip: (_: unknown, { slots }: { slots: Record<string, Function> }) => [
     slots.trigger?.(),
@@ -77,7 +77,10 @@ vi.mock('naive-ui', () => ({
     slots.default?.()
   ],
   NButton: (props: Record<string, unknown>, { slots }: { slots: Record<string, Function> }) =>
-    h('button', props, [slots.default?.(), slots.icon?.()])
+    h('button', props, [slots.default?.(), slots.icon?.()]),
+  NAlert: (props: Record<string, unknown>, { slots }: { slots: Record<string, Function> }) =>
+    h('div', { role: props.role ?? 'alert' }, slots.default?.()),
+  NSpin: () => null
 }))
 
 function game(): MemberAnalysisGame {
@@ -115,9 +118,15 @@ function game(): MemberAnalysisGame {
     }
   } as MemberAnalysisGame
 }
+function renderView(active = false) {
+  const app = createSSRApp({ render: () => h(MatchesView, { active }) })
+  // The real NPagination collects its CSS through css-render's SSR context instead of `document`.
+  app.provide('@css-render/vue3-ssr', { styles: [], ids: new Set() })
+  return renderToString(app)
+}
 async function render(value: MemberAnalysisGame, active = false) {
   fixture.games = [value]
-  return renderToString(createSSRApp({ render: () => h(MatchesView, { active }) }))
+  return renderView(active)
 }
 
 describe('compact per-match opponent ranks', () => {
@@ -132,7 +141,7 @@ describe('compact per-match opponent ranks', () => {
     const store = fixture.store as any
     store.overviewGeneration = 2
     try {
-      let html = await renderToString(createSSRApp({ render: () => h(MatchesView) }))
+      let html = await renderView()
       expect(html.match(/<article\b/g)).toHaveLength(25)
       expect(html).toContain('共 500 场')
       store.matchListScope = {
@@ -142,19 +151,31 @@ describe('compact per-match opponent ranks', () => {
         source: 'Synthetic support',
         gameIds: [1, 26, 500]
       }
-      html = await renderToString(createSSRApp({ render: () => h(MatchesView) }))
+      html = await renderView()
       expect(html.match(/<article\b/g)).toHaveLength(3)
       expect(html).toContain('data-match-id="500"')
       expect(html).toContain('Synthetic support')
       store.overviewGeneration = 3
-      html = await renderToString(createSSRApp({ render: () => h(MatchesView) }))
+      html = await renderView()
       expect(html).not.toContain('<article')
-      expect(html).toContain('分析数据已更新')
+      expect(html).toContain('数据已更新，这组对局已失效')
     } finally {
       delete store.matchListScope
       delete store.overviewGeneration
     }
   })
+  test.each([
+    [100, '1234'],
+    [175, '1234567']
+  ])(
+    'lists every page of a %i-match sample instead of folding one behind an ellipsis',
+    async (count, pages) => {
+      fixture.games = Array.from({ length: count }, (_, i) => ({ ...game(), gameId: i + 1 }))
+      const html = await renderView()
+      const pagination = html.slice(html.indexOf(`共 ${count} 场`), html.indexOf('<article'))
+      expect(pagination.replace(/<[^>]*>/g, '').replace(/\s+/g, '')).toBe(`共${count}场${pages}`)
+    }
+  )
   test.each(['ready', 'error', 'empty', 'feature-disabled'])(
     'navigation during a reload uses the readable state: %s',
     async (state) => {
@@ -201,7 +222,7 @@ describe('compact per-match opponent ranks', () => {
     const value = game()
     delete value.opponentRanks
     const html = await render(value)
-    expect(html).toContain('本局十人摘要不可用')
+    expect(html).toContain('无法加载本局玩家')
     expect(html).not.toContain('可用 0/5')
     expect(html).not.toContain('黄金 IV')
   })

@@ -11,6 +11,8 @@ import { MemberAnalysisPipeline } from './pipeline'
 const roots: string[] = []
 afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))
 
+const noRankWork = { loadRanks: async () => [] }
+
 const settings = {
   enabled: true,
   members: [{ serverId: 'TEST', gameName: 'Alpha', tagLine: 'TEST' }],
@@ -38,15 +40,23 @@ function createRepository() {
 }
 
 describe('member analysis refresh pipeline', () => {
-  test('rank collection has its own label and never moves collection progress backwards', async () => {
+  test('overlaps rank collection and analysis, then waits for both before publishing', async () => {
     const jobs: { progress: number; message: string }[] = []
+    let finishRanks: (() => void) | undefined
+    const rankSnapshot = { gameId: 17 }
     const collector = {
-      collect: vi.fn(
-        async (options: { onProgress: (done: number, total: number, phase: string) => void }) => {
-          options.onProgress(10, 10, 'loading-details')
-          options.onProgress(1, 10, 'loading-opponent-ranks')
-          options.onProgress(10, 10, 'loading-opponent-ranks')
-          return { items: [], memberErrors: 0, rankSnapshots: [] }
+      collectRaw: vi.fn(async () => ({ items: [], memberErrors: 0, rankTargets: [] })),
+      loadRanks: vi.fn(
+        async (
+          _targets: unknown,
+          _signal: AbortSignal,
+          onProgress: (done: number, total: number, phase: string) => void
+        ) => {
+          onProgress(1, 10, 'loading-opponent-ranks')
+          await new Promise<void>((resolve) => {
+            finishRanks = resolve
+          })
+          return [rankSnapshot]
         }
       )
     }
@@ -54,33 +64,102 @@ describe('member analysis refresh pipeline', () => {
       writeJobManifest: vi.fn(() => ({})),
       publishStagingAsync: vi.fn(async () => {})
     }
+    let finishWorker: (() => void) | undefined
     const worker = {
       available: true,
-      run: vi.fn(async () => ({ type: 'result', status: 'failed' }))
+      run: vi.fn(async (_args: string[], onMessage: (message: unknown) => void) => {
+        onMessage({ type: 'progress', processed: 10, total: 10 })
+        await new Promise<void>((resolve) => {
+          finishWorker = resolve
+        })
+        return { type: 'result', status: 'completed' }
+      })
     }
     const pipeline = new MemberAnalysisPipeline(
       collector as any,
       repository as any,
       worker as any,
       settings,
-      (job) => {
-        jobs.push({ progress: job.progress, message: job.message })
-      }
+      (job) => jobs.push(job)
     )
     pipeline.start()
+    await waitFor(() => Boolean(finishWorker && finishRanks))
+    expect(repository.publishStagingAsync).not.toHaveBeenCalled()
+    finishWorker!()
+    await waitFor(() => pipeline.get()?.message === 'opponent-ranks 1/10')
+    expect(repository.publishStagingAsync).not.toHaveBeenCalled()
+    expect(jobs.map((job) => job.progress)).toEqual(
+      jobs.map((job) => job.progress).sort((a, b) => a - b)
+    )
+    finishRanks!()
+    await waitFor(() => pipeline.get()?.status === 'completed')
+    expect(repository.publishStagingAsync).toHaveBeenCalledWith([rankSnapshot], expect.anything())
+  })
+
+  test('aborts and drains rank collection after a worker failure before accepting another job', async () => {
+    let releaseRanks!: () => void
+    let rankSignal!: AbortSignal
+    const collector = {
+      collectRaw: async () => ({ items: [], memberErrors: 0, rankTargets: [] }),
+      loadRanks: async (_targets: unknown, signal: AbortSignal) => {
+        rankSignal = signal
+        await new Promise<void>((resolve) => {
+          releaseRanks = resolve
+        })
+        signal.throwIfAborted()
+      }
+    }
+    const repository = { writeJobManifest: () => ({}), publishStagingAsync: vi.fn() }
+    const worker = { run: async () => ({ type: 'result', status: 'failed' }) }
+    const pipeline = new MemberAnalysisPipeline(
+      collector as any,
+      repository as any,
+      worker as any,
+      settings
+    )
+    pipeline.start()
+    await waitFor(() => rankSignal?.aborted)
+    expect(() => pipeline.start()).toThrow('job already running')
+    releaseRanks()
     await waitFor(() => pipeline.get()?.status === 'failed')
-    const collecting = jobs.filter((job) => /collecting|opponent-ranks/.test(job.message))
-    expect(collecting).toHaveLength(4)
-    ;[0.02, 0.4, 0.405, 0.45].forEach((expected, index) => {
-      expect(collecting[index].progress).toBeCloseTo(expected, 8)
-      if (index > 0)
-        expect(collecting[index].progress).toBeGreaterThanOrEqual(collecting[index - 1].progress)
-    })
-    expect(collecting[2].message).toBe('opponent-ranks 1/10')
+    expect(pipeline.get()?.error?.diagnostic).toBe('worker-failed')
+    expect(repository.publishStagingAsync).not.toHaveBeenCalled()
+  })
+
+  test('stops and drains the worker when rank collection fails, preserving the collection diagnostic', async () => {
+    let finishWorker!: () => void
+    const collector = {
+      collectRaw: async () => ({ items: [], memberErrors: 0, rankTargets: [] }),
+      loadRanks: async () => {
+        throw new Error('synthetic rank failure')
+      }
+    }
+    const repository = { writeJobManifest: () => ({}), publishStagingAsync: vi.fn() }
+    const worker = {
+      run: async () => {
+        await new Promise<void>((resolve) => {
+          finishWorker = resolve
+        })
+        return { type: 'result', status: 'cancelled' }
+      },
+      cancel: vi.fn()
+    }
+    const pipeline = new MemberAnalysisPipeline(
+      collector as any,
+      repository as any,
+      worker as any,
+      settings
+    )
+    pipeline.start()
+    await waitFor(() => worker.cancel.mock.calls.length > 0)
+    expect(() => pipeline.start()).toThrow('job already running')
+    finishWorker()
+    await waitFor(() => pipeline.get()?.status === 'failed')
+    expect(pipeline.get()?.error?.diagnostic).toBe('collection-failed')
     expect(repository.publishStagingAsync).not.toHaveBeenCalled()
   })
   test('does not publish an unsuccessful worker result or expose raw failure details', async () => {
-    const collector = { collect: vi.fn(async () => ({ items: [], memberErrors: 0 })) }
+    const collector = { collectRaw: vi.fn(async () => ({ items: [], memberErrors: 0 })) }
     const repository = {
       writeJobManifest: vi.fn(() => ({})),
       publishStagingAsync: vi.fn(async () => {})
@@ -90,7 +169,7 @@ describe('member analysis refresh pipeline', () => {
       run: vi.fn(async () => ({ type: 'result', status: 'failed', message: 'private path' }))
     }
     const pipeline = new MemberAnalysisPipeline(
-      collector as any,
+      { ...noRankWork, ...collector } as any,
       repository as any,
       worker as any,
       settings
@@ -105,7 +184,7 @@ describe('member analysis refresh pipeline', () => {
     const mutable = { ...settings, members: settings.members.map((member) => ({ ...member })) }
     let rejectCollection!: (reason: unknown) => void
     const collector = {
-      collect: vi.fn(
+      collectRaw: vi.fn(
         (_options: { members: typeof settings.members }) =>
           new Promise((_, reject) => {
             rejectCollection = reject
@@ -115,14 +194,14 @@ describe('member analysis refresh pipeline', () => {
     const repository = { writeJobManifest: vi.fn(), publishStagingAsync: vi.fn(async () => {}) }
     const worker = { available: true, dispose: vi.fn(async () => {}) }
     const pipeline = new MemberAnalysisPipeline(
-      collector as any,
+      { ...noRankWork, ...collector } as any,
       repository as any,
       worker as any,
       mutable
     )
     pipeline.start()
     mutable.members[0].gameName = 'Changed'
-    expect(collector.collect.mock.calls[0][0].members[0].gameName).toBe('Alpha')
+    expect(collector.collectRaw.mock.calls[0][0].members[0].gameName).toBe('Alpha')
     let disposed = false
     const dispose = pipeline.dispose().then(() => {
       disposed = true
@@ -138,7 +217,7 @@ describe('member analysis refresh pipeline', () => {
     const repository = createRepository()
     const item = repository.storeRaw('TEST', 1, 420, 'abc', {}, {})
     const collector = {
-      collect: vi.fn(async () => ({ items: [item], changed: [], skipped: 3, memberErrors: 0 }))
+      collectRaw: vi.fn(async () => ({ items: [item], changed: [], skipped: 3, memberErrors: 0 }))
     }
     const worker = {
       available: true,
@@ -154,7 +233,7 @@ describe('member analysis refresh pipeline', () => {
       })
     }
     const pipeline = new MemberAnalysisPipeline(
-      collector as any,
+      { ...noRankWork, ...collector } as any,
       repository,
       worker as any,
       settings
@@ -170,7 +249,12 @@ describe('member analysis refresh pipeline', () => {
     const repository = createRepository()
     const item = repository.storeRaw('TEST', 1, 420, 'abc', {}, {})
     const collector = {
-      collect: vi.fn(async () => ({ items: [item], changed: [item], skipped: 0, memberErrors: 0 }))
+      collectRaw: vi.fn(async () => ({
+        items: [item],
+        changed: [item],
+        skipped: 0,
+        memberErrors: 0
+      }))
     }
     const worker = {
       available: true,
@@ -186,7 +270,7 @@ describe('member analysis refresh pipeline', () => {
       })
     }
     const pipeline = new MemberAnalysisPipeline(
-      collector as any,
+      { ...noRankWork, ...collector } as any,
       repository,
       worker as any,
       settings
@@ -202,7 +286,12 @@ describe('member analysis refresh pipeline', () => {
     const repository = createRepository()
     const item = repository.storeRaw('TEST', 1, 420, 'abc', {}, {})
     const collector = {
-      collect: vi.fn(async () => ({ items: [item], changed: [item], skipped: 0, memberErrors: 0 }))
+      collectRaw: vi.fn(async () => ({
+        items: [item],
+        changed: [item],
+        skipped: 0,
+        memberErrors: 0
+      }))
     }
     const worker = {
       available: true,
@@ -218,10 +307,15 @@ describe('member analysis refresh pipeline', () => {
         return { type: 'result', status: 'completed' }
       })
     }
-    const pipeline = new MemberAnalysisPipeline(collector as any, repository, worker as any, {
-      ...settings,
-      opggEnabled: true
-    })
+    const pipeline = new MemberAnalysisPipeline(
+      { ...noRankWork, ...collector } as any,
+      repository,
+      worker as any,
+      {
+        ...settings,
+        opggEnabled: true
+      }
+    )
     const started = pipeline.start()
     await waitFor(() => pipeline.get(started.jobId)?.status === 'completed')
     expect(worker.run).toHaveBeenCalledOnce()
@@ -238,11 +332,11 @@ describe('member analysis refresh pipeline', () => {
     repository.publishStaging()
     const before = readFileSync(repository.currentAnalysisPath)
     const collector = {
-      collect: vi.fn(async () => ({ items: [], changed: [], skipped: 0, memberErrors: 1 }))
+      collectRaw: vi.fn(async () => ({ items: [], changed: [], skipped: 0, memberErrors: 1 }))
     }
     const worker = { available: true, run: vi.fn(), cancel: vi.fn(), dispose: vi.fn() }
     const pipeline = new MemberAnalysisPipeline(
-      collector as any,
+      { ...noRankWork, ...collector } as any,
       repository,
       worker as any,
       settings
@@ -264,7 +358,7 @@ describe('member analysis refresh pipeline', () => {
     repository.publishStaging()
     const before = readFileSync(repository.currentAnalysisPath)
     const collector = {
-      collect: vi.fn(
+      collectRaw: vi.fn(
         ({ signal }: { signal: AbortSignal }) =>
           new Promise((_, reject) =>
             signal.addEventListener('abort', () => reject(signal.reason), { once: true })
@@ -273,7 +367,7 @@ describe('member analysis refresh pipeline', () => {
     }
     const worker = { available: true, run: vi.fn(), cancel: vi.fn(), dispose: vi.fn() }
     const pipeline = new MemberAnalysisPipeline(
-      collector as any,
+      { ...noRankWork, ...collector } as any,
       repository,
       worker as any,
       settings
@@ -289,7 +383,7 @@ describe('member analysis refresh pipeline', () => {
 })
 
 test('required summary failure is safe, never publishes, and does not leak into the next job', async () => {
-  const collector = { collect: vi.fn(async () => ({ items: [], memberErrors: 0 })) }
+  const collector = { collectRaw: vi.fn(async () => ({ items: [], memberErrors: 0 })) }
   const repository = {
     writeJobManifest: vi.fn(() => ({})),
     publishStagingAsync: vi.fn(async () => {})
@@ -312,7 +406,7 @@ test('required summary failure is safe, never publishes, and does not leak into 
     )
   }
   const pipeline = new MemberAnalysisPipeline(
-    collector as any,
+    { ...noRankWork, ...collector } as any,
     repository as any,
     worker as any,
     settings
@@ -350,7 +444,7 @@ test.each([
       }
     }
     const pipeline = new MemberAnalysisPipeline(
-      { collect: async () => ({ items: [], memberErrors: 0 }) } as any,
+      { ...noRankWork, collectRaw: async () => ({ items: [], memberErrors: 0 }) } as any,
       repository as any,
       { available: true, run: async () => ({ type: 'result', status: 'completed' }) } as any,
       settings
@@ -413,7 +507,7 @@ test('identity verification remains cancellable and drains before a cancelled jo
     dispose: async () => {}
   }
   const pipeline = new MemberAnalysisPipeline(
-    { collect: async () => ({ items: [], memberErrors: 0 }) } as any,
+    { ...noRankWork, collectRaw: async () => ({ items: [], memberErrors: 0 }) } as any,
     repository as any,
     worker as any,
     settings
@@ -451,7 +545,7 @@ test('successful verification enters non-cancellable commit only via onCommit', 
     dispose: async () => {}
   }
   pipeline = new MemberAnalysisPipeline(
-    { collect: async () => ({ items: [], memberErrors: 0 }) } as any,
+    { ...noRankWork, collectRaw: async () => ({ items: [], memberErrors: 0 }) } as any,
     repository as any,
     worker as any,
     settings
@@ -463,14 +557,14 @@ test('successful verification enters non-cancellable commit only via onCommit', 
 })
 
 test('member resolution failure keeps the unresolved count without starting the worker', async () => {
-  const collector = { collect: vi.fn(async () => ({ items: [], memberErrors: 3 })) }
+  const collector = { collectRaw: vi.fn(async () => ({ items: [], memberErrors: 3 })) }
   const repository = {
     writeJobManifest: vi.fn(() => ({})),
     publishStagingAsync: vi.fn(async () => {})
   }
   const worker = { available: true, run: vi.fn(), cancel: vi.fn(), dispose: vi.fn() }
   const pipeline = new MemberAnalysisPipeline(
-    collector as any,
+    { ...noRankWork, ...collector } as any,
     repository as any,
     worker as any,
     settings

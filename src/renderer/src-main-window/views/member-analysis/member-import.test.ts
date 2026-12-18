@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { MemberImportError, parseMemberImport } from './member-import'
+import { MemberImportError, parseMemberImport, serializeMemberExport } from './member-import'
 import { parseRiotId } from './riot-id'
 
 const member = { serverId: 'SYNTHETIC', gameName: 'Example', tagLine: 'TESTONLY' }
@@ -41,6 +41,39 @@ describe('member import', () => {
       'limit'
     )
     expect(issue('a'.repeat(256 * 1024 + 1))).toBe('limit')
+  })
+  test('exported lists import back unchanged, alternate accounts included', () => {
+    const members = [
+      { ...member, alternateAccounts: [{ gameName: 'Alt', tagLine: 'TESTONLY' }] },
+      { serverId: 'OTHER', gameName: 'Second', tagLine: 'TAG' }
+    ]
+    expect(parseMemberImport(serializeMemberExport(members), '')).toEqual(members)
+    expect(
+      parseMemberImport(
+        JSON.stringify([{ ...member, alternateAccounts: ['Alt#TESTONLY', { riotId: 'B#TAG' }] }]),
+        ''
+      )
+    ).toEqual([
+      {
+        ...member,
+        alternateAccounts: [
+          { gameName: 'Alt', tagLine: 'TESTONLY' },
+          { gameName: 'B', tagLine: 'TAG' }
+        ]
+      }
+    ])
+  })
+  test('rejects invalid or duplicate alternate accounts', () => {
+    const json = (alternateAccounts: unknown, extra: unknown[] = []) =>
+      JSON.stringify([{ ...member, alternateAccounts }, ...extra])
+    expect(issue(json('Alt#TESTONLY'))).toBe('member')
+    expect(issue(json(['MissingTag']))).toBe('member')
+    expect(issue(json(['Example#testonly']))).toBe('duplicate')
+    expect(
+      issue(
+        json(['Alt#TESTONLY'], [{ serverId: 'SYNTHETIC', gameName: 'alt', tagLine: 'testonly' }])
+      )
+    ).toBe('duplicate')
   })
   test('normalizes clipboard characters but rejects multiple IDs in a single field', () => {
     expect(parseRiotId('\u200bExample ＃ TESTONLY\ufeff')).toEqual({

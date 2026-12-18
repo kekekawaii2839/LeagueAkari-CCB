@@ -6,8 +6,10 @@ import {
 } from '@shared/shards/member-analysis/native-metrics'
 
 import { aggregateRoles } from './analytics'
-import { memberRoleEvidenceGames } from './evidence-selection'
-import type { ScatterMetric } from './scatter-analysis'
+import { type MemberRoleEvidenceMetric, memberRoleEvidenceGames } from './evidence-selection'
+import { memberMetricKnown, memberMetricValue } from './member-metric-values'
+import { type ScatterMetric, isAddedScatterMetric } from './scatter-analysis'
+import { signalMeans, summarizeSignals } from './signal-metrics'
 import { comparePatch, parsePatch } from './version-trend/domain'
 
 /** Current filtered/windowed population only. Build suffixes belong to the same
@@ -43,17 +45,34 @@ export function patchScatterRows(
           ])
         ) as Record<NativeMetric, number | null>
         const support = (key: ScatterMetric) =>
-          (nativeMetricKeys as readonly string[]).includes(key)
-            ? aggregateNativeMetric(population, key as NativeMetric, row.player, row.role)
-                .validGames
-            : memberRoleEvidenceGames(population, {
-                player: row.player,
-                role: row.role,
-                metric: key as Exclude<ScatterMetric, NativeMetric>
-              }).length
-        return {
+          isAddedScatterMetric(key)
+            ? population.filter((game) => memberMetricKnown(game, row.player, row.role, key)).length
+            : (nativeMetricKeys as readonly string[]).includes(key)
+              ? aggregateNativeMetric(population, key as NativeMetric, row.player, row.role)
+                  .validGames
+              : memberRoleEvidenceGames(population, {
+                  player: row.player,
+                  role: row.role,
+                  metric: key as MemberRoleEvidenceMetric
+                }).length
+        // Values the member table does not hold: jungle, whole-team and event metrics.
+        const added = Object.fromEntries(
+          [xMetric, yMetric]
+            .filter((key) => isAddedScatterMetric(key) && !(key in row))
+            .map((key) => [key, memberMetricValue(population, row.player, row.role, key)])
+        )
+        const values = {
           ...row,
           ...native,
+          ...signalMeans(
+            summarizeSignals(
+              population.flatMap((game) =>
+                game.players.filter(
+                  (entry) => entry.player === row.player && entry.role === row.role
+                )
+              )
+            )
+          ),
           patch,
           validX: support(xMetric),
           validY: support(yMetric),
@@ -63,6 +82,7 @@ export function patchScatterRows(
           champion: '',
           result: ''
         }
+        return Object.assign(values, added) as typeof values & Record<string, unknown>
       })
     )
 }

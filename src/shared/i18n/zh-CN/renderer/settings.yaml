@@ -1,6 +1,6 @@
 settings:
   memberAnalysis:
-    title: 五排分析
+    title: 组排分析
   modal:
     title: 设置
   commandPalette:
@@ -122,6 +122,10 @@ settings:
           none: 无
           system: 系统材质
           systemUnsupported: 系统材质 (不支持)
+      featureIntro:
+        label: 功能介绍
+        description: 关闭设置后显示首次打开时的总览，各页面的功能介绍也会再显示一次
+        action: 重新显示
     lcConnection:
       title: LCU 连接
       autoConnect:
@@ -274,7 +278,7 @@ settings:
         showAverageEnemyMissingPingsTag:
           label: 场均敌方消失信号数
         showAverageVisionScoreTag:
-          label: 场均分均视野
+          label: 分均视野得分
         showAkariScoreTag:
           label: Akari Score
         showAverageKillDamageEfficiencyTag:

@@ -383,7 +383,7 @@ toolkit:
             label: Avg Solo Kills
             description: Average solo kills; requires the SGP data source
           avgVisionScore:
-            label: Average Vision Score per Minute
+            label: Vision score / min
             description: Average of per-match vision scores per minute across valid matches
           avgChampionDamage:
             label: Damage

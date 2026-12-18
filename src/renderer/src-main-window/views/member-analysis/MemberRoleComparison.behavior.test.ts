@@ -19,10 +19,11 @@ import EvidenceMatchAction from './EvidenceMatchAction.vue'
 import MemberRoleView from './MemberRoleView.vue'
 import ChampionPoolPopover from './ChampionPoolPopover.vue'
 import { aggregateChampions } from './analytics'
-import { roleMetricMeta } from './metric-defs'
+import { metricHelp, metricName } from './metrics'
 import type { MatchEvidenceSelection } from './evidence-selection'
 import { uiText } from './ui-text'
 import { i18next } from '@renderer-shared/i18n'
+import I18nextVue from 'i18next-vue'
 const leagueFixture = vi.hoisted(() => ({
   gameData: null as {
     champions: Record<string, { id: number; alias: string; name: string }>
@@ -55,7 +56,10 @@ vi.mock('./MemberProfileAvatar.vue', () => ({
   default: (props: any) => h('profile-avatar', props)
 }))
 vi.mock('./WinRateInterval.vue', () => ({ default: (props: any) => h('rate-interval', props) }))
-vi.mock('./LaneGankWindowBars.vue', () => ({ default: (props: any) => h('gank-bars', props) }))
+vi.mock('./LaneGankWindowBars.vue', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./LaneGankWindowBars.vue')>()),
+  default: (props: any) => h('gank-bars', props)
+}))
 vi.mock('./components/MemberAnalysisSegments.vue', () => ({
   default: {
     props: ['modelValue', 'options', 'ariaLabel', 'ariaControls'],
@@ -70,6 +74,14 @@ vi.mock('./components/MemberAnalysisSegments.vue', () => ({
   }
 }))
 vi.mock('./MetricHelp.vue', () => ({ default: (props: any) => h('metric-help', props) }))
+// The shared empty state renders its sentence and action as plain nodes here.
+vi.mock('./components/MemberAnalysisEmpty.vue', () => ({
+  default: (props: any) =>
+    h('state-empty', props, [
+      props.text,
+      props.action ? h('button', { onClick: props.onAction }, props.action) : null
+    ])
+}))
 vi.mock('@renderer-shared/components/widgets/ChampionIcon.vue', () => ({ default: () => null }))
 
 // Compile the actual SFC template for a synthetic Vue host (no native window,
@@ -256,6 +268,7 @@ function harness(games: MemberAnalysisGame[], shared = false, fullRole = false, 
             : h(MemberRoleComparison)
   })
   app.use(pinia)
+  app.use(I18nextVue, { i18next })
   app.provide(ssrContextKey, { modules: new Set() })
   app.mount(root)
   const all = (): Node[] => {
@@ -265,6 +278,82 @@ function harness(games: MemberAnalysisGame[], shared = false, fullRole = false, 
   const evidence = () => all().find((n) => n.type === 'button' && n.props.size === 'small')!
   return { app, store, all, evidence, sharedProps, fullRoleProps }
 }
+// The page has three segmented controls: chart lane, table metric group and table lane.
+const segmentsNamed = (key: string) => (n: Node) =>
+  n.type === 'member-segments' && n.props.ariaLabel === uiText(key)
+const isRoleSegments = segmentsNamed('roleCompareRole')
+const isGroupSegments = segmentsNamed('roleFullMetrics')
+const isTableRoleSegments = segmentsNamed('roleTableSelectRole')
+// The metric picker's rows, without its group headings.
+type OfferedMetric = { value: string; label: string; disabled?: boolean }
+const offered = (select: Node): OfferedMetric[] =>
+  select.props.options.flatMap((option: OfferedMetric & { children?: OfferedMetric[] }) =>
+    option.children ? option.children : [option]
+  )
+
+test('member name hover shows primary and alternate IDs with counts for the selected role and side', async () => {
+  const primary = game(900001, 0, null)
+  const alternate = game(900002, -500, 0)
+  alternate.side = 'Red'
+  alternate.players[0].accountRiotId = 'Synthetic Alt#TEST_ONLY'
+  const offRole = game(900003, 0, null)
+  offRole.players[0].role = 'MIDDLE'
+  offRole.players[0].accountRiotId = 'Synthetic Alt#TEST_ONLY'
+  const f = harness([primary, alternate, offRole], false, true)
+  f.store.settings = {
+    members: [
+      {
+        serverId: 'TEST',
+        gameName: 'Synthetic A',
+        tagLine: 'TEST_ONLY',
+        alternateAccounts: [
+          { gameName: 'Synthetic Alt', tagLine: 'TEST_ONLY' },
+          { gameName: 'Synthetic Unplayed', tagLine: 'TEST_ONLY' }
+        ]
+      }
+    ]
+  } as NonNullable<typeof f.store.settings>
+  const name = () =>
+    f
+      .all()
+      .find(
+        (item) => item.type === 'span' && item.props['aria-label'] === primary.players[0].player
+      )!
+  const accountRows = () =>
+    f
+      .all()
+      .filter((item) => item.type === 'li')
+      .map((item) => item.children.map((part) => part.text))
+  try {
+    await nextTick()
+    expect(accountRows()).toEqual([])
+    name().props.onMouseenter()
+    await nextTick()
+    expect(accountRows()).toEqual([
+      ['Synthetic A#TEST_ONLY', '1 场'],
+      ['Synthetic Alt#TEST_ONLY', '1 场'],
+      ['Synthetic Unplayed#TEST_ONLY', '0 场']
+    ])
+    f.store.analysisSide = 'Red'
+    await nextTick()
+    name().props.onFocus()
+    await nextTick()
+    expect(accountRows()).toContainEqual(['Synthetic Alt#TEST_ONLY', '1 场'])
+    expect(accountRows()).toContainEqual(['Synthetic A#TEST_ONLY', '0 场'])
+    await i18next.changeLanguage('en')
+    await nextTick()
+    expect(accountRows()).toContainEqual(['Synthetic Alt#TEST_ONLY', '1 game'])
+    f.store.overview!.accountBindingsOutdated = true
+    await nextTick()
+    expect(accountRows()).toEqual([
+      ['Synthetic A#TEST_ONLY', '0 games'],
+      ['Synthetic Alt#TEST_ONLY', '1 game']
+    ])
+  } finally {
+    f.app.unmount()
+    await i18next.changeLanguage('zh-CN')
+  }
+})
 
 test('member chart retains identity and metrics without an expansion control', async () => {
   const f = harness([game(900001, 0, null), game(900002, -500, 0)])
@@ -282,13 +371,12 @@ test('member chart retains identity and metrics without an expansion control', a
         .join(' ')
     ).not.toContain('↗')
     const selector = f.all().find((n) => n.type === 'select')!
-    expect(selector.props.options).toEqual(
+    expect(offered(selector)).toEqual(
       expect.arrayContaining([
-        { value: 'gd15', label: roleMetricMeta.gd15.label },
-        { value: 'kp', label: roleMetricMeta.kp.label }
+        expect.objectContaining({ value: 'gd15', label: '对位经济差@15' }),
+        expect.objectContaining({ value: 'kp', label: '参团率' })
       ])
     )
-    expect(selector.props.options).toHaveLength(24)
     selector.props['onUpdate:value']('kp')
     await nextTick()
     expect(f.store.matchNavigation).toBeNull()
@@ -298,7 +386,35 @@ test('member chart retains identity and metrics without an expansion control', a
   }
 })
 
-test('comparison units appear once in the existing help without an exposed toolbar unit', async () => {
+test('role comparison translates the mounted metric, labels and counts without resetting selection', async () => {
+  const f = harness([game(900001, 100, 0.5)])
+  const select = () => f.all().find((n) => n.type === 'select')!
+  const total = () =>
+    f.all().find((n) => n.props.role === 'img' && n.props['data-series'] === '合计')!
+  try {
+    select().props['onUpdate:value']('kp')
+    await nextTick()
+    expect(offered(select())).toContainEqual(
+      expect.objectContaining({ value: 'kp', label: '参团率' })
+    )
+    expect(total().props['aria-label']).toContain('参团率 50.0%，1 场')
+    await i18next.changeLanguage('en')
+    await nextTick()
+    expect(select().props.value).toBe('kp')
+    expect(offered(select())).toContainEqual(
+      expect.objectContaining({ value: 'kp', label: 'Kill participation' })
+    )
+    expect(total().props['aria-label']).toBe(
+      'Synthetic A, Total, Kill participation: 50.0%, 1 game'
+    )
+    expect(f.all().find((n) => n.type === 'metric-help')?.props.definition).toContain('team kills')
+  } finally {
+    f.app.unmount()
+    await i18next.changeLanguage('zh-CN')
+  }
+})
+
+test('every comparison metric explains itself once in the existing help, units only there', async () => {
   const f = harness([game(900065, 100, 0.5)])
   try {
     const select = () => f.all().find((n) => n.type === 'select')!
@@ -308,20 +424,95 @@ test('comparison units appear once in the existing help without an exposed toolb
         .all()
         .map((n) => n.text)
         .join(' ')
-    for (const { value } of select().props.options) {
+    const metrics = offered(select())
+    expect(metrics).toHaveLength(112)
+    for (const { value } of metrics) {
       select().props['onUpdate:value'](value)
       await nextTick()
-      const meta = roleMetricMeta[value]
-      const expected = [meta.description ?? meta.label, meta.unit ? `（${meta.unit}）` : '']
-        .filter(Boolean)
-        .join(' · ')
-      expect(help().props.definition).toBe(expected)
-      if (meta.unit) {
-        expect(help().props.definition.split(`（${meta.unit}）`)).toHaveLength(2)
-        expect(text()).not.toContain(`（${meta.unit}）`)
+      expect(select().props.value).toBe(value)
+      expect(help().props.definition).toBe(metricHelp(value))
+      if (value === 'gd15' || value === 'gpm') {
+        expect(help().props.definition).toContain('金币')
+        expect(text()).not.toContain('金币')
       }
-      if (value === 'gd15' || value === 'gpm') expect(text()).not.toContain('金币')
     }
+  } finally {
+    f.app.unmount()
+  }
+})
+
+test('a metric chosen under its old name still loads as the same metric', async () => {
+  const f = harness([game(900080, 100, 0.5)])
+  try {
+    const select = () => f.all().find((n) => n.type === 'select')!
+    for (const [old, current] of [
+      ['member:kp', 'kp'],
+      ['player:gd15', 'gd15'],
+      ['jungle:dragonsPG', 'teamDragonsPG'],
+      ['gold20Diff', 'gold20'],
+      ['dragon15Diff', 'dragon15']
+    ]) {
+      select().props['onUpdate:value'](old)
+      await nextTick()
+      expect(select().props.value).toBe(current)
+    }
+    // Something no page ever offered leaves the choice as it was.
+    select().props['onUpdate:value']('nonsense')
+    await nextTick()
+    expect(select().props.value).toBe('dragon15')
+  } finally {
+    f.app.unmount()
+  }
+})
+
+test('lane-dependent metrics grey by lane, and gank deaths on 打野 read 「—」', async () => {
+  const top = game(900081, 100, 0.5)
+  const jungle = game(900082, 100, 0.5)
+  jungle.players[0].role = 'JUNGLE'
+  const f = harness([top, jungle])
+  const select = () => f.all().find((n) => n.type === 'select')!
+  const grey = () =>
+    offered(select())
+      .filter((option) => option.disabled)
+      .map((option) => option.value)
+  try {
+    expect(grey()).toContain('redStartRate')
+    expect(grey()).not.toContain('laneGankBefore3')
+    select().props['onUpdate:value']('laneGankBefore3')
+    await nextTick()
+    f.all().find(isRoleSegments)!.props['onUpdate:modelValue']('JUNGLE')
+    await nextTick()
+    expect(grey()).toContain('laneGankBefore3')
+    expect(grey()).not.toContain('redStartRate')
+    const labels = f
+      .all()
+      .filter((n) => n.props.role === 'img')
+      .map((n) => String(n.props['aria-label']))
+    expect(labels.length).toBeGreaterThan(0)
+    expect(labels.every((label) => label.includes('—，0 场'))).toBe(true)
+  } finally {
+    f.app.unmount()
+  }
+})
+
+test('a whole-team metric reads the member’s own matches on each side', async () => {
+  const blue = game(900083, 100, 0.5)
+  const red = { ...game(900084, 100, 0.5), side: 'Red' as const, duration: 2400 }
+  const f = harness([blue, red])
+  try {
+    f.all()
+      .find((n) => n.type === 'select')!
+      .props['onUpdate:value']('gameDuration')
+    await nextTick()
+    const label = (series: string) =>
+      String(
+        f.all().find((n) => n.props.role === 'img' && n.props['data-series'] === series)!.props[
+          'aria-label'
+        ]
+      )
+    expect(label('合计')).toContain('35:00，2 场')
+    expect(label('蓝方')).toContain('30:00，1 场')
+    expect(label('红方')).toContain('40:00，1 场')
   } finally {
     f.app.unmount()
   }
@@ -474,7 +665,7 @@ test('hidden duplicate is rejected with nearby feedback, not expanded or scoped'
     await nextTick()
     expect(f.store.matchNavigation).toBeNull()
     expect(f.store.matchListScope).toBeNull()
-    expect(f.all().find((n) => n.props.role === 'status')?.text).toContain('歧义')
+    expect(f.all().find((n) => n.props.role === 'status')?.text).toContain('无法打开这些对局')
   } finally {
     f.app.unmount()
   }
@@ -504,10 +695,11 @@ test('publication and role changes do not revive removed chart member details', 
     expect(f.all().some((n) => n.props['aria-controls'] || n.props.class === 'member-detail')).toBe(
       false
     )
-    f.all()
-      .find((n) => n.type === 'button' && n.props['aria-pressed'] === false)!
-      .props.onClick()
+    const roles = f.all().find(isRoleSegments)!
+    expect(roles.props.modelValue).toBe('TOP')
+    roles.props['onUpdate:modelValue']('JUNGLE')
     await nextTick()
+    expect(f.all().find(isRoleSegments)!.props.modelValue).toBe('JUNGLE')
     expect(f.all().some((n) => n.props.role === 'status')).toBe(false)
     expect(f.store.matchNavigation).toBeNull()
   } finally {
@@ -641,9 +833,7 @@ test('role table names are plain text and gank event details remain without matc
           (n) => n.type === 'select' && ['核查指标', '核查边方'].includes(n.props['aria-label'])
         )
     expect(hasMetricNavigation()).toBe(false)
-    f.all()
-      .find((n) => n.type === 'member-segments')!
-      .props['onUpdate:modelValue']('gankDeaths')
+    f.all().find(isGroupSegments)!.props['onUpdate:modelValue']('gankDeaths')
     await nextTick()
     const eventSelector = f
       .all()
@@ -671,11 +861,10 @@ test('role table names are plain text and gank event details remain without matc
       descendants(eventTable)
         .filter((n) => n.type === 'th')
         .map(nameText)
-    ).toEqual(['日期 / 边方', '对局', '成员英雄', '分路', '时间', '敌方打野', '参与方式'])
+    ).toEqual(['日期 / 阵营', '成员英雄', '分路', '时间', '敌方打野', '参与方式'])
     const eventCells = () => descendants(eventTable).filter((n) => n.type === 'td')
     expect(eventCells().map(nameText)).toEqual([
       '2026-01-01 · 蓝方',
-      '尾号 900051',
       'Gwen',
       '上路',
       '3:00',
@@ -686,8 +875,8 @@ test('role table names are plain text and gank event details remain without matc
     expect(descendants(eventTable).filter((n) => n.type === 'position-icon')).toHaveLength(1)
     const canonicalEvents = JSON.stringify(games[0].laneGankDeaths)
     leagueFixture.gameData!.champions = {
-      gwen: { id: 887, alias: 'Gwen', name: '格温' },
-      vi: { id: 254, alias: 'Vi', name: '蔚' }
+      887: { id: 887, alias: 'Gwen', name: '格温' },
+      254: { id: 254, alias: 'Vi', name: '蔚' }
     }
     await nextTick()
     expect(
@@ -696,21 +885,21 @@ test('role table names are plain text and gank event details remain without matc
         .map((n) => n.text)
         .join(' ')
     ).toContain('格温')
-    expect(nameText(eventCells()[2])).toBe('格温')
-    expect(nameText(eventCells()[3])).toBe('上路')
+    expect(nameText(eventCells()[1])).toBe('格温')
+    expect(nameText(eventCells()[2])).toBe('上路')
     expect(
       f
         .all()
         .map((n) => n.text)
         .join(' ')
     ).toContain('蔚')
-    leagueFixture.gameData!.champions = { gwen: { id: 887, alias: 'Gwen', name: 'Gwen' } }
+    leagueFixture.gameData!.champions = { 887: { id: 887, alias: 'Gwen', name: 'Gwen' } }
     await nextTick()
     const fallbackText = f
       .all()
       .map((n) => n.text)
       .join(' ')
-    expect(nameText(eventCells()[2])).toBe('Gwen')
+    expect(nameText(eventCells()[1])).toBe('Gwen')
     expect(nameText(f.all().find((n) => n.props.class === 'gank-victim-role')!)).toBe('上路')
     expect(fallbackText).toContain('Vi')
     expect(JSON.stringify(games[0].laneGankDeaths)).toBe(canonicalEvents)
@@ -785,19 +974,20 @@ test('full metrics remain visible without a collapse control and preserve all fi
     expect(winRateCell.children[0].props.wins).toBe(1)
     const goldHelp = f
       .all()
-      .find((n) => n.type === 'metric-help' && n.props.label === roleMetricMeta.gd15.label)!
+      .find((n) => n.type === 'metric-help' && n.props.label === metricName('gd15'))!
     expect(goldHelp.props.definition).toContain('金币')
     const headerText = f
       .all()
       .filter((n) => n.props.class === 'metric-heading-name')
       .map((n) => n.text)
       .join(' ')
-    expect(headerText).toContain(roleMetricMeta.gd15.label.replace('（金币）', ''))
-    expect(headerText).not.toContain('（金币）')
-    const segments = f.all().find((n) => n.type === 'member-segments')!
+    expect(headerText).toContain(metricName('gd15'))
+    expect(headerText).not.toContain('金币')
+    const segments = f.all().find(isGroupSegments)!
     expect(segments.props.options.map((option: any) => option.value)).toEqual([
       'core',
       'combat',
+      'signals',
       'efficiency',
       'vision',
       'utility',
@@ -824,9 +1014,7 @@ test('full metrics remain visible without a collapse control and preserve all fi
       .all()
       .find((n) => n.type === 'metric-help' && n.props.label === uiText('roleGankWindows'))!
     expect(help).toBeDefined()
-    expect(help.props.definition).toBe(
-      keys.map((key) => roleMetricMeta[key].description).join('；')
-    )
+    expect(help.props.definition).toBe(uiText('roleGankWindowsHelp'))
     // Help has its own target rather than becoming a sort button or upper title.
     expect(help.parent!.type).toBe('div')
     expect(help.parent!.parent!.type).toBe('th')
@@ -838,10 +1026,7 @@ test('full metrics remain visible without a collapse control and preserve all fi
       const button = () =>
         f
           .all()
-          .find(
-            (n) =>
-              n.type === 'button' && n.props['aria-label']?.startsWith(roleMetricMeta[key].label)
-          )!
+          .find((n) => n.type === 'button' && n.props['aria-label']?.startsWith(metricName(key)))!
       button().props.onClick()
       await nextTick()
       expect(button().props['aria-pressed']).toBe(true)
@@ -876,7 +1061,7 @@ test('full metrics remain visible without a collapse control and preserve all fi
 test('role group selection uses shared segments and rejects unknown values while retaining state across inactive panes', async () => {
   const f = harness([game(900062, 0, 0)], false, true)
   try {
-    const segments = () => f.all().find((n) => n.type === 'member-segments')!
+    const segments = () => f.all().find(isGroupSegments)!
     expect(segments().props.modelValue).toBe('core')
     expect(segments().props.ariaControls).toBe('role-group-panel')
     for (const value of ['combat', 'gankDeaths', 'core', 'gankDeaths']) {
@@ -894,6 +1079,77 @@ test('role group selection uses shared segments and rejects unknown values while
     f.fullRoleProps.active = true
     await nextTick()
     expect(segments().props.modelValue).toBe('gankDeaths')
+  } finally {
+    f.app.unmount()
+  }
+})
+
+test('signal columns show per-game means without header help, in the selected role', async () => {
+  const top = game(970001, 0, 0)
+  const jungle = game(970002, 0, 0)
+  const secondTop = game(970003, 0, 0)
+  const partialTop = game(970004, 0, 0)
+  top.players[0].signalCounts = { allInPings: 8, pushPings: 0 }
+  top.players[0].pings = 20
+  top.players.push({
+    ...top.players[0],
+    player: 'Synthetic B#TEST_ONLY',
+    pings: null,
+    signalCounts: {}
+  })
+  secondTop.players[0].pings = 5
+  secondTop.players[0].signalCounts = { allInPings: 1 }
+  partialTop.players[0].signalCounts = { allInPings: 0 }
+  jungle.players[0].role = 'JUNGLE'
+  jungle.players[0].signalCounts = { allInPings: 42 }
+  const f = harness([top, jungle, secondTop, partialTop], false, true)
+  try {
+    const segments = f.all().find(isGroupSegments)!
+    const text = (n: Node): string => [n.text, ...n.children.map(text)].join('').trim()
+    const headers = () =>
+      f
+        .all()
+        .filter((n) => n.type === 'th' && n.props.scope === 'col')
+        .map(text)
+    const memberRows = () =>
+      f
+        .all()
+        .find((n) => n.type === 'tbody')!
+        .children.filter((n) => n.type === 'tr')
+        .map((row) => row.children.filter((cell) => cell.type === 'th' || cell.type === 'td'))
+    expect(segments.props.options).toEqual(
+      expect.arrayContaining([
+        { value: 'core', label: '核心表现' },
+        { value: 'combat', label: '击杀与死亡' },
+        { value: 'signals', label: '信号' }
+      ])
+    )
+    expect(headers().some((label) => label.includes('开团信号'))).toBe(false)
+    segments.props['onUpdate:modelValue']('signals')
+    await nextTick()
+    expect(headers()).toHaveLength(17)
+    expect(headers()[2]).toContain('场均信号')
+    expect(headers()[3]).toContain('场均开团信号')
+    const table = f.all().find((n) => n.type === 'table')!
+    const subtree = (node: Node): Node[] => [node, ...node.children.flatMap(subtree)]
+    expect(subtree(table).some((n) => n.type === 'metric-help')).toBe(false)
+    const pushColumn = headers().findIndex((label) => label.includes('推进信号'))
+    expect(pushColumn).toBeGreaterThan(2)
+    expect(
+      memberRows().map((row) => [text(row[0]), text(row[2]), text(row[3]), text(row[pushColumn])])
+    ).toEqual([
+      ['Synthetic A', '12.50', '3.00', '0'],
+      ['Synthetic B', '—', '—', '—']
+    ])
+    f.all().find(isTableRoleSegments)!.props['onUpdate:modelValue']('JUNGLE')
+    await nextTick()
+    expect(memberRows().map((row) => text(row[3]))).toEqual(['42.00'])
+    segments.props['onUpdate:modelValue']('combat')
+    await nextTick()
+    expect(headers().some((label) => label.includes('开团信号'))).toBe(false)
+    expect(
+      subtree(f.all().find((n) => n.type === 'table')!).some((n) => n.type === 'metric-help')
+    ).toBe(true)
   } finally {
     f.app.unmount()
   }
@@ -922,7 +1178,7 @@ test('hero pick share and blue-side records stay exact without removed match-nav
       .map((n) => n.text)
       .join(' ')
     expect(text).toContain(`${uiText('poolPickRate')} 66.7%`)
-    expect(text).toContain(uiText('poolRecord', { wins: 2, games: 2 }))
+    expect(text).toContain(uiText('analysisDisplayWinsLosses', { wins: 2, losses: 0 }))
     expect(text).toContain(uiText('poolBlue', { rate: '100.0%', count: 1 }))
     expect(text).toContain(uiText('poolRed', { rate: '100.0%', count: 1 }))
     expect(f.store.matchListScope).toBeNull()
@@ -942,12 +1198,12 @@ test('all five roles remain selectable with stable selection, not-applicable jun
   })
   const f = harness(games, false, true)
   try {
-    const select = () => f.all().find((n) => n.props['aria-label'] === '选择表格分路')!
+    const select = () => f.all().find(isTableRoleSegments)!
     const tables = () => f.all().filter((n) => n.type === 'table' && n.props.class === 'role-table')
-    expect(select().props.options.map((o: any) => [o.value, o.label, o.role])).toEqual(
-      roles.map((role, i) => [role, ['上路', '打野', '中路', '下路', '辅助'][i], role])
+    expect(select().props.options.map((o: any) => [o.value, o.label])).toEqual(
+      roles.map((role, i) => [role, ['上路', '打野', '中路', '下路', '辅助'][i]])
     )
-    expect(select().props.value).toBe('TOP')
+    expect(select().props.modelValue).toBe('TOP')
     const descendants = (n: Node): Node[] => [n, ...n.children.flatMap(descendants)]
     const sort = () =>
       descendants(tables()[0]).find(
@@ -956,9 +1212,9 @@ test('all five roles remain selectable with stable selection, not-applicable jun
     sort().props.onClick()
     await nextTick()
     for (const role of roles) {
-      select().props['onUpdate:value'](role)
+      select().props['onUpdate:modelValue'](role)
       await nextTick()
-      expect(select().props.value).toBe(role)
+      expect(select().props.modelValue).toBe(role)
       expect(tables()).toHaveLength(1)
       expect(
         descendants(tables()[0]).some(
@@ -966,43 +1222,54 @@ test('all five roles remain selectable with stable selection, not-applicable jun
         )
       ).toBe(true)
     }
-    select().props['onUpdate:value']('JUNGLE')
-    f.all()
-      .find((n) => n.type === 'member-segments')!
-      .props['onUpdate:modelValue']('gankDeaths')
+    select().props['onUpdate:modelValue']('JUNGLE')
+    f.all().find(isGroupSegments)!.props['onUpdate:modelValue']('gankDeaths')
     await nextTick()
-    expect(select().props.value).toBe('JUNGLE')
+    expect(select().props.modelValue).toBe('JUNGLE')
     expect(select().props.options.map((o: any) => o.value)).toEqual(roles)
-    expect(tables()).toHaveLength(0)
-    expect(f.all().some((n) => n.text.includes('被抓统计不适用于打野分路。'))).toBe(true)
+    // 被抓统计 for 打野 keeps the normal table: every metric cell reads 「—」, with no sentence.
+    expect(tables()).toHaveLength(1)
+    const cellText = (n: Node): string => [n.text, ...n.children.map(cellText)].join('').trim()
+    const [jungleRow] = descendants(tables()[0]).filter(
+      (n) => n.type === 'tr' && n.children.some((cell) => cell.type === 'td')
+    )
+    const [, sampleCell, ...metricCells] = jungleRow.children.filter(
+      (cell) => cell.type === 'th' || cell.type === 'td'
+    )
+    expect(cellText(sampleCell)).toBe('1 场')
+    expect(metricCells.length).toBeGreaterThan(1)
+    for (const cell of metricCells) {
+      const bars = descendants(cell).find((n) => n.type === 'gank-bars')
+      if (bars) expect(bars.props.values.every((value: unknown) => value === null)).toBe(true)
+      else expect(cellText(cell)).toBe('—')
+    }
+    expect(f.all().some((n) => n.type === 'state-empty')).toBe(false)
     expect(f.all().some((n) => n.props['aria-label'] === '选择要核查的成员分路')).toBe(false)
-    select().props['onUpdate:value']('TOP')
+    select().props['onUpdate:modelValue']('TOP')
     await nextTick()
     const evidence = () => f.all().find((n) => n.props['aria-label'] === '选择要核查的成员分路')!
     expect(evidence().props.options.every((o: any) => o.role === 'TOP')).toBe(true)
-    select().props['onUpdate:value']('BOTTOM')
+    select().props['onUpdate:modelValue']('BOTTOM')
     await nextTick()
     expect(evidence().props.options.every((o: any) => o.role === 'BOTTOM')).toBe(true)
     expect(evidence().props.value).toBe('BOTTOM|Synthetic A#TEST_ONLY')
     f.store.overview = { ...f.store.overview!, games: [games[0]] }
     await nextTick()
-    expect(select().props.value).toBe('BOTTOM')
+    expect(select().props.modelValue).toBe('BOTTOM')
     expect(select().props.options.map((o: any) => o.value)).toEqual(roles)
     expect(tables()).toHaveLength(0)
-    expect(f.all().some((n) => n.text.includes('当前筛选下没有分路数据。'))).toBe(true)
+    expect(f.all().some((n) => n.text.includes('当前条件下没有对局'))).toBe(true)
     f.store.overview = { ...f.store.overview!, games: [] }
     await nextTick()
     expect(tables()).toHaveLength(0)
-    expect(select().props.value).toBe('BOTTOM')
-    expect(select().props.options.map((o: any) => o.value)).toEqual(roles)
-    expect(f.all().some((n) => n.text.includes('当前筛选下没有分路数据。'))).toBe(true)
+    // With no match at all, one empty state replaces the chart and the table.
+    expect(f.all().filter((n) => n.text === '当前条件下没有对局')).toHaveLength(1)
     f.store.overview = { ...f.store.overview!, games }
-    select().props['onUpdate:value']('JUNGLE')
-    f.all()
-      .find((n) => n.type === 'member-segments')!
-      .props['onUpdate:modelValue']('core')
     await nextTick()
-    expect(select().props.value).toBe('JUNGLE')
+    select().props['onUpdate:modelValue']('JUNGLE')
+    f.all().find(isGroupSegments)!.props['onUpdate:modelValue']('core')
+    await nextTick()
+    expect(select().props.modelValue).toBe('JUNGLE')
     expect(tables()).toHaveLength(1)
   } finally {
     f.app.unmount()
@@ -1017,9 +1284,7 @@ test('gank member options preserve full long identity and expose a complete keyb
   fixture.laneGankDeaths = { methodVersion: 1, status: 'available', events: [] }
   const f = harness([fixture], false, true)
   try {
-    f.all()
-      .find((n) => n.type === 'member-segments')!
-      .props['onUpdate:modelValue']('gankDeaths')
+    f.all().find(isGroupSegments)!.props['onUpdate:modelValue']('gankDeaths')
     await nextTick()
     const select = () => f.all().find((n) => n.props['aria-label'] === '选择要核查的成员分路')!
     const option = select().props.options[0]
@@ -1061,10 +1326,9 @@ test('member summary keeps identity and win evidence without fixed secondary met
     expect(f.all().filter((n) => ['dl', 'dt', 'dd'].includes(n.type))).toHaveLength(0)
     expect(f.all().some((n) => n.text.includes('Synthetic A'))).toBe(true)
     expect(children[2].props).toMatchObject({ wins: 1, games: 1 })
-    const options = f.all().find((n) => n.type === 'select')!.props.options
-    expect(options).toHaveLength(24)
-    expect(options.some((option: { value: string }) => option.value === 'kp')).toBe(true)
-    expect(options.some((option: { value: string }) => option.value === 'kda')).toBe(false)
+    // The chart offers every metric about a member, KDA and signals included.
+    const options = offered(f.all().find((n) => n.type === 'select')!).map((option) => option.value)
+    expect(options).toEqual(expect.arrayContaining(['kp', 'kda', 'pingsPG']))
   } finally {
     f.app.unmount()
   }
@@ -1078,12 +1342,13 @@ test('damage per death is an individual comparison option with positive-death va
   const f = harness(sample)
   try {
     const select = f.all().find((n) => n.type === 'select')!
-    expect(select.props.options).toContainEqual({ value: 'damageTakenPerDeath', label: '每死承伤' })
-    expect(
-      select.props.options.some((o: any) =>
-        ['bloodiness', 'gameDuration', 'teamDragonsPG'].includes(o.value)
-      )
-    ).toBe(false)
+    expect(offered(select)).toContainEqual(
+      expect.objectContaining({ value: 'damageTakenPerDeath', label: '每死承伤' })
+    )
+    // Whole-team values over the member's matches are offered too.
+    expect(offered(select).map((o) => o.value)).toEqual(
+      expect.arrayContaining(['bloodiness', 'gameDuration', 'teamDragonsPG'])
+    )
     select.props['onUpdate:value']('damageTakenPerDeath')
     await nextTick()
     const total = f
@@ -1091,7 +1356,7 @@ test('damage per death is an individual comparison option with positive-death va
       .find((n) => n.props.role === 'img' && n.props['aria-label'].includes('合计'))!
     expect(total.props['aria-label']).toContain('1000')
     expect(total.props['aria-label']).toContain('1 场')
-    expect(f.all().find((n) => n.type === 'metric-help')!.props.definition).toContain('伤害/死亡')
+    expect(f.all().find((n) => n.type === 'metric-help')!.props.definition).toContain('死亡次数')
   } finally {
     f.app.unmount()
   }
@@ -1103,9 +1368,7 @@ test('role table damage per death shows values without valid-match copy includin
   Object.assign(sample[1].players[0], { damageTaken: 9000, deaths: 0 })
   const f = harness(sample, false, true)
   try {
-    f.all()
-      .find((n) => n.type === 'member-segments')!
-      .props['onUpdate:modelValue']('utility')
+    f.all().find(isGroupSegments)!.props['onUpdate:modelValue']('utility')
     await nextTick()
     const tableText = () => {
       const walk = (n: Node): string => [n.text, ...n.children.map(walk)].join(' ')
@@ -1146,17 +1409,24 @@ test('axis ticks share precision while data labels keep their original metric pr
         .all()
         .filter((n) => String(n.props.class).split(' ').includes('axis-tick'))
         .map((n) => n.children.find((child) => child.type === 'span')!.text)
-    expect(tickLabels()).toEqual(['600', '300', '0', '-300', '-600'])
-    expect(
-      f.all().some((n) => n.props.role === 'img' && n.props['aria-label'].includes('0.00'))
-    ).toBe(true)
+    // Gold axis ticks group digits and use U+2212; the position carries the plus side.
+    expect(tickLabels()).toEqual(['600', '300', '0', '−300', '−600'])
+    // Gold differences are whole gold: an exact zero reads 0, never 0.00.
+    const goldLabels = f
+      .all()
+      .filter((n) => n.props.role === 'img')
+      .map((n) => String(n.props['aria-label']))
+    expect(goldLabels.some((label) => label.includes('对位经济差@15 0，'))).toBe(true)
+    expect(goldLabels.some((label) => label.includes('+600，'))).toBe(true)
+    expect(goldLabels.every((label) => !label.includes('0.00'))).toBe(true)
     f.all()
       .find((n) => n.type === 'select')!
       .props['onUpdate:value']('kp')
     await nextTick()
     expect(tickLabels()).toEqual(['10.0%', '7.5%', '5.0%', '2.5%', '0.0%'])
+    // A value of exactly zero reads 0%.
     expect(
-      f.all().some((n) => n.props.role === 'img' && n.props['aria-label'].includes('0.0%'))
+      f.all().some((n) => n.props.role === 'img' && n.props['aria-label'].includes('0%'))
     ).toBe(true)
   } finally {
     f.app.unmount()

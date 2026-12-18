@@ -18,6 +18,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { formatMetric } from './metric-defs'
 import { uiText } from './ui-text'
 import { wilsonInterval } from './visualization'
 
@@ -61,7 +62,7 @@ const referenceValid = computed(
     props.reference <= 1
 )
 const referenceStyle = computed(() => ({ left: `${props.reference! * 100}%` }))
-const percent = (value: number) => `${(value * 100).toFixed(1)}%`
+const percent = (value: number) => formatMetric(value, 'pct')
 const intervalLabel = computed(() =>
   interval.value
     ? (props.description ??
@@ -103,13 +104,14 @@ const intervalLabel = computed(() =>
   background: linear-gradient(to right, var(--ma-grid) 1px, transparent 1px);
   background-size: 25% 100%;
 }
+/* 50% line 1px dashed (design-spec §6). */
 .balance {
   position: absolute;
   top: 2px;
   bottom: 2px;
   left: 50%;
-  width: 1px;
-  background: var(--ma-muted);
+  width: 0;
+  border-left: 1px dashed var(--ma-muted);
   opacity: 0.5;
 }
 .range {
@@ -138,11 +140,12 @@ em {
   transform: translateY(-50%);
   margin-left: -4px;
   border-radius: 50%;
-  background: var(--ma-positive);
+  /* Neutral dot on the 95% interval line (design-spec §5 胜率区间). */
+  background: var(--ma-muted);
 }
 em.low {
   box-sizing: border-box;
-  border: 2px solid var(--ma-positive);
+  border: 2px solid var(--ma-muted);
   background: var(--la-card-surface-95);
 }
 </style>

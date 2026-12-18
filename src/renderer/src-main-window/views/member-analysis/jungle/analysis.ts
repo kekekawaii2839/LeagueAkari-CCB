@@ -1,6 +1,6 @@
 import type { MemberAnalysisGame } from '@shared/shards/member-analysis'
 
-import type { JungleAggregate, SideLabel } from '../analytics'
+import type { SideLabel } from '../analytics'
 
 export const campIds = ['red', 'blue', 'gromp', 'raptors', 'wolves', 'krugs'] as const
 export const campMetrics = [
@@ -127,18 +127,4 @@ export function metricPopulation(e: JungleEvidence, key: string) {
 }
 export function jointRate(e: JungleEvidence, camp: number, owner: number) {
   return e.camps ? e.counts[camp][owner] / e.camps : null
-}
-export function commonExtent(rows: JungleAggregate[], keys: readonly string[], minimum: number) {
-  return (
-    Math.max(
-      minimum,
-      ...rows.flatMap((row) =>
-        keys.map((key) =>
-          typeof row[key] === 'number' && Number.isFinite(row[key])
-            ? Math.abs(row[key] as number)
-            : 0
-        )
-      )
-    ) * 1.05
-  )
 }

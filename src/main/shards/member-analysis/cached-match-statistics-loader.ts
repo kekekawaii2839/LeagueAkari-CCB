@@ -1,12 +1,68 @@
 import { type MemberAnalysisGame, MemberAnalysisGameSchema } from '@shared/shards/member-analysis'
+import { signalFields } from '@shared/shards/member-analysis/signal-fields'
 import { createHash } from 'node:crypto'
 
 import { readCachedPublishedSummary } from './published-identities-source'
 import type { MemberAnalysisRepository } from './repository'
 
-type Statistics = Pick<MemberAnalysisGame, 'bans' | 'teamMetrics'>
+type SignalStatistics = Pick<MemberAnalysisGame['players'][number], 'pings' | 'signalCounts'>
+type Statistics = Pick<MemberAnalysisGame, 'teamMetrics'> & {
+  signals?: ReadonlyMap<number, SignalStatistics>
+}
 const count = (value: unknown): number | null =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null
+const amount = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
+
+/** Both complete teams' summary goldEarned, signed from the own team; no partial sums. */
+function endGoldDifference(participants: any[], ownTeam: number) {
+  const teams = participants.map((row) => row?.teamId)
+  if ([100, 200].some((team) => teams.filter((value) => value === team).length !== 5)) return null
+  const gold = participants.map((row) => amount(row?.goldEarned))
+  if (gold.some((value) => value === null)) return null
+  return gold.reduce<number>(
+    (sum, value, index) => sum + (teams[index] === ownTeam ? value! : -value!),
+    0
+  )
+}
+
+function cachedSignals(participants: unknown[], ownTeam: number) {
+  const seen = new Set<number>()
+  const signals = new Map<number, SignalStatistics>()
+  let ownParticipants = 0
+  for (const raw of participants) {
+    if (!raw || typeof raw !== 'object') return null
+    const row = raw as Record<string, unknown>
+    const slot = count(row.participantId)
+    if (
+      slot === null ||
+      slot < 1 ||
+      slot > 10 ||
+      seen.has(slot) ||
+      (row.teamId !== 100 && row.teamId !== 200)
+    )
+      return null
+    seen.add(slot)
+    if (row.teamId !== ownTeam) continue
+    ownParticipants++
+    const signalCounts: NonNullable<SignalStatistics['signalCounts']> = {}
+    let total = 0
+    let valid = 0
+    for (const key of signalFields) {
+      const value = count(row[key])
+      if (value === null) continue
+      signalCounts[key] = value
+      total += value
+      valid++
+    }
+    if (valid)
+      signals.set(slot, {
+        signalCounts,
+        pings: valid === signalFields.length && Number.isSafeInteger(total) ? total : null
+      })
+  }
+  return ownParticipants === 5 && signals.size ? signals : null
+}
 
 /** Derived only from exact, checksum-verified cached summary. No timeline guesses. */
 export function cachedSummaryStatistics(summary: any, game: MemberAnalysisGame): Statistics | null {
@@ -21,20 +77,8 @@ export function cachedSummaryStatistics(summary: any, game: MemberAnalysisGame):
   const ownTeam = game.side === 'Blue' ? 100 : 200
   const team = source.teams.find((row: any) => row.teamId === ownTeam)
   if (!team || source.teams.filter((row: any) => row.teamId === ownTeam).length !== 1) return null
-  const bans = (teamId: number): number[] | null => {
-    const rows = source.teams.filter((row: any) => row.teamId === teamId)
-    if (rows.length !== 1 || !Array.isArray(rows[0].bans) || rows[0].bans.length > 5) return null
-    if (
-      rows[0].bans.some(
-        (ban: any) => !ban || !Number.isSafeInteger(ban.championId) || ban.championId < -1
-      )
-    )
-      return null
-    return rows[0].bans.map((ban: any) => ban.championId).filter((id: number) => id > 0)
-  }
   const kills = source.participants.map((row: any) => count(row.kills))
   const result = {
-    bans: { own: bans(ownTeam), enemy: bans(300 - ownTeam) },
     teamMetrics: {
       totalKills: kills.every((value: number | null) => value !== null)
         ? kills.reduce((sum: number, value: number) => sum + value, 0)
@@ -44,11 +88,14 @@ export function cachedSummaryStatistics(summary: any, game: MemberAnalysisGame):
       dragons: null,
       barons: count(team.objectives?.baron?.kills),
       dragonSouls: null,
-      elderDragons: null
+      elderDragons: null,
+      goldDiffEnd: endGoldDifference(source.participants, ownTeam)
     }
   }
-  const parsed = MemberAnalysisGameSchema.pick({ bans: true, teamMetrics: true }).safeParse(result)
-  return parsed.success ? parsed.data : null
+  const parsed = MemberAnalysisGameSchema.pick({ teamMetrics: true }).safeParse(result)
+  if (!parsed.success) return null
+  const signals = cachedSignals(source.participants, ownTeam)
+  return signals ? { ...parsed.data, signals } : parsed.data
 }
 
 /** Bounded optional read enrichment; never changes published data or forces collection. */
@@ -89,7 +136,11 @@ export class CachedMatchStatisticsLoader {
       this._token = token
       this._cache.clear()
     }
-    const missing = games.filter((game) => !game.bans || !game.teamMetrics)
+    const missing = games.filter(
+      (game) =>
+        game.teamMetrics?.goldDiffEnd === undefined ||
+        game.players.some((row) => row.participantId != null && row.signalCounts === undefined)
+    )
     if (!missing.length) return games
     const rows = this._repository.readPublishedProfileRows(missing.map((game) => game.gameId))
     let index = 0
@@ -139,8 +190,34 @@ export class CachedMatchStatisticsLoader {
       return extra
         ? {
             ...game,
-            bans: game.bans ?? extra.bans,
-            teamMetrics: game.teamMetrics ?? extra.teamMetrics
+            // Published values win; the summary fills only the never-derived end gold key.
+            teamMetrics:
+              game.teamMetrics && extra.teamMetrics
+                ? {
+                    ...game.teamMetrics,
+                    goldDiffEnd:
+                      game.teamMetrics.goldDiffEnd === undefined
+                        ? extra.teamMetrics.goldDiffEnd
+                        : game.teamMetrics.goldDiffEnd
+                  }
+                : (game.teamMetrics ?? extra.teamMetrics),
+            ...(extra.signals
+              ? {
+                  players: game.players.map((player) => {
+                    if (
+                      player.participantId == null ||
+                      player.signalCounts !== undefined ||
+                      game.players.filter((row) => row.participantId === player.participantId)
+                        .length !== 1
+                    )
+                      return player
+                    const signals = extra.signals!.get(player.participantId)
+                    return signals
+                      ? { ...player, ...signals, pings: player.pings ?? signals.pings }
+                      : player
+                  })
+                }
+              : {})
           }
         : game
     })

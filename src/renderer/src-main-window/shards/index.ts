@@ -7,6 +7,7 @@ import { AutoChampConfigRenderer } from '@renderer-shared/shards/auto-champ-conf
 import { AutoGameflowRenderer } from '@renderer-shared/shards/auto-gameflow'
 import { AutoMiscRenderer } from '@renderer-shared/shards/auto-misc'
 import { AutoSelectRenderer } from '@renderer-shared/shards/auto-select'
+import { ChampionDataRenderer } from '@renderer-shared/shards/champion-data'
 import { ClientInstallationRenderer } from '@renderer-shared/shards/client-installation'
 import { ExtraAssetsRenderer } from '@renderer-shared/shards/extra-assets'
 import { FeatureGatingRenderer } from '@renderer-shared/shards/feature-gating'
@@ -32,6 +33,7 @@ import { StorageRenderer } from '@renderer-shared/shards/storage'
 import { WindowManagerRenderer } from '@renderer-shared/shards/window-manager'
 
 import { ChampionPoolRenderer } from './champion-pool'
+import { FeatureIntroRenderer } from './feature-intro'
 import { LeagueClientPeekRenderer } from './league-client-peek'
 import { MainWindowUiRenderer } from './main-window-ui'
 import { MemberAnalysisRenderer } from './member-analysis'
@@ -52,6 +54,7 @@ manager.use(AutoSelectRenderer)
 manager.use(AutoMiscRenderer)
 manager.use(ClientInstallationRenderer)
 manager.use(ExtraAssetsRenderer)
+manager.use(FeatureIntroRenderer)
 manager.use(FeatureGatingRenderer)
 manager.use(GameClientRenderer)
 manager.use(InGameSendRenderer)
@@ -63,6 +66,7 @@ manager.use(LoggerRenderer)
 manager.use(MainWindowUiRenderer)
 manager.use(MemberAnalysisRenderer)
 manager.use(ChampionPoolRenderer)
+manager.use(ChampionDataRenderer)
 manager.use(NetworkRenderer)
 manager.use(PlayerTabsRenderer)
 manager.use(OngoingGameRenderer)

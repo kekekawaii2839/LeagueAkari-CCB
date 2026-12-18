@@ -1,43 +1,28 @@
 <template>
-  <div ref="root" class="ma-panel ma-workspace ma-results early-results">
+  <div ref="root" class="ma-panel ma-workspace ma-page-narrow ma-results early-results">
     <div class="ma-view-toolbar">
       <MemberAnalysisSegments
         :model-value="timing"
         :options="timingOptions"
-        ariaLabel="前期经济时刻"
+        :ariaLabel="uiText('earlyViewTiming')"
         @update:model-value="changeTiming"
       />
-      <NSelect
-        v-if="compact"
-        v-model:value="group"
-        class="early-group-select"
+      <MemberAnalysisSegments
+        :model-value="group"
         :options="groupOptions"
-        :render-label="renderGroupLabel"
-        aria-label="经济差分组"
-        :consistent-menu-width="false"
+        :slot-width="uiLocale().startsWith('zh') ? 80 : 104"
+        :ariaLabel="uiText('earlyViewGroup')"
+        @update:model-value="changeGroup"
       />
-      <span v-if="!compact" class="ma-view-meta"
-        >完整经济 {{ rows.length }} / {{ games.length }} 场 · 其余不计入分档</span
-      >
     </div>
-    <div v-if="!compact" class="early-groups" role="group" aria-label="经济差分组">
-      <NButton
-        v-for="item in earlyGroups"
-        :key="item.key"
-        size="small"
-        class="early-group-button"
-        :secondary="group === item.key"
-        :type="group === item.key ? 'primary' : 'default'"
-        :aria-pressed="group === item.key"
-        @click="group = item.key"
-      >
-        {{ item.label }} · {{ groupCount(item.key) }} 场
-        <span v-if="item.boundary" class="ma-view-meta">{{ item.boundary }} 金币</span>
-      </NButton>
-    </div>
-    <p v-if="!rows.length" class="ma-chart-note">{{ uiText('noEarlyGames') }}</p>
-    <section class="ma-result-table-wrap" aria-label="经济差分档与胜率">
-      <table class="ma-result-table early-table">
+    <MemberAnalysisEmpty
+      v-if="!rows.length"
+      :text="uiText('noEarlyGames')"
+      :action="uiText('resetFilterConditions')"
+      @action="store.resetFilters()"
+    />
+    <section v-else class="ma-result-table-wrap" :aria-label="uiText('earlyViewTable')">
+      <table class="ma-result-table early-table" data-pinned-header>
         <colgroup>
           <col />
           <col />
@@ -46,11 +31,11 @@
         </colgroup>
         <thead>
           <tr>
-            <th scope="col">五路经济差（金币）</th>
-            <th scope="col">场数</th>
-            <th scope="col">胜 / 负</th>
+            <th scope="col">{{ goldMetricName }}</th>
+            <th scope="col">{{ uiText('earlyViewGames') }}</th>
+            <th scope="col">{{ uiText('rankWinsLosses') }}</th>
             <th scope="col">
-              胜率与 95% 区间
+              {{ uiText('earlyViewRateRange') }}
               <div class="early-rate early-rate-heading" aria-hidden="true">
                 <span />
                 <small class="rate-scale"><span>0%</span><span>50%</span><span>100%</span></small>
@@ -71,21 +56,17 @@
                 :aria-pressed="selectedBucket === bucket.label"
                 @click="selectBucket(bucket.label, $event)"
               >
-                {{ earlyBucketLabel(bucket.label)
-                }}<small v-if="selectedBucket === bucket.label" class="ma-result-selected"
-                  >已选</small
-                >
+                {{ bucketLabel(bucket.label) }}
               </button>
             </th>
             <td>{{ bucket.games }}</td>
             <td>{{ bucket.wins }} / {{ bucket.games - bucket.wins }}</td>
             <td>
               <div class="early-rate">
-                <span
+                <span :class="winRateClass(bucket.winRate)"
                   ><MetricHelp
                     :label="formatMetric(bucket.winRate, 'pct')"
-                    :definition="bucket.intervalNote"
-                  /><small v-if="bucket.games === 1">1 场样本</small></span
+                    :definition="bucket.intervalNote" /></span
                 ><WinRateInterval
                   :wins="bucket.wins"
                   :games="bucket.games"
@@ -98,21 +79,20 @@
       </table>
     </section>
     <div class="ma-section-title">
-      <strong
-        >{{ uiText('matchingGames')
-        }}<template v-if="selectedBucket">
-          · {{ earlyBucketLabel(selectedBucket) }} 金币</template
-        ></strong
-      >
-      <NButton v-if="selectedBucket" size="small" quaternary @click="clearSelection">{{
-        uiText('clearSelection')
-      }}</NButton>
-      <span v-else class="ma-view-meta"
-        >{{ earlyGroups.find((item) => item.key === group)?.label }} ·
-        {{ evidenceGames.length }} 场</span
-      >
+      <strong>{{
+        selectedBucket
+          ? uiText('earlyViewSelectedGames', { range: bucketLabel(selectedBucket) })
+          : uiText('matchingGames')
+      }}</strong>
+      <MemberAnalysisDetailClose v-if="selectedBucket" @click="clearSelection" />
+      <span v-else class="ma-view-meta">{{
+        uiText('earlyViewGroupCount', {
+          group: selectedGroup.label,
+          games: gameCountText(evidenceGames.length)
+        })
+      }}</span>
     </div>
-    <p v-if="notice" class="ma-chart-note" role="status">{{ notice }}</p>
+    <p v-if="notice" class="ma-chart-note" role="status">{{ uiText(notice) }}</p>
     <div
       ref="evidenceArea"
       class="early-evidence-scroll"
@@ -145,7 +125,7 @@ export function calculateEarlyEvidenceHeight(
 </script>
 <script setup lang="ts">
 import type { MemberAnalysisGame } from '@shared/shards/member-analysis'
-import { NButton, NSelect, type SelectOption, type DataTableColumns } from 'naive-ui'
+import type { DataTableColumns } from 'naive-ui'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useMemberAnalysisStore } from '@main-window/shards/member-analysis/store'
 import { aggregateEarlyBuckets } from './analytics'
@@ -161,16 +141,20 @@ import MemberAnalysisEvidenceTable from './MemberAnalysisEvidenceTable.vue'
 import WinRateInterval from './WinRateInterval.vue'
 import MetricHelp from './MetricHelp.vue'
 import MemberAnalysisSegments from './components/MemberAnalysisSegments.vue'
+import MemberAnalysisEmpty from './components/MemberAnalysisEmpty.vue'
+import MemberAnalysisDetailClose from './components/MemberAnalysisDetailClose.vue'
 import { formatMetric } from './metric-defs'
-import { uiText } from './ui-text'
+import { formatMetricValue, metricName } from './metrics'
+import { uiLocale, uiText } from './ui-text'
 import { useMemberAnalysisData } from './useMemberAnalysisData'
-import { formatSigned, wilsonInterval } from './visualization'
+import { useStickyTableHeader } from './useStickyTableHeader'
+import { wilsonInterval, winRateClass } from './visualization'
 const { games } = useMemberAnalysisData()
 const store = useMemberAnalysisStore()
 const root = ref<HTMLElement | null>(null)
+useStickyTableHeader(root)
 const evidenceArea = ref<HTMLElement | null>(null)
 const evidenceHeight = ref(220)
-const compact = ref(false)
 let resizeObserver: ResizeObserver | undefined
 let layoutMutations: MutationObserver | undefined
 let budgetFrame = 0
@@ -184,9 +168,6 @@ function updateEvidenceBudget() {
   // Use the unscrolled position: scrolling the parent must not resize evidence.
   const naturalPanelTop =
     panelRect.top - ownerRect.top - scrollOwner.clientTop + scrollOwner.scrollTop
-  // In low-height windows put the same grouping choices into the existing
-  // toolbar select instead of spending a second row above the comparison.
-  compact.value = panelRect.width < 560 || scrollOwner.clientHeight - naturalPanelTop < 720
   let padding = 0
   let ancestor = evidence.parentElement
   while (ancestor && ancestor !== scrollOwner) {
@@ -251,14 +232,33 @@ onUnmounted(() => {
   scrollOwner = null
 })
 const timing = ref<'15' | '20'>('15')
-const timingOptions = [
-  { value: '15', label: '15 分钟' },
-  { value: '20', label: '20 分钟' }
-]
+// The buckets split the team gold difference at the chosen minute (团队经济差@15／@20).
+const goldMetric = computed(() => (timing.value === '15' ? 'gold15' : 'gold20'))
+const goldMetricName = computed(() => metricName(goldMetric.value))
+const timingLabel = (minutes: string) => uiText('earlyViewMinutes', { minutes })
+const timingOptions = computed(() =>
+  ['15', '20'].map((value) => ({ value, label: timingLabel(value) }))
+)
 function changeTiming(value: string | number) {
   if (value === '15' || value === '20') timing.value = value
 }
 const group = ref<EarlyGroup>('all')
+const groupKeys = {
+  all: 'earlyViewAll',
+  behind: 'earlyViewBehind',
+  neutral: 'earlyViewNeutral',
+  ahead: 'earlyViewAhead'
+} as const
+// Stored bucket bounds are plain digits; show them as whole gold with digit grouping.
+const groupGold = (text: string) =>
+  text.replace(/\d{4,}/g, (digits) => formatMetric(Number(digits), 'int'))
+const bucketLabel = (value: string) =>
+  groupGold(earlyBucketLabel(value, (min, max) => uiText('earlyViewDiffRange', { min, max })))
+const groups = computed(() =>
+  earlyGroups.map((item) => ({ ...item, label: uiText(groupKeys[item.key]) }))
+)
+const selectedGroup = computed(() => groups.value.find((item) => item.key === group.value)!)
+const gameCountText = (count: number) => uiText('analysisDisplayGames', { count })
 const selectedBucket = ref('')
 const notice = ref('')
 let trigger: HTMLElement | null = null
@@ -288,19 +288,14 @@ const visibleBuckets = computed(() =>
       (group.value === 'behind' ? index < 3 : group.value === 'neutral' ? index === 3 : index > 3)
   )
 )
-watch([visibleBuckets, compact, notice, selectedBucket], () => nextTick(queueEvidenceBudget))
-const groupCount = (key: EarlyGroup) =>
-  rows.value.filter((row) => earlyGroupMatches(row.diff, key)).length
+watch([visibleBuckets, notice, selectedBucket], () => nextTick(queueEvidenceBudget))
+// Segment titles carry names only; games per bracket stay in the table below.
 const groupOptions = computed(() =>
-  earlyGroups.map((item) => ({
-    value: item.key,
-    label: `${item.label} · ${groupCount(item.key)} 场${item.boundary ? ` · ${item.boundary} 金币` : ''}`
-  }))
+  groups.value.map((item) => ({ value: item.key, label: item.label }))
 )
-const renderGroupLabel = (option: SelectOption, selected: boolean) => {
-  if (!selected) return String(option.label)
-  const item = earlyGroups.find((item) => item.key === option.value)
-  return `${item?.label ?? ''}${item?.key === 'all' ? '' : ` ${groupCount(item?.key ?? 'all')} 场`} · 完整 ${rows.value.length}/${games.value.length} 场`
+function changeGroup(value: string | number) {
+  const next = groups.value.find((item) => item.key === value)
+  if (next) group.value = next.key
 }
 function selectBucket(label: string, event: MouseEvent) {
   trigger = event.currentTarget as HTMLElement
@@ -327,7 +322,6 @@ watch(buckets, (next, previous) => {
     !next.find((bucket) => bucket.label === label)?.games
   ) {
     selectedBucket.value = ''
-    notice.value = uiText('selectionUnavailable')
   }
 })
 const evidenceRows = computed(() =>
@@ -343,7 +337,14 @@ const evidenceGames = computed(() => evidenceRows.value.map((row) => row.game))
 const evidenceNavigation = computed(() => {
   const publishedGeneration = store.overviewGeneration
   const supported = evidenceGames.value
-  const source = `${timing.value} 分钟 · ${earlyGroups.find((item) => item.key === group.value)?.label ?? ''} · ${selectedBucket.value}`
+  const source = uiText(
+    selectedBucket.value ? 'earlyViewEvidenceBucketSource' : 'earlyViewEvidenceSource',
+    {
+      timing: timingLabel(timing.value),
+      group: selectedGroup.value.label,
+      bucket: bucketLabel(selectedBucket.value)
+    }
+  )
   return (game: MemberAnalysisGame) => {
     if (!supported.includes(game)) return
     if (store.navigateToMatches([game.gameId], source, publishedGeneration)) {
@@ -356,7 +357,7 @@ const evidenceNavigation = computed(() => {
         missing: 'scopeErrorMissing',
         stale: 'scopeErrorStale'
       } as const
-      notice.value = uiText(keys[store.matchListScopeError ?? 'invalid'])
+      notice.value = keys[store.matchListScopeError ?? 'invalid']
     }
   }
 })
@@ -365,58 +366,55 @@ const diffsByGame = computed(
 )
 const gameColumns = computed<DataTableColumns<MemberAnalysisGame>>(() => [
   {
-    title: `${timing.value} 分钟经济差（金币）`,
+    title: goldMetricName.value,
     key: 'diff',
     width: 175,
     align: 'right',
     sorter: (a, b) =>
       (diffsByGame.value.get(a.gameId) ?? 0) - (diffsByGame.value.get(b.gameId) ?? 0),
-    render: (game) => formatSigned(diffsByGame.value.get(game.gameId))
+    render: (game) => formatMetricValue(goldMetric.value, diffsByGame.value.get(game.gameId))
   }
 ])
 </script>
 <style scoped>
-.early-results.ma-workspace.ma-results {
-  padding: 12px 16px;
-  gap: 8px;
+/* The bucket table and the matching games below it take their content width: a 30% range
+   column, the counts, and a rate column whose interval stays under --ma-bar-max; the rest of
+   the narrow page stays empty on their right (design-spec §5 数据表). */
+.early-results {
+  --early-table-width: 860px;
+}
+.early-table,
+.early-results > .ma-section-title,
+.early-results > .ma-chart-note,
+.early-evidence-scroll {
+  max-width: var(--early-table-width);
 }
 .early-results > .ma-section-title {
   align-items: center;
-  margin-top: 0;
-  padding-top: 16px;
-  padding-bottom: 8px;
+  /* Same row height with or without the close button, so selecting does not shift the table. */
+  min-height: 28px;
 }
 .early-evidence-scroll {
   min-height: 0;
 }
-.early-group-select {
-  flex: 1 1 180px;
-  min-width: 120px;
-  max-width: 100%;
-}
-.early-groups {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.early-group-button {
-  height: auto;
-  min-height: 32px;
-  max-width: 100%;
-  padding: 6px 12px;
-}
-.early-group-button :deep(.n-button__content) {
-  white-space: normal;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-}
-.early-group-button[aria-pressed='true'] :deep(.n-button__content) {
-  color: var(--la-color-text-primary);
-  font-weight: 500;
-}
 .early-table {
   width: 100%;
   table-layout: fixed;
+  /* The pinned header moves (useStickyTableHeader); cells own their borders. */
+  border-collapse: separate;
+  border-spacing: 0;
+}
+/* Pinned below the sticky tabs until the table ends. The top rule moves from the row group
+   (not drawn with separate borders) onto the header cells. */
+.early-table thead {
+  border-top: 0;
+}
+.early-table thead th {
+  position: relative;
+  z-index: 1;
+  transform: translateY(var(--ma-table-header-offset, 0px));
+  border-top: 1px solid var(--ma-grid-strong);
+  background: var(--la-color-bg-primary);
 }
 .early-table col:first-child {
   width: 34%;
@@ -429,6 +427,15 @@ const gameColumns = computed<DataTableColumns<MemberAnalysisGame>>(() => [
 }
 .early-table col:last-child {
   width: 44%;
+}
+/* The header carries the rate scale: 72; rows 48 (design-spec §3.4). */
+.early-table thead th {
+  box-sizing: border-box;
+  height: 72px;
+}
+.early-table tbody > tr > :is(th, td) {
+  box-sizing: border-box;
+  height: 48px;
 }
 .early-rate-heading {
   margin-top: 4px;
@@ -458,7 +465,7 @@ const gameColumns = computed<DataTableColumns<MemberAnalysisGame>>(() => [
   color: inherit;
   text-align: left;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--ma-radius-control);
   background: transparent;
   padding: 4px 0;
   min-height: 32px;
@@ -483,6 +490,21 @@ const gameColumns = computed<DataTableColumns<MemberAnalysisGame>>(() => [
 }
 .early-rate small {
   display: block;
+}
+/* At its full width the table gives the range column less and the rate column more. */
+@container ma-results (min-width: 860px) {
+  .early-table col:first-child {
+    width: 30%;
+  }
+  .early-table col:nth-child(2) {
+    width: 10%;
+  }
+  .early-table col:nth-child(3) {
+    width: 12%;
+  }
+  .early-table col:last-child {
+    width: 48%;
+  }
 }
 @container ma-results (max-width: 560px) {
   .early-table col:nth-child(2) {

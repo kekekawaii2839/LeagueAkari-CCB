@@ -12,7 +12,11 @@
         :active="pageActive && active"
         :expanded="expanded.has(game.gameId)"
         :time-label="formatTime(game.timestamp, game.date)"
-        :expand-label="`${expanded.has(game.gameId) ? '收起' : '展开'} ${formatTime(game.timestamp, game.date)} 的对局详情`"
+        :expand-label="
+          uiText(expanded.has(game.gameId) ? 'matchListCollapse' : 'matchListExpand', {
+            time: formatTime(game.timestamp, game.date)
+          })
+        "
         @toggle="$emit('toggle', game.gameId)"
       />
       <div
@@ -35,6 +39,7 @@ import { onActivated, onDeactivated, ref } from 'vue'
 import type { MemberAnalysisGame } from '@shared/shards/member-analysis'
 import MemberMatchOverview from './MemberMatchOverview.vue'
 import MatchNativeDetails from './MatchNativeDetails.vue'
+import { uiText } from './ui-text'
 
 defineProps<{
   games: readonly MemberAnalysisGame[]

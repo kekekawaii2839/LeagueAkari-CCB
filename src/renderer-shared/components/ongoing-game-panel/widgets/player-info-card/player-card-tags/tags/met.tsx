@@ -199,15 +199,16 @@ function getMetLabelKey(ctx: PlayerCardTagContext, mergedSavedInfo: PlayerCardMe
     : 'ongoingGame.playerCard.metLastGameOpponent'
 }
 
+// Results and teammate/opponent read blue/red like match-card results; green/red is for values.
 const metResultClass = (result: string) => ({
-  'text-emerald-600 dark:text-emerald-400': result === 'win',
-  'text-red-600 dark:text-red-400': result === 'loss',
+  'text-blue-700 dark:text-blue-300': result === 'win',
+  'text-red-700 dark:text-red-300': result === 'loss',
   'text-gray-600 dark:text-gray-400': result === 'abort' || result === 'remake'
 })
 
 const metRelationClass = (isSameTeam: boolean) => ({
-  'text-emerald-600 dark:text-emerald-400': isSameTeam,
-  'text-red-600 dark:text-red-400': !isSameTeam
+  'text-blue-700 dark:text-blue-300': isSameTeam,
+  'text-red-700 dark:text-red-300': !isSameTeam
 })
 
 const metTableHeaderCellClass =

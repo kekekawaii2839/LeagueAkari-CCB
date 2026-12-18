@@ -3,13 +3,33 @@ import type {
   MemberAnalysisResult,
   MemberAnalysisSettings
 } from '@shared/shards/member-analysis'
-import { MemberAnalysisCurrentRankRefreshResultSchema } from '@shared/shards/member-analysis'
+import {
+  MAX_MEMBER_ANALYSIS_RANK_ACCOUNTS,
+  MemberAnalysisCurrentRankRefreshResultSchema
+} from '@shared/shards/member-analysis'
 import type { PlayerRankSnapshot } from '@shared/shards/member-analysis/opponent-ranks'
 
 import type { MemberAnalysisRepository } from './repository'
 
-type Member = MemberAnalysisSettings['members'][number]
+type Member = Pick<MemberAnalysisSettings['members'][number], 'serverId' | 'gameName' | 'tagLine'>
 type Identity = { serverId: string; puuid: string }
+type RankAccount = Member & { memberSlot: number; accountIndex?: number }
+
+function rosterAccounts(members: MemberAnalysisSettings['members']): RankAccount[] {
+  return members.flatMap(({ serverId, gameName, tagLine, alternateAccounts }, index) => {
+    const memberSlot = index + 1
+    return [
+      { serverId, gameName, tagLine, memberSlot },
+      ...(alternateAccounts ?? []).map((account, alternateIndex) => ({
+        serverId,
+        gameName: account.gameName,
+        tagLine: account.tagLine,
+        memberSlot,
+        accountIndex: alternateIndex + 1
+      }))
+    ]
+  })
+}
 export interface CurrentRankRefreshSource {
   session(): string | null
   resolve(member: Member, signal: AbortSignal): Promise<string | null>
@@ -60,15 +80,15 @@ export class CurrentRankRefresh {
       return fail('JOB_ALREADY_RUNNING', 'Wait briefly before updating current ranks again')
     const session = this._source.session()
     if (!session) return fail('INTERNAL_ERROR', 'Current rank source is not connected')
-    const members = settings.members.map((member) => ({
-      serverId: member.serverId,
-      gameName: member.gameName,
-      tagLine: member.tagLine
-    }))
-    if (!members.length || members.length > 20)
+    const accounts = rosterAccounts(settings.members)
+    if (
+      !accounts.length ||
+      settings.members.length > 20 ||
+      accounts.length > MAX_MEMBER_ANALYSIS_RANK_ACCOUNTS
+    )
       return fail('INTERNAL_ERROR', 'Configured members are unavailable')
     const abort = new AbortController()
-    const promise = this._execute(requestId, members, session, abort).finally(() => {
+    const promise = this._execute(requestId, accounts, session, abort).finally(() => {
       this._active = null
       this._nextAllowedAt = this._now() + 5000
     })
@@ -90,14 +110,12 @@ export class CurrentRankRefresh {
 
   private async _execute(
     requestId: string,
-    members: Member[],
+    accounts: RankAccount[],
     session: string,
     abort: AbortController
   ): Promise<MemberAnalysisResult<MemberAnalysisCurrentRankRefreshResult>> {
     const startedAt = new Date(this._now()).toISOString()
-    const rosterKey = (rows: Member[]) =>
-      JSON.stringify(rows.map((member) => [member.serverId, member.gameName, member.tagLine]))
-    const fingerprint = rosterKey(members)
+    const fingerprint = JSON.stringify(accounts)
     const assertCurrent = () => {
       const settings = this._settings()
       if (
@@ -105,29 +123,32 @@ export class CurrentRankRefresh {
         !settings.enabled ||
         !settings.experimentalLpTrendEnabled ||
         this._source.session() !== session ||
-        rosterKey(settings.members) !== fingerprint
+        JSON.stringify(rosterAccounts(settings.members)) !== fingerprint
       )
         abort.abort()
       abort.signal.throwIfAborted()
     }
-    const results: MemberAnalysisCurrentRankRefreshResult['members'] = members.map((_, index) => ({
-      memberSlot: index + 1,
-      status: 'cancelled',
-      fetchedAt: null,
-      reason: 'cancelled'
-    }))
+    const results: MemberAnalysisCurrentRankRefreshResult['members'] = accounts.map(
+      ({ memberSlot, accountIndex }) => ({
+        memberSlot,
+        ...(accountIndex ? { accountIndex } : {}),
+        status: 'cancelled',
+        fetchedAt: null,
+        reason: 'cancelled'
+      })
+    )
     const identities = new Map<string, { identity: Identity; slots: number[] }>()
     const timer = setTimeout(() => abort.abort(), 45000)
     let cancelled = false
     try {
-      for (const [index, member] of members.entries()) {
+      for (const [index, { serverId, gameName, tagLine }] of accounts.entries()) {
         assertCurrent()
         try {
-          const puuid = await this._source.resolve(member, abort.signal)
+          const puuid = await this._source.resolve({ serverId, gameName, tagLine }, abort.signal)
           assertCurrent()
           if (!puuid) {
             results[index] = {
-              memberSlot: index + 1,
+              ...results[index],
               status: 'failed',
               fetchedAt: null,
               reason: 'identity-unresolved'
@@ -135,14 +156,8 @@ export class CurrentRankRefresh {
             continue
           }
           // An unsuccessful lookup never clears a previously resolved identity/history.
-          this._repository.recordMember(
-            member.serverId,
-            member.gameName,
-            member.tagLine,
-            puuid,
-            null
-          )
-          const identity = { serverId: member.serverId.toUpperCase(), puuid },
+          this._repository.recordMember(serverId, gameName, tagLine, puuid, null)
+          const identity = { serverId: serverId.toUpperCase(), puuid },
             key = JSON.stringify([identity.serverId, identity.puuid])
           const existing = identities.get(key)
           if (existing) existing.slots.push(index)
@@ -150,7 +165,7 @@ export class CurrentRankRefresh {
         } catch {
           assertCurrent()
           results[index] = {
-            memberSlot: index + 1,
+            ...results[index],
             status: 'failed',
             fetchedAt: null,
             reason: 'identity-unresolved'
@@ -165,7 +180,7 @@ export class CurrentRankRefresh {
           const group = identities.get(JSON.stringify([identity.serverId, identity.puuid]))!
           for (const index of group.slots)
             results[index] = {
-              memberSlot: index + 1,
+              ...results[index],
               status: snapshot.status === 'ok' ? 'updated' : 'failed',
               fetchedAt: snapshot.status === 'ok' ? snapshot.fetchedAt : null,
               reason: snapshot.status === 'ok' ? null : (snapshot.reason ?? 'query-failed')

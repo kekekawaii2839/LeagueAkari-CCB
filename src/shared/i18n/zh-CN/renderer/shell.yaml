@@ -219,102 +219,198 @@ backgroundTasks:
   emptyPlaceholder: 无后台任务
 
 championPool:
-  title: 英雄池构建
-  info: 数据说明
-  stale: 旧缓存
-  loadingShort: 正在获取数据…
-  referenceProgress: '正在准备 Top-3 z 排序 · {{completed}} / {{total}}'
-  top3Help: 'Top-3 z：将交互差值按当前分路全部可估英雄的等权均值与总体标准差标准化，取池内最高 3 项的平均，不足 3 项按实际数量。参考未采齐或池内数据缺失时不评分；参照可能包含低出场的副位置英雄。'
-  top3Column: '{{target}} · Top-{{count}} z {{score}} · 可估参照 {{reference}} / {{total}}'
-  top3ColumnWithReason: '{{target}} · Top-{{count}} z {{score}} · 可估参照 {{reference}} / {{total}} · {{reason}}'
-  top3Reasons:
-    pending: 排序参考尚未采齐
-    missing-pool: 池内存在缺失数据
-    insufficient-reference: 可估参照不足
-    zero-variance: 参照无差异
-    no-picks: 无可选英雄
+  title: BP 推荐
+  bp:
+    automatic: 客户端分配
+    chooseRole: 未选择
+    enemies: 敌方已选
+    keptDraft: 选人已结束
+    unrevealed: 未公开
+    laneConfirmed: 已确认
+    laneTentative: 未确认
+    moveHere: '放到{{role}}'
+    moveLane: '调整{{name}}的分路'
+    moveLaneKeys: 用左右方向键换到相邻分路，Home 或 End 换到两端，Enter 或空格确认当前分路。
+    movedLane: '{{name}}已放到{{role}}'
+    enemyLaneLabel: '{{name}}，{{role}}，{{status}}'
+    myPool: 我的英雄池
+    matchup: '对位：{{name}}'
+    tentativeMatchup: '对位：{{name}}（未确认）'
+    readFailed: '无法读取{{parts}}'
+    readPart:
+      pool: 英雄池
+      opgg: OP.GG 数据
+      history: 战绩
+    poolSaveFailed: 无法保存英雄池
+    save: 保存
+    cancel: 取消
+    discard: 放弃未保存的修改？
+    discardConfirm: 放弃修改
+    keepEditing: 继续编辑
+    settingsFold: 筛选
+    chipRemove: '去掉 {{label}}'
+    chooseRoleHint: 未选择分路
+    emptyPool: '{{role}}英雄池为空'
+    allies: 我方已选
+    waitingPick: 待锁定
+    mySlot: '{{role}} · 我'
+    playerSlot: '{{role}} · {{player}}'
+    unknownRole: 分路未知
+    unknownChampion: 英雄未知
+    frontline:
+      primary: 稳定前排
+      situational: 条件承伤
+    damage:
+      magic: 魔法输出
+      physical: 物理输出
+      mixed: 混合输出
+      variable: 伤害取决于出装
+      low: 输出有限
+    control:
+      reliable: 稳定控制
+      unreliable: 不稳定控制
+    noControl: 无控制
+    carry: 主C
+    simulation:
+      enter: 模拟 BP
+      exit: 退出模拟
+      active: 模拟中
+      activeEdit: 模拟中，编辑选禁
+      edit: 编辑模拟选禁
+      sample1: 示例 1 · 打野
+      sample2: 示例 2 · 下路
+      reset: 清空模拟
+      chooseChampion: 选择英雄
+      allies: 我方选人
+      allyRole: '我方 {{role}} 英雄'
+      field:
+        enemies: 敌方已选
+        bans: 禁用英雄
+    duration:
+      toggle: 时长胜率
+      heading: 时长胜率
+      firstRange: '<{{end}} 分钟'
+      range: '{{start}}–{{end}} 分钟'
+      lastRange: '{{start}}+ 分钟'
+    banned: 已禁用
+    occupied: 已被选用
+    opggWin: OP.GG 胜率
+    historyWin: 玩家历史胜率
+    historyRange: 历史范围
+    historyWindow: '近 {{count}} 场'
+    tone:
+      favorable: （己方优势）
+      unfavorable: （己方劣势）
+    laneKill: OP.GG 线杀率
+    retryStats: 重试
+    sampleGames: '{{games}} 场'
+    dataSource: 数据源：OP.GG 韩服单双排翡翠+
+    patch: 游戏版本
   edit: 编辑英雄池
   role: 我的分路
-  champions: 英雄池
   selectChampions: 搜索并添加英雄
-  analyze: 开始分析
-  cancel: 取消
-  refresh: 刷新数据
-  retry: 重试
-  source: 'Lolalytics · {{patch}} · 全球 · 翡翠+ · 单双排'
-  method: 原始交互差值（百分点，未收缩），不是实际胜率预测；≥0 仅表示模型中性线以上，小样本可能不稳定。
-  matchup: 对位情况
-  synergy: 协同情况
-  targetRole: 目标分路
-  search: 搜索目标英雄
-  commonOnly: 只看分路出场占比 ≥0.5%
-  updated: '本批基础数据获取于 {{time}}'
-  tableLabel: 英雄池覆盖热力图，可横向滚动
-  heatmap:
-    delta: 交互差值（百分点）
-    scale: '负值 / 0 / 正值；色深固定 ±10 封顶，数字不截断'
-    help: '— 暂无可估数据 · × 英雄已占用。点击或按 Enter 查看样本，方向键移动。'
-    caption: 英雄池覆盖热力图，行是池内英雄，列是目标英雄
-    axes: 我的英雄 / 目标
-    value: '{{delta}} 个百分点'
-    unknownSample: 样本量未知
-    detailsHint: 选择格子查看配对样本、目标出场占比与覆盖状态。
-    details: '{{champion}} → {{target}} · {{result}} · {{sample}} · 目标分路出场占比 {{pickRate}}% · {{status}}'
-  target: 目标英雄
-  status: 覆盖状态
-  pickRate: 分路出场占比
-  partial: 数据不完整
-  games: '配对样本 {{count}} 场'
-  best: 并列或最佳应对
-  occupied: 该英雄已被占用
-  missing: 暂无可估数据
-  noTargets: 当前条件下没有目标英雄
-  changed: 英雄池已更改，请重新分析。
-  empty: 选择分路与英雄后，点击「开始分析」。
-  states:
-    covered: 已覆盖
-    uncovered: 未覆盖
-    unknown: 未知
-    not-applicable: 无可选英雄
   roles:
     TOP: 上路
     JUNGLE: 打野
     MID: 中路
     ADC: 下路
     SUP: 辅助
-  cellDetails:
-    open: '查看 {{champion}} 与 {{target}} 的配对详情'
-    matchup: 对位详情
-    synergy: 协同详情
-    close: 关闭配对详情
-    own: 我方
-    opponent: 对手
-    teammate: 队友
-    split: '{{champion}} {{own}}，{{target}} {{other}}'
-    winRate: 胜率
-    overall: 整体
-    versus: 彼此对阵
-    together: 同队出场
-    notCollected: — 未采集
-    notApplicable: — 不适用
-    delta: 交互差值
-    deltaValue: '{{value}} 个百分点'
-    sample: 配对场数
-    games: '{{count}} 场'
-    unknownSample: 未知
-    missing: — 暂无可估数据
-    unavailable: × 英雄已占用
-    missingHelp: 交互差值暂无估计，不能视为 0 或劣势。
-    unavailableHelp: 同一英雄不能同时出现在这个配对中。
-    updated: '本批基础数据获取于 {{time}}'
-  errors:
-    storage: 选池设置读取或保存失败，原文件保留，请重试。
-    cacheWrite: 分析可用，但磁盘缓存保存失败，下次可能需要重新获取。
-    invalidSelection: 已保存的部分英雄不在当前数据范围，请调整选择后再分析。
-    network: 数据获取失败，请检查网络后重试；已完成的参考可继续复用。
-    rate-limit: 数据源请求过于频繁，请稍后重试。
-    source-changed: 数据源返回不兼容或不完整的数据，请刷新重试。
-    expired: 数据批次已过期，请先刷新数据，再重新分析。
-    cancelled: 已取消获取，已有结果保持不变。
-    busy: 上次请求正在结束或其他窗口正在获取，请稍后重试。
-    transport: 无法连接分析服务，请重试。
+easterEggPricing:
+  heading: 选择你的订阅
+  appTitle: '{{app}} {{plan}}'
+  balanceLine: '当前余额：{balance}'
+  pointsAmount: '{amount} {unit}'
+  points: 点数
+  topUp: 充值
+  monthlyPrice: '{amount}{unit}'
+  pointsPerMonth: 点数 / 月
+  free: 免费
+  currentPlan: 当前的方案
+  subscribe: 订阅
+  features:
+    matchHistory: 战绩查询以及跨区查询
+    playerLookup: 玩家 ID 查询
+    matchAnalysis: 对局战绩分析
+    spectate: 观战玩家
+    automation: 自动英雄选择或禁用，自动游戏流程（接受对局，自动匹配，自动点赞，自动回到房间）等
+    toolkit: 小工具集合，包括修改生涯背景，伪装段位信息，领取奖励等
+  plans:
+    basic:
+      title: 基础版
+      description: 最实惠的选择！
+    pro:
+      title: ⭐ Pro 版
+      description: 进阶用户最爱！
+    max:
+      title: ⭐ Max 版
+      description: 满足一切需求！
+  proExtra: 多花 30 点数
+  maxExtra: 再多花 168 点数
+  amazing: 非常厉害！
+  great: 很棒很棒！
+
+debugTools:
+  markdown:
+    title: Markdown 测试
+    preview: 渲染结果
+    input: Markdown 输入
+    placeholder: 在此输入 Markdown 文本…
+  gameData:
+    title: 游戏数据
+    search: 搜索 ID 或名称…
+    count: 共 {{count}} 项
+    notConnected: （未连接客户端）
+    empty: 暂无数据
+    categories:
+      items: 装备
+      champions: 英雄
+      perks: 符文
+      perkstyles: 符文系
+      augments: 强化符文
+      summonerSpells: 召唤师技能
+      queues: 队列
+      maps: 地图
+    downloadIcon: 下载图标
+  selfUpdate:
+    title: 自动更新测试
+    force: 强制触发自动更新
+    refresh: 检查最新版本
+    json: 自动更新版本信息（JSON）
+    wrap: 自动换行
+    emptyJson: // 暂无自动更新版本信息
+    empty: 未获取到版本信息
+    status: 最新：{{latest}} | 当前：{{current}} | 新版本：{{isNew}} | 支持更新：{{supported}}
+  matchHistoryFilters: 对局历史筛选测试
+  shortcuts:
+    title: 快捷键系统
+    platform: 平台
+    permissions: 权限
+    nativeInput: 原生输入
+    elevate: 提权重启
+    elevated: 已提权
+    notElevated: 未提权
+    available: 可用
+    unavailable: 不可用
+    activeCombo: 目前激活的组合
+    noCombo: 没有按下的标准快捷键
+    none: 无
+    pressedState: 按下状态
+    modifiers: 修饰键
+    ordinaryKeys: 普通键
+    shortcutEvents: 快捷键事件
+    ordinary: 普通
+    lastActive: 最近激活
+    stateful: 有状态
+    registerStateful: 有状态快捷键测试
+    register: 注册
+    unregister: 取消注册
+    registered: 已注册 {{shortcut}}
+    notRegistered: 未注册
+    currentlyPressed: 正在按下
+    keyboardLayout: 全尺寸键盘布局
+    recentEvents: 最近事件
+    noEvents: 暂无事件
+    shortcutEvent: 快捷键
+    windowsOnly: 快捷键诊断仅在 Windows 可用。
+    adminRequired: 快捷键诊断需要管理员权限。
+    unsupportedBuild: 当前构建的原生输入能力不可用。

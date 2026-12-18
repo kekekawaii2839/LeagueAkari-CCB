@@ -71,8 +71,8 @@ describe('member analysis settings drawer', () => {
   })
 
   test('leaves ordinary game-name paste unchanged', () => {
-    expect(parseRiotId('我为莱纳下塑料FQ')).toBeNull()
-    expect(parseRiotId('#41020')).toBeNull()
+    expect(parseRiotId('示例玩家没有编号')).toBeNull()
+    expect(parseRiotId('#0001')).toBeNull()
     expect(parseRiotId('Player#')).toBeNull()
   })
 
@@ -100,9 +100,9 @@ describe('member analysis settings drawer', () => {
 
     const html = await renderToString(app)
     expect(html).toContain('保存设置')
-    expect(html).toContain('采集范围')
+    expect(html).toContain('对局范围')
     expect(html).toContain('存储与参考')
-    expect(html).toContain('启用五排分析')
+    expect(html).toContain('启用组排分析')
     expect(html).toContain('阵容胜率预测')
     expect(html).not.toContain('阵容胜率预测（实验性）')
     const experiment = html.match(

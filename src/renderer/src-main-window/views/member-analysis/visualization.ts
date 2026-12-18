@@ -10,13 +10,8 @@ export const formatSigned = (value: unknown, digits = 0) => {
   const number = finiteOrNull(value)
   if (number === null) return '—'
   const formatted = Math.abs(number).toFixed(digits)
-  return number > 0
-    ? `+${formatted}`
-    : number < 0
-      ? `−${formatted}`
-      : digits
-        ? Number(formatted).toFixed(digits)
-        : '0'
+  // An exact zero is written 0 without decimals and without a sign.
+  return number > 0 ? `+${formatted}` : number < 0 ? `−${formatted}` : '0'
 }
 
 export const percentWidth = (value: unknown, max = 1) => {
@@ -31,8 +26,40 @@ export const metricTone = (value: unknown): VisualTone => {
   return number === null || number === 0 ? 'neutral' : number > 0 ? 'positive' : 'negative'
 }
 
-export const reliabilityLabel = (games: number, minimum: number) =>
-  games < minimum ? '样本较少' : games < minimum * 2 ? '参考样本' : '较多样本'
+/**
+ * Win-rate colour (design-spec §3.2 neutral band): judged on the displayed one-decimal
+ * percentage, so the colour always agrees with the text. 49.0%–51.0% inclusive is neutral;
+ * above is positive (green), below is negative (red). Not for 同队偏差 or series colours.
+ */
+export const winRateTone = (rate: unknown): VisualTone => {
+  const number = finiteOrNull(rate)
+  if (number === null) return 'neutral'
+  const shown = Number((number * 100).toFixed(1))
+  return shown > 51 ? 'positive' : shown < 49 ? 'negative' : 'neutral'
+}
+
+/** The page class for {@link winRateTone}: ma-positive, ma-negative or none. */
+export const winRateClass = (rate: unknown) => {
+  const tone = winRateTone(rate)
+  return tone === 'positive' ? 'ma-positive' : tone === 'negative' ? 'ma-negative' : ''
+}
+
+// Game win rates (overall or within a role pair, champion, patch, tier or rank group) and the
+// 资源团 fight win rate, with or without a `scope:` prefix. 同队偏差's baseline is not one.
+const WIN_RATE_KEY =
+  /(^|:)(winRate|objectiveFightWinRate|rolePairWinRate|championWinRate|versionWinRate|tierWinRate|rankTierWinRate)$/
+/** Whether a metric key names a win rate, which takes {@link winRateTone}. */
+export const isWinRateKey = (key: string) => WIN_RATE_KEY.test(key)
+
+const RATE_MARK = '\u0001'
+/**
+ * Splits a translated phrase around its rate, keeping the locale's word order, so only the
+ * number takes the win-rate colour: `{{ p.before }}<span :class>{{ p.value }}</span>{{ p.after }}`.
+ */
+export const rateSegments = (phrase: (rate: string) => string, value: string) => {
+  const [before = '', after = ''] = phrase(RATE_MARK).split(RATE_MARK)
+  return { before, value, after }
+}
 
 export const wilsonInterval = (wins: number, games: number, z = 1.96) => {
   if (!Number.isFinite(wins) || !Number.isFinite(games) || games <= 0) return null

@@ -7,11 +7,15 @@ const identity = (n: number) => n.toString(16).padStart(64, '0')
 const overview = (rows: any[]): MemberAnalysisOverview =>
   ({
     publicationToken: 'A'.repeat(32),
-    games: rows.map(([time, name, id, icon], i) => ({
+    games: rows.map(([time, name, id, icon, accountRiotId], i) => ({
       gameId: i + 1,
       timestamp: time,
       players: [
-        { player: name, ...(id ? { profileIdentity: identity(id), profileIconId: icon } : {}) }
+        {
+          player: name,
+          accountRiotId,
+          ...(id ? { profileIdentity: identity(id), profileIconId: icon } : {})
+        }
       ]
     }))
   }) as MemberAnalysisOverview
@@ -60,4 +64,36 @@ test('old payloads/unproved rows and absent snapshot token remain legitimate mis
   delete source.publicationToken
   expect({ ...resolveMemberProfileIcons(source) }).toEqual({})
   expect({ ...resolveMemberProfileIcons(null) }).toEqual({})
+})
+
+test('merged member uses only the primary icon even when the sample has only alternate matches', () => {
+  const member = 'SYNTHETIC_MAIN#TESTONLY'
+  const source = overview([
+    [5, member, 1, 22],
+    [6, member, 2, 33]
+  ])
+  const alternate = source.games[1].players[0]
+  alternate.accountRiotId = 'SYNTHETIC_ALT#TESTONLY'
+  expect(resolveMemberProfileIcons(source)[member]).toBe(22)
+  const onlyAlternate = { ...source, games: [source.games[1]] }
+  expect(resolveMemberProfileIcons(onlyAlternate)[member]).toBeNull()
+  alternate.primaryProfile = { identity: identity(1), iconId: 0 }
+  expect(resolveMemberProfileIcons(onlyAlternate)[member]).toBe(0)
+  expect(resolveMemberProfileIcons(source)[member]).toBe(0)
+  alternate.primaryProfile.identity = identity(3)
+  expect(resolveMemberProfileIcons(source)[member]).toBeNull()
+})
+
+test('aggregate member avatar stays on the verified primary even if a newer alternate played', () => {
+  const source = overview([
+    [1, `Primary#TEST`, 1, 22],
+    [2, `Primary#TEST`, 2, 33, `Alternate#TEST`],
+    [3, `Primary#TEST`, null, null, `Alternate2#TEST`],
+    [4, `NoPrimaryGames#TEST`, 3, 44, `Alternate3#TEST`]
+  ])
+  expect({ ...resolveMemberProfileIcons(source) }).toEqual({
+    [`Primary#TEST`]: 22,
+    [`NoPrimaryGames#TEST`]: null
+  })
+  expect(source.games[1].players[0].profileIconId).toBe(33)
 })

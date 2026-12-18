@@ -11,21 +11,14 @@ export const combinationNativeMetricKeys = [
   'teamDragonsPG',
   'teamBaronsPG',
   'teamDragonSoulsPG',
-  'teamElderDragonsPG'
+  'teamElderDragonsPG',
+  'teamGoldDiffEnd'
 ] as const
 export type CombinationNativeMetric = (typeof combinationNativeMetricKeys)[number]
 export function aggregateCombinationNativeMetrics(games: MemberAnalysisGame[]) {
-  const entries = combinationNativeMetricKeys.map(
-    (key) => [key, aggregateNativeMetric(games, key)] as const
-  )
   return {
-    values: Object.fromEntries(entries.map(([key, result]) => [key, result.value])) as Record<
-      CombinationNativeMetric,
-      number | null
-    >,
-    samples: Object.fromEntries(entries.map(([key, result]) => [key, result.validGames])) as Record<
-      CombinationNativeMetric,
-      number
-    >
+    values: Object.fromEntries(
+      combinationNativeMetricKeys.map((key) => [key, aggregateNativeMetric(games, key).value])
+    ) as Record<CombinationNativeMetric, number | null>
   }
 }

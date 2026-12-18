@@ -6,7 +6,7 @@
       :row-props="rowAttributes"
       :flex-height="true"
       :theme-overrides="{ emptyPadding: '12px 0' }"
-      :style="{ height: `${viewportHeight}px` }"
+      :style="{ height: `${viewportHeight}px`, maxWidth: `${displayScrollX}px` }"
       :columns="displayColumns"
       :data="rows"
       :row-key="rowKey"
@@ -17,7 +17,13 @@
       size="small"
       class="scatter-exact-table"
       @update:page="page = $event"
-    />
+    >
+      <!-- The site's own states replace Naive's 「无数据」 (design-spec §5 空状态, 加载). -->
+      <template #empty>
+        <MemberAnalysisLoading v-if="loading" />
+        <MemberAnalysisEmpty v-else text="—" />
+      </template>
+    </NDataTable>
   </div>
 </template>
 <script setup lang="ts">
@@ -28,7 +34,10 @@ import PositionIcon from '@renderer-shared/components/icons/position-icons/Posit
 import { useLeagueClientStore } from '@renderer-shared/shards/league-client/store'
 import { useMemberAnalysisStore } from '@main-window/shards/member-analysis/store'
 import MemberProfileAvatar from './MemberProfileAvatar.vue'
+import MemberAnalysisEmpty from './components/MemberAnalysisEmpty.vue'
+import MemberAnalysisLoading from './components/MemberAnalysisLoading.vue'
 import { revealScatterExactRow } from './scatter-exact-reveal'
+import { modernChampionEntries } from './modern-champion-resources'
 import { uiText } from './ui-text'
 
 const props = withDefaults(
@@ -42,33 +51,32 @@ const props = withDefaults(
     selectedRowKey?: string | null
     scrollX: number
     active?: boolean
+    loading?: boolean
   }>(),
-  { active: true }
+  { active: true, loading: false }
 )
 const store = useMemberAnalysisStore()
 const league = useLeagueClientStore()
 const championKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9\p{L}]/gu, '')
 const championIds = computed(() => {
-  const ids = new Map<string, number>()
-  for (const champion of Object.values(league.gameData.champions)) {
-    for (const name of [champion.alias, champion.name, String(champion.id)])
-      ids.set(championKey(name), champion.id)
+  const ids = new Map(
+    Object.values(league.gameData.champions).map(({ id }) => [String(id), id] as const)
+  )
+  for (const [, champion] of modernChampionEntries(league.gameData.champions)) {
+    for (const name of [champion.alias, champion.name]) ids.set(championKey(name), champion.id)
   }
   return ids
 })
 const plainValue = (value: unknown) =>
   value === null || value === undefined || value === '' ? '—' : String(value)
+// Table member cell (design-spec §3.4, §5): 28 avatar + name; the #tag stays in the title only.
 const memberCell = (row: Record<string, unknown>) => {
   const player = plainValue(row.player)
   const separator = player.indexOf('#')
   const name = separator < 0 ? player : player.slice(0, separator)
-  const tag = separator < 0 ? '' : player.slice(separator)
   return h('span', { class: 'exact-identity', title: player }, [
-    h(MemberProfileAvatar, { iconId: store.memberProfileIcons[player] ?? null, size: 24 }),
-    h('span', { class: 'exact-player-text' }, [
-      h('span', { class: 'exact-player-name' }, name),
-      tag ? h('span', { class: 'exact-player-tag' }, tag) : null
-    ])
+    h(MemberProfileAvatar, { iconId: store.memberProfileIcons[player] ?? null, size: 28 }),
+    h('span', { class: 'exact-player-text' }, [h('span', { class: 'exact-player-name' }, name)])
   ])
 }
 const championCell = (row: Record<string, unknown>) => {
@@ -99,7 +107,7 @@ const matchId = (row: Record<string, unknown>) =>
     : null
 const hasMatchActions = computed(
   () =>
-    props.columns.some((column) => 'key' in column && column.key === 'gameId') &&
+    props.columns.some((column) => 'key' in column && column.key === 'date') &&
     props.rows.some((row) => matchId(row) !== null)
 )
 const actionWidth = 108
@@ -113,7 +121,7 @@ const matchAction = (row: Record<string, unknown>) => {
       size: 'tiny',
       quaternary: true,
       class: 'exact-match-action',
-      'aria-label': `${uiText('synergyOpenMatch')} ${gameId}`,
+      'aria-label': uiText('evidenceOpenMatchNamed', { match: plainValue(row.date) }),
       onKeydown: (event: KeyboardEvent) => event.stopPropagation(),
       onClick: (event: MouseEvent) => {
         event.stopPropagation()
@@ -132,7 +140,7 @@ const displayColumns = computed<DataTableColumns<Record<string, unknown>>>(() =>
     if (key === 'player') return { ...column, render: memberCell }
     if (key === 'champion') return { ...column, render: championCell }
     if (key === 'role') return { ...column, render: roleCell }
-    if (key === 'gameId' || key === 'date')
+    if (key === 'date')
       return {
         ...column,
         render: (row: Record<string, unknown>) =>
@@ -150,7 +158,11 @@ const displayColumns = computed<DataTableColumns<Record<string, unknown>>>(() =>
                 { 'is-win': row.result === '胜', 'is-loss': row.result === '负' }
               ]
             },
-            plainValue(row.result)
+            row.result === '胜'
+              ? uiText('scatterResultWin')
+              : row.result === '负'
+                ? uiText('scatterResultLoss')
+                : plainValue(row.result)
           )
       }
     return column
@@ -253,22 +265,25 @@ watch(
   border-top: 1px solid var(--ma-grid-strong);
   --n-td-color: transparent !important;
   --n-th-color: transparent !important;
-  --n-td-color-hover: var(--ma-hover) !important;
+  --n-td-color-hover: var(--ma-hover-solid) !important;
 }
 .scatter-exact-table :deep(.n-data-table-th),
 .scatter-exact-table :deep(.n-data-table-td) {
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
+/* Header 40, rows 48 (design-spec §3.4). */
 .scatter-exact-table :deep(.n-data-table-th) {
-  color: var(--ma-muted);
-  font-weight: 500;
+  box-sizing: border-box;
+  height: 40px;
   white-space: nowrap;
-  padding: 6px 12px;
+  padding: 0 12px;
   line-height: 20px;
 }
 .scatter-exact-table :deep(.n-data-table-td) {
-  padding: 6px 12px;
+  box-sizing: border-box;
+  height: 48px;
+  padding: 0 12px;
   line-height: 24px;
 }
 .scatter-exact-table :deep(.exact-identity),
@@ -277,7 +292,7 @@ watch(
   align-items: center;
   gap: 8px;
   min-width: 0;
-  height: 24px;
+  height: 28px;
 }
 .scatter-exact-table :deep(.exact-role) {
   display: inline-flex;
@@ -288,9 +303,9 @@ watch(
 }
 .scatter-exact-table :deep(.exact-role-icon) {
   flex: none;
-  width: 14px;
-  height: 14px;
-  font-size: 14px;
+  width: var(--ma-lane-icon-size);
+  height: var(--ma-lane-icon-size);
+  font-size: var(--ma-lane-icon-size);
 }
 .scatter-exact-table :deep(.exact-player-text) {
   display: inline-flex;
@@ -301,7 +316,6 @@ watch(
   font-weight: 600;
 }
 .scatter-exact-table :deep(.exact-player-name),
-.scatter-exact-table :deep(.exact-player-tag),
 .scatter-exact-table :deep(.exact-champion-name),
 .scatter-exact-table :deep(.exact-context) {
   overflow: hidden;
@@ -309,26 +323,19 @@ watch(
   white-space: nowrap;
   min-width: 0;
 }
-.scatter-exact-table :deep(.exact-player-tag) {
-  flex: 0 1 auto;
-  color: var(--ma-muted);
-  font-size: 12px;
-}
 .scatter-exact-table :deep(.exact-champion .champion-icon-container) {
-  width: 24px;
-  height: 24px;
+  width: var(--ma-champion-size-row);
+  height: var(--ma-champion-size-row);
   flex: none;
-  border-radius: 6px;
+  border-radius: var(--ma-champion-portrait-radius);
 }
 .scatter-exact-table :deep(.exact-context) {
   display: block;
   color: var(--ma-muted);
-  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 .scatter-exact-table :deep(.exact-result) {
   font-size: 14px;
-  font-weight: 500;
   color: var(--ma-muted);
 }
 .scatter-exact-table :deep(.exact-match-action) {

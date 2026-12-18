@@ -1,3 +1,6 @@
+// sort-imports-ignore
+import './test-i18n'
+
 import { renderToString } from '@vue/server-renderer'
 import { describe, expect, test, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
@@ -5,6 +8,7 @@ import { defineComponent, h } from 'vue'
 import {
   type RoleSelectOption,
   renderRolePairSegmentLabel,
+  renderRoleSegmentLabel,
   renderRoleSelectLabel,
   renderRoleSelectTag
 } from './role-select-label'
@@ -71,6 +75,29 @@ describe('native role select labels', () => {
       expect(option).toEqual(before)
     }
   )
+
+  test.each([
+    ['TOP', '上路', 'TOP'],
+    ['all', '全部分路', 'ALL'],
+    ['ALL', 'All roles', 'ALL']
+  ])(
+    'segment title %s keeps its own label beside one hidden lane icon',
+    async (value, label, position) => {
+      const html = await renderToString(h('div', {}, [renderRoleSegmentLabel({ value, label })]))
+      expect(html.match(/data-position=/g)).toHaveLength(1)
+      expect(html).toContain(`data-position="${position}"`)
+      expect(html).toContain('aria-hidden="true"')
+      expect(html).toContain(`<span>${label}</span>`)
+    }
+  )
+
+  test('segment titles stay plain text for values that are not a lane', async () => {
+    expect(
+      await renderToString(
+        h('div', {}, [renderRoleSegmentLabel({ value: 'MIXED', label: '混合' })])
+      )
+    ).toBe('<div>混合</div>')
+  })
 
   test.each(['MIXED', 'NONE', 'toString'])('does not invent an icon for %s', async (value) => {
     expect(await render({ value, label: '全部分路（探索）' })).toBe('<div>全部分路（探索）</div>')

@@ -64,7 +64,9 @@ export const PatchNotesSchema = z
       z.literal(4),
       z.literal(5),
       z.literal(6),
-      z.literal(7)
+      z.literal(7),
+      z.literal(8),
+      z.literal(9)
     ]),
     truncated: z.boolean(),
     sections: z
@@ -85,6 +87,7 @@ export const PatchNotesSchema = z
                 before: z.string().max(2400).nullable(),
                 after: z.string().max(2400).nullable(),
                 ability: z.string().max(200).nullable(),
+                kind: z.enum(['introduction', 'announcement']).optional(),
                 abilityImageUrl: PatchNoteImageSchema.nullable().optional()
               })
             )

@@ -1,9 +1,9 @@
-import type { MemberAnalysisGame } from '@shared/shards/member-analysis'
+import type { MemberAnalysisGame, MemberAnalysisPlayerGame } from '@shared/shards/member-analysis'
 import { describe, expect, it } from 'vitest'
 
-import { selectMemberAnalysisSample } from './analytics'
+import { aggregateRoles, selectMemberAnalysisSample } from './analytics'
 import {
-  aggregateChampionBanDetails,
+  aggregateChampionDetail,
   aggregateChampionMembers,
   aggregateChampionTiers
 } from './champion-tier'
@@ -37,14 +37,13 @@ describe('local champion tiers', () => {
   }
   const populationId = (name: string) => Number(name.replace('Hero', '')) || null
 
-  it('uses raw win rate and logarithmic pick rate without the old prior or ban weight', () => {
+  it('uses raw win rate and logarithmic pick rate independently of legacy bans', () => {
     const data = Array.from({ length: 100 }, (_, index) => ({
       ...game(index, index < 6 || (index >= 10 && index < 54), { own: [], enemy: [] }),
       players: [{ champion: index < 10 ? 'Alpha' : 'Beta', role: 'TOP' }]
     })) as MemberAnalysisGame[]
     const result = aggregateChampionTiers(data, 'TOP', resolve)
     expect(result.baseWinRate).toBe(0.5)
-    expect(result.banGames).toBe(100)
     expect(result.rows[0]).toMatchObject({
       champion: 'Alpha',
       key: 'TOP:Alpha',
@@ -58,9 +57,9 @@ describe('local champion tiers', () => {
     expect(result.rows[1].score).toBeCloseTo(100 * (44 / 90) + 1.9 * Math.log(0.9))
     expect(result.rows[1].tier).toBe(5)
     const banned = data.map((row) => ({ ...row, bans: { own: [1], enemy: [] } }))
-    expect(aggregateChampionTiers(banned, 'TOP', resolve).rows.map((row) => row.score)).toEqual(
-      result.rows.map((row) => row.score)
-    )
+    const missing = data.map((row) => ({ ...row, bans: undefined }))
+    expect(aggregateChampionTiers(banned, 'TOP', resolve)).toEqual(result)
+    expect(aggregateChampionTiers(missing, 'TOP', resolve)).toEqual(result)
   })
 
   it('leaves zero variation and a sole eligible champion ungraded rather than forcing tiers', () => {
@@ -154,14 +153,13 @@ describe('local champion tiers', () => {
       unratedReason: 'low-sample'
     })
     expect(result.rows.find((row) => row.champion === 'Hero7')).toMatchObject({
-      banRate: null,
       score: null,
       tier: null,
       unratedReason: 'unknown-champion'
     })
   })
 
-  it('filters the patch before the recent window and recomputes scores, bans and eligibility', () => {
+  it('applies the patch inside the recent window and recomputes scores and eligibility', () => {
     const old = population([20, 16, 12, 8, 4]).map((row, index) => ({
       ...row,
       patch: '16.20',
@@ -189,18 +187,15 @@ describe('local champion tiers', () => {
       durationMin: null,
       durationMax: null
     }
-    const selected = selectMemberAnalysisSample([...old, ...latest], filters, 'all', 50).sample
+    // Newer 16.21 matches fill the recent 50; the patch filter cannot pull older matches in.
+    expect(selectMemberAnalysisSample([...old, ...latest], filters, 'all', 50).sample).toEqual([])
+    const selected = selectMemberAnalysisSample([...old, ...latest], filters, 'all', 110).sample
     expect(selected).toHaveLength(50)
     expect(selected.every((row) => row.patch === '16.20')).toBe(true)
     const result = aggregateChampionTiers(selected, 'TOP', populationId)
     expect(result.games).toBe(50)
     expect(result.rows).toHaveLength(5)
-    expect(result.rows.every((row) => row.games === 10 && row.banRate === 0)).toBe(true)
-    expect(aggregateChampionBanDetails(selected, 1, 'TOP')[2]).toMatchObject({
-      games: 0,
-      validGames: 50,
-      scopeGames: 50
-    })
+    expect(result.rows.every((row) => row.games === 10)).toBe(true)
     const empty = selectMemberAnalysisSample(
       [...old, ...latest],
       { ...filters, patch: '16.19' },
@@ -219,29 +214,7 @@ describe('local champion tiers', () => {
     expect(rows.at(-1)).toMatchObject({ champion: 'Hero4', score: null })
   })
 
-  it('keeps ban sides and partial denominators distinct, deduplicates mirrored bans, and never fabricates unknown IDs', () => {
-    const first = game(1, true, { own: [1, 1], enemy: [1] })
-    const partial = game(2, false, { own: [], enemy: null })
-    const unrelated = {
-      ...game(3),
-      players: [{ champion: 'Beta', role: 'MIDDLE' }]
-    } as MemberAnalysisGame
-    expect(aggregateChampionBanDetails([first, first, partial, unrelated], 1, 'TOP')).toEqual([
-      { side: 'own', games: 1, validGames: 2, scopeGames: 2, rate: 0.5 },
-      { side: 'enemy', games: 1, validGames: 1, scopeGames: 2, rate: 1 },
-      { side: 'both', games: 1, validGames: 1, scopeGames: 2, rate: 1 }
-    ])
-    expect(aggregateChampionBanDetails([partial], 1, 'TOP')).toEqual([
-      { side: 'own', games: 0, validGames: 1, scopeGames: 1, rate: 0 },
-      { side: 'enemy', games: null, validGames: 0, scopeGames: 1, rate: null },
-      { side: 'both', games: null, validGames: 0, scopeGames: 1, rate: null }
-    ])
-    expect(
-      aggregateChampionBanDetails([first], null, 'TOP').every(
-        (row) => row.games === null && row.rate === null
-      )
-    ).toBe(true)
-  })
+  const none = { value: null, validGames: 0 }
   it('counts champion appearances per member, deduplicates matches/players, filters roles, and follows configured order', () => {
     const first = {
       ...game(1),
@@ -264,69 +237,32 @@ describe('local champion tiers', () => {
         { gameName: 'A', tagLine: 'TESTONLY' }
       ])
     ).toEqual([
-      { player: 'B#TESTONLY', games: 1, wins: 1, losses: 0, winRate: 1 },
-      { player: 'A#TESTONLY', games: 2, wins: 1, losses: 1, winRate: 0.5 }
+      { player: 'B#TESTONLY', games: 1, wins: 1, losses: 0, winRate: 1, kda: none, gd15: none },
+      { player: 'A#TESTONLY', games: 2, wins: 1, losses: 1, winRate: 0.5, kda: none, gd15: none }
     ])
     expect(aggregateChampionMembers([first, second], 'Alpha', 'TOP')).toEqual([
-      { player: 'A#TESTONLY', games: 1, wins: 1, losses: 0, winRate: 1 }
+      { player: 'A#TESTONLY', games: 1, wins: 1, losses: 0, winRate: 1, kda: none, gd15: none }
     ])
     expect(aggregateChampionMembers([first, second], 'Missing', 'all')).toEqual([])
     expect(aggregateChampionMembers([game(3)], 'Alpha', 'all')).toEqual([])
   })
-  it('uses own-team incidence, deduplicates input and mirrored bans, and keeps exact raw rates', () => {
+  it('uses own-team incidence, deduplicates input matches, and keeps exact raw rates', () => {
     const result = aggregateChampionTiers([game(1), game(1), game(2, false)], 'all', resolve)
     expect(result.games).toBe(2)
-    expect(result.banGames).toBe(2)
     expect(result.rows).toHaveLength(2)
     expect(result.rows[0]).toMatchObject({
       games: 2,
       wins: 1,
       winRate: 0.5,
       pickRate: 1,
-      bannedGames: 2,
-      banRate: 1,
       tier: null
     })
     expect(result.rows.reduce((sum, row) => sum + row.pickRate, 0)).toBe(2)
   })
-  it('restricts champion picks by role without pretending bans have a role', () => {
+  it('restricts champion picks by role', () => {
     const result = aggregateChampionTiers([game(1), game(2)], 'TOP', resolve)
     expect(result.rows.map((row) => row.champion)).toEqual(['Alpha'])
-    expect(result.rows[0].banRate).toBe(1)
     expect(aggregateChampionTiers([game(1)], 'JUNGLE', resolve).rows).toEqual([])
-  })
-  it('does not fabricate zero bans or a tier for unknown IDs or missing ban records', () => {
-    const result = aggregateChampionTiers(
-      Array.from({ length: 10 }, (_, index) => game(index, true, undefined)),
-      'TOP',
-      () => null
-    )
-    expect(result.rows[0]).toMatchObject({
-      banRate: null,
-      bannedGames: null,
-      tier: null,
-      score: null
-    })
-    const missing = game(20)
-    delete missing.bans
-    expect(aggregateChampionTiers([missing], 'all', resolve).banGames).toBe(0)
-    const missingData = Array.from({ length: 6 }, (_, index) => {
-      const row = game(index)
-      delete row.bans
-      return row
-    })
-    expect(aggregateChampionTiers(missingData, 'TOP', resolve).rows[0]).toMatchObject({
-      games: 6,
-      championId: 1,
-      banRate: null,
-      tier: null,
-      score: null
-    })
-    expect(aggregateChampionTiers([], 'all', resolve)).toMatchObject({
-      rows: [],
-      games: 0,
-      baseWinRate: 0
-    })
   })
   it('keeps minimum samples and does not invent a tier without score variation', () => {
     const data = Array.from({ length: 10 }, (_, index) =>
@@ -336,11 +272,163 @@ describe('local champion tiers', () => {
     expect(result.rows[0]).toMatchObject({
       winRate: 0.6,
       pickRate: 1,
-      banRate: 0,
       score: 60,
       tier: null,
       unratedReason: 'no-variation'
     })
     expect(aggregateChampionTiers(data.slice(0, 4), 'TOP', resolve).rows[0].tier).toBeNull()
+  })
+})
+
+describe('champion detail', () => {
+  const row = (
+    values: Partial<MemberAnalysisPlayerGame> & Pick<MemberAnalysisPlayerGame, 'player'>
+  ): MemberAnalysisPlayerGame =>
+    ({
+      role: 'JUNGLE',
+      champion: 'Alpha',
+      minutes: 30,
+      kills: null,
+      deaths: null,
+      assists: null,
+      teamKills: null,
+      teamDeaths: null,
+      damage: null,
+      damageShare: null,
+      gold: null,
+      goldShare: null,
+      cs: null,
+      vision: null,
+      wardsPlaced: null,
+      wardsKilled: null,
+      controlWards: null,
+      damageTaken: null,
+      takenShare: null,
+      damageMitigated: null,
+      objectiveDamage: null,
+      turretDamage: null,
+      healTeammates: null,
+      shieldTeammates: null,
+      ccSeconds: null,
+      soloKills: null,
+      fbPart: null,
+      ftPart: null,
+      kp: null,
+      gd10: null,
+      gd15: null,
+      csd15: null,
+      xpd15: null,
+      damageDiff15: null,
+      soloDiff15: null,
+      counter: null,
+      ...values
+    }) as MemberAnalysisPlayerGame
+  const match = (
+    gameId: number,
+    win: boolean,
+    players: MemberAnalysisPlayerGame[],
+    extra: Partial<MemberAnalysisGame> = {}
+  ) =>
+    ({
+      gameId,
+      timestamp: gameId * 1000,
+      date: `2026-12-0${gameId}`,
+      patch: '25.24',
+      side: 'Blue',
+      win,
+      players,
+      ...extra
+    }) as MemberAnalysisGame
+  const jungler = (values: Partial<MemberAnalysisPlayerGame> = {}) =>
+    row({ player: 'A#TESTONLY', kills: 4, deaths: 2, assists: 6, ...values })
+  const sample = () => [
+    match(1, true, [
+      jungler({ kp: 0.6, gd15: 300, cs: 150, fbPart: true }),
+      row({ player: 'B#TESTONLY', role: 'MIDDLE', champion: 'Beta' }),
+      row({ player: 'C#TESTONLY', role: 'UTILITY', champion: 'Gamma' })
+    ]),
+    match(
+      2,
+      true,
+      [
+        jungler({ kp: 0.8, gd15: null, cs: 180, fbPart: false }),
+        row({ player: 'B#TESTONLY', role: 'MIDDLE', champion: 'Beta' })
+      ],
+      { side: 'Red', patch: '25.9' }
+    ),
+    match(
+      3,
+      false,
+      [
+        jungler({ kills: 1, deaths: 5, assists: 2, kp: 0.4, gd15: -500, cs: null }),
+        row({ player: 'B#TESTONLY', role: 'MIDDLE', champion: 'unknown' })
+      ],
+      { patch: '25.10' }
+    ),
+    match(4, true, [
+      row({ player: 'D#TESTONLY', champion: 'Delta', kills: 0, deaths: 0, assists: 0, gd15: 100 })
+    ]),
+    match(5, false, [row({ player: 'A#TESTONLY', role: 'TOP', champion: 'Alpha', gd15: 900 })])
+  ]
+
+  it('pools the selected champion with the same formulas as the role table', () => {
+    const detail = aggregateChampionDetail(sample(), 'Alpha', 'JUNGLE')
+    const role = aggregateRoles(
+      sample().filter((game) =>
+        game.players.some((p) => p.champion === 'Alpha' && p.role === 'JUNGLE')
+      ),
+      'JUNGLE',
+      'A#TESTONLY'
+    )[0]
+    expect(detail).toMatchObject({ games: 3, wins: 2 })
+    for (const key of ['kda', 'kp', 'cspm', 'gd15', 'fbRate'] as const)
+      expect(detail.metrics[key].value).toBeCloseTo(role[key]!)
+    expect(detail.metrics.kda.value).toBeCloseTo((9 + 14) / 9)
+    // Unknown observations are excluded from the mean, never counted as zero.
+    expect(detail.metrics.gd15).toEqual({ value: -100, validGames: 2 })
+    expect(detail.metrics.cspm).toEqual({ value: 330 / 60, validGames: 2 })
+    expect(detail.metrics.fbRate).toEqual({ value: 0.5, validGames: 2, events: 1 })
+    expect(detail.metrics.damageShare).toEqual({ value: null, validGames: 0 })
+  })
+
+  it('compares with every same-role member row and splits sides and patches', () => {
+    const detail = aggregateChampionDetail(sample(), 'Alpha', 'JUNGLE')
+    // Same role includes other champions (Delta) but not Alpha played in another role.
+    expect(detail.baseline.gd15).toEqual({ value: (300 - 500 + 100) / 3, validGames: 3 })
+    expect(detail.sides).toEqual([
+      { side: 'Blue', games: 2, wins: 1 },
+      { side: 'Red', games: 1, wins: 1 }
+    ])
+    expect(detail.patches.map((patch) => patch.patch)).toEqual(['25.24', '25.10', '25.9'])
+  })
+
+  it('lists teammate members and recent games without unknown champions or duplicate matches', () => {
+    const input = sample()
+    const detail = aggregateChampionDetail([...input, input[0]], 'Alpha', 'JUNGLE')
+    expect(detail.games).toBe(3)
+    expect(detail.teammates).toEqual([
+      { champion: 'Beta', role: 'MIDDLE', games: 2, wins: 2 },
+      { champion: 'Gamma', role: 'UTILITY', games: 1, wins: 1 }
+    ])
+    expect(detail.recent.map((game) => [game.gameId, game.side, game.gd15])).toEqual([
+      [3, 'Blue', -500],
+      [2, 'Red', null],
+      [1, 'Blue', 300]
+    ])
+    expect(detail.recent[0]).toMatchObject({ kills: 1, deaths: 5, assists: 2, win: false })
+  })
+
+  it('returns empty groups instead of zeros when the champion has no matches', () => {
+    const detail = aggregateChampionDetail(sample(), 'Missing', 'JUNGLE')
+    expect(detail).toMatchObject({ games: 0, wins: 0, teammates: [], recent: [], patches: [] })
+    expect(detail.metrics.kda).toEqual({ value: null, validGames: 0 })
+    expect(detail.baseline.gd15.validGames).toBeGreaterThan(0)
+  })
+
+  it('adds member KDA and laning difference with their own valid populations', () => {
+    const [member] = aggregateChampionMembers(sample(), 'Alpha', 'JUNGLE')
+    expect(member).toMatchObject({ player: 'A#TESTONLY', games: 3, wins: 2 })
+    expect(member.kda.value).toBeCloseTo(23 / 9)
+    expect(member.gd15).toEqual({ value: -100, validGames: 2 })
   })
 })

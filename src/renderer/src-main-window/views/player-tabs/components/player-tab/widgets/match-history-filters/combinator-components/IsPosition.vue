@@ -44,19 +44,25 @@ import { computed } from 'vue'
 import { usePlayerTab } from '../../../context'
 import { useMatchHistoryFilterEditor } from '../context'
 import { IsPositionCombinator } from '../combinator-nodes'
+import { useCombinatorEditorRegistry } from '../registry'
 
 const { nodeId } = defineProps<{
   nodeId: string
 }>()
 
 const { nodeMap, updateNode, deleteNode } = useMatchHistoryFilterEditor()
-const { preferredSource, isCrossRegion, sgpApiStatus } = usePlayerTab()
+const { publishedPositions } = useCombinatorEditorRegistry()
+const playerTab = publishedPositions ? null : usePlayerTab()
 
 const { t } = useTranslation()
 
 const node = computed(() => nodeMap.value[nodeId] as IsPositionCombinator)
 const isSgpMatchHistorySource = computed(
-  () => (preferredSource.value === 'sgp' || isCrossRegion.value) && sgpApiStatus.value.canUse
+  () =>
+    publishedPositions ||
+    (!!playerTab &&
+      (playerTab.preferredSource.value === 'sgp' || playerTab.isCrossRegion.value) &&
+      playerTab.sgpApiStatus.value.canUse)
 )
 
 const positionOptions = computed(() => {

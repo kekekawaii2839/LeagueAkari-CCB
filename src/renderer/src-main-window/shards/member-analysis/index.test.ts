@@ -25,6 +25,78 @@ function publishedOverview() {
 }
 
 describe('member analysis renderer IPC boundary', () => {
+  test('restores the last failed refresh when the renderer reconnects to an existing main', async () => {
+    setActivePinia(createPinia())
+    const store = useMemberAnalysisStore()
+    const failed = {
+      jobId: 'synthetic-failed',
+      status: 'failed',
+      error: { code: 'PIPELINE_FAILED', diagnostic: 'collection-failed' }
+    }
+    const stop = vi.fn()
+    const ipc = {
+      onEvent: vi.fn(() => stop),
+      call: vi.fn(async (_namespace, method) => {
+        if (method === 'getCapabilities') return { ok: true, value: publishedOverview() }
+        if (method === 'getSettings') return { ok: true, value: { enabled: true } }
+        if (method === 'getStorageStatus') return { ok: true, value: {} }
+        if (method === 'getOverview') return { ok: true, value: publishedOverview() }
+        if (method === 'getJob') return { ok: true, value: failed }
+        throw new Error('unexpected IPC call')
+      })
+    }
+    const renderer = new MemberAnalysisRenderer(ipc as any)
+    await renderer.onInit()
+    await vi.waitFor(() => expect(store.job).toEqual(failed))
+    expect(store.overview?.generatedAt).toBe(publishedOverview().generatedAt)
+    expect(store.error).toBeNull()
+    await renderer.onDispose()
+    expect(stop).toHaveBeenCalledOnce()
+  })
+
+  test('window startup does not wait for published analysis to load', async () => {
+    setActivePinia(createPinia())
+    const store = useMemberAnalysisStore()
+    let finishOverview!: (value: unknown) => void
+    const ipc = {
+      onEvent: vi.fn(() => vi.fn()),
+      call: vi.fn(async (_namespace, method) => {
+        if (method === 'getCapabilities') return { ok: true, value: publishedOverview() }
+        if (method === 'getSettings') return { ok: true, value: { enabled: true } }
+        if (method === 'getStorageStatus') return { ok: true, value: {} }
+        if (method === 'getOverview')
+          return new Promise((resolve) => {
+            finishOverview = resolve
+          })
+        if (method === 'getJob')
+          return { ok: false, error: { code: 'JOB_NOT_FOUND', message: 'None', retryable: false } }
+        throw new Error('unexpected IPC call')
+      })
+    }
+
+    await new MemberAnalysisRenderer(ipc as any).onInit()
+
+    expect(store.loading).toBe(true)
+    await vi.waitFor(() => expect(finishOverview).toBeTypeOf('function'))
+    finishOverview({ ok: true, value: publishedOverview() })
+    await vi.waitFor(() => expect(store.loading).toBe(false))
+    expect(store.overview?.generatedAt).toBe(publishedOverview().generatedAt)
+  })
+
+  test('a late start reply does not replace an already delivered failure', async () => {
+    setActivePinia(createPinia())
+    const store = useMemberAnalysisStore()
+    const job = { jobId: 'synthetic-failed', status: 'failed' }
+    const ipc = {
+      call: vi.fn(async () => {
+        store.job = job as any
+        return { ok: true, value: { ...job, status: 'starting' } }
+      })
+    }
+    await new MemberAnalysisRenderer(ipc as any).startRefresh()
+    expect(store.job?.status).toBe('failed')
+  })
+
   test.each(['failure', 'success'] as const)(
     'keeps published results readable during a background reload: %s',
     async (outcome) => {
@@ -149,9 +221,10 @@ describe('member analysis renderer IPC boundary', () => {
   test('a partial settings update does not reset the saved scan limit', async () => {
     setActivePinia(createPinia())
     const ipc = {
-      call: vi
-        .fn()
-        .mockResolvedValue({ ok: true, value: { enabled: false, scanLimitPerMember: 4200 } })
+      call: vi.fn().mockResolvedValue({
+        ok: true,
+        value: { enabled: false, members: [], scanLimitPerMember: 4200 }
+      })
     }
     const renderer = new MemberAnalysisRenderer(ipc as any)
     await renderer.updateSettings({ enabled: false })

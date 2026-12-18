@@ -154,7 +154,14 @@ export function normalizeRankedStats(input: unknown, fetchedAt: string): PlayerR
     if (!validated.success) return { status: 'missing', rank: null }
     const entry = validated.data
     if ((entry.provisionalGamesRemaining ?? 0) > 0) return { status: 'provisional', rank: null }
-    if (entry.tier === 'NONE' || entry.tier === 'UNRANKED')
+    // An explicitly empty/NA tier is the same unranked marker used by Akari's
+    // ranked pane. An omitted tier or queue is still missing, not unranked.
+    if (
+      entry.tier === '' ||
+      entry.tier === 'NA' ||
+      entry.tier === 'NONE' ||
+      entry.tier === 'UNRANKED'
+    )
       return { status: 'unranked', rank: null }
     const rank = RankValueSchema.safeParse({
       tier: entry.tier,

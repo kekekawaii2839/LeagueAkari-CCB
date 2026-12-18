@@ -23,6 +23,8 @@ vi.mock('naive-ui', () => ({
       () =>
         h('button', slots.default?.())
   }),
+  NIcon: () => null,
+  NPopover: (_: unknown, { slots }: { slots: Record<string, Function> }) => slots.trigger?.(),
   NInput: defineComponent({
     props: {
       inputProps: Object,
@@ -32,7 +34,8 @@ vi.mock('naive-ui', () => ({
       h('input', { ...(props.inputProps ?? {}), placeholder: props.placeholder })
   }),
   NInputNumber: defineComponent({
-    setup: () => () => h('input', { type: 'number' })
+    props: { inputProps: Object },
+    setup: (props) => () => h('input', { ...props.inputProps, type: 'number' })
   }),
   NSelect: defineComponent({
     props: {
@@ -92,20 +95,22 @@ describe('member analysis filters', () => {
 
     const html = await renderToString(app)
     const controls = html.match(/<(?:input|button|div data-control)[^>]*>/g) ?? []
-    expect(controls).toHaveLength(14)
+    expect(controls).toHaveLength(15)
     const advancedToggle = controls.filter((control) =>
       control.includes('aria-controls="member-analysis-advanced-filters"')
     )
     expect(advancedToggle).toHaveLength(1)
-    expect(advancedToggle[0]).not.toMatch(/\bdisabled(?:=|\s|>)/)
+    // Unsupported pages gray out the advanced trigger with the rest (spec 4.6).
+    expect(/\bdisabled(?:=|\s|>)/.test(advancedToggle[0])).toBe(disabled)
     const businessControls = controls.filter((control) => !advancedToggle.includes(control))
-    expect(businessControls).toHaveLength(13)
+    expect(businessControls).toHaveLength(14)
     expect(
       businessControls.every((control) => /\bdisabled(?:=|\s|>)/.test(control) === disabled)
     ).toBe(true)
     expect(html).toContain('搜索对局、成员或英雄')
     expect(html).toContain('最近 50 场')
-    expect(html).toContain('重置 2')
+    expect(html).toContain('清除筛选')
+    expect(html).not.toContain('重置')
     expect(html.includes('aria-describedby="member-analysis-prediction-filter-note"')).toBe(false)
     expect(JSON.stringify({ filters: store.filters, sample: store.sampleSize })).toBe(original)
   })
@@ -147,8 +152,14 @@ describe('member analysis filters', () => {
       expect(html).not.toContain('搜索 合成搜索')
       expect(html).not.toContain('当前筛选：')
       expect(html).not.toContain('版本 26.1')
-      expect(html).toContain('高级筛选 · 2')
-      expect(html).toContain('重置 5')
+      // No count in the trigger (spec 4.2); active advanced filters show as the filled button look.
+      expect(html).toContain('高级筛选')
+      expect(html).not.toMatch(/高级筛选\s*·\s*\d/)
+      expect(
+        html.match(/<button[^>]*aria-controls="member-analysis-advanced-filters"[^>]*>/)?.[0]
+      ).toContain('secondary="true"')
+      expect(html).toContain('清除筛选')
+      expect(html).not.toContain('重置')
       expect(
         JSON.stringify({
           filters: store.filters,
@@ -193,17 +204,17 @@ test('embedded header filters retain their original controls and applied values'
   app.use(pinia)
   const html = await renderToString(app)
   const controls = html.match(/<(?:input|button|div data-control)[^>]*>/g) ?? []
-  expect(controls).toHaveLength(14)
+  expect(controls).toHaveLength(15)
   const advancedToggle = controls.filter((control) =>
     control.includes('aria-controls="member-analysis-advanced-filters"')
   )
   expect(advancedToggle).toHaveLength(1)
-  expect(advancedToggle[0]).not.toMatch(/\bdisabled(?:=|\s|>)/)
+  expect(advancedToggle[0]).toMatch(/\bdisabled(?:=|\s|>)/)
   const businessControls = controls.filter((control) => !advancedToggle.includes(control))
-  expect(businessControls).toHaveLength(13)
+  expect(businessControls).toHaveLength(14)
   expect(businessControls.every((control) => /\bdisabled(?:=|\s|>)/.test(control))).toBe(true)
   expect(html).toContain('搜索对局、成员或英雄')
-  expect(html).toContain('最近 50 场')
+  expect(html).toContain('最近 100 场')
   expect(
     JSON.stringify({ filters: store.filters, sample: store.sampleSize, side: store.analysisSide })
   ).toBe(before)
@@ -294,7 +305,8 @@ test('champion labels follow actual client names while selection and canonical s
 vi.mock('@renderer-shared/providers/akari-resource', () => ({
   useAkariResourceProvider: () => ({
     champions: {
-      name: () => '',
+      // As in the app, a champion's name is the client's own.
+      name: (id: number) => useLeagueClientStore().gameData.champions[id]?.name ?? '',
       searchKeywords: (id: number) => (id === 1 || id === 266 ? ['合成别名', '测试昵称'] : [])
     }
   })

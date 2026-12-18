@@ -10,11 +10,13 @@ import {
   memberOrder,
   metricTone,
   percentWidth,
-  reliabilityLabel,
+  rateSegments,
   scatterDomain,
   scatterPosition,
   scatterWinRateDomain,
-  wilsonInterval
+  wilsonInterval,
+  winRateClass,
+  winRateTone
 } from './visualization'
 
 describe('member analysis visualization semantics', () => {
@@ -88,7 +90,8 @@ describe('member analysis visualization semantics', () => {
     expect(formatSigned(null)).toBe('—')
     expect(formatSigned(0)).toBe('0')
     expect(formatMetric(null)).toBe('—')
-    expect(formatMetric(0)).toBe('0.00')
+    expect(formatMetric(0)).toBe('0')
+    expect(formatSigned(0, 2)).toBe('0')
     expect(formatMetric(0, 'text')).toBe('0')
     expect(formatSigned(25)).toBe('+25')
     expect(formatSigned(-25)).toBe('−25')
@@ -100,10 +103,34 @@ describe('member analysis visualization semantics', () => {
     expect(metricTone(-1)).toBe('negative')
     expect(metricTone(null)).toBe('neutral')
   })
-  test('labels low-sample reliability instead of hiding it', () => {
-    expect(reliabilityLabel(2, 5)).toBe('样本较少')
-    expect(reliabilityLabel(5, 5)).toBe('参考样本')
-    expect(reliabilityLabel(10, 5)).toBe('较多样本')
+  test.each([
+    [0.511, 'positive', 'ma-positive'],
+    [0.51, 'neutral', ''],
+    // 51.04% is shown as 51.0%, so it stays neutral like its text.
+    [0.5104, 'neutral', ''],
+    [0.5, 'neutral', ''],
+    [0.49, 'neutral', ''],
+    [0.4896, 'neutral', ''],
+    [0.489, 'negative', 'ma-negative'],
+    [1, 'positive', 'ma-positive'],
+    [0, 'negative', 'ma-negative'],
+    [null, 'neutral', ''],
+    [Number.NaN, 'neutral', '']
+  ] as const)('colours a %s win rate by the displayed neutral band', (rate, tone, className) => {
+    expect(winRateTone(rate)).toBe(tone)
+    expect(winRateClass(rate)).toBe(className)
+  })
+  test('splits a translated phrase around its rate in the locale order', () => {
+    expect(rateSegments((rate) => `${rate} · 4/6 场`, '66.7%')).toEqual({
+      before: '',
+      value: '66.7%',
+      after: ' · 4/6 场'
+    })
+    expect(rateSegments((rate) => `6 games · ${rate}`, '33.3%')).toEqual({
+      before: '6 games · ',
+      value: '33.3%',
+      after: ''
+    })
   })
   test('derives a bounded win-rate interval without converting empty samples to zero', () => {
     const interval = wilsonInterval(5, 10)!

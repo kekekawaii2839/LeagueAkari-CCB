@@ -1,30 +1,31 @@
 <template>
   <div class="role-comparison-chart">
-    <section class="comparison-surface" :aria-label="`${roleName} · ${metricInfo.label}`">
+    <section class="comparison-surface" :aria-label="`${roleName} · ${metricLabel}`">
       <div class="comparison-toolbar">
-        <div class="role-switch" role="group" aria-label="比较分路">
-          <NButton
-            v-for="(label, key) in roles"
-            :key="key"
-            :quaternary="role !== key"
-            :secondary="role === key"
-            :aria-pressed="role === key"
-            @click="role = key"
-            ><template #icon><PositionIcon :position="key" /></template>{{ label }}</NButton
-          >
-        </div>
+        <MemberAnalysisSegments
+          :model-value="role"
+          :options="roleOptions"
+          :render-label="renderRoleSegmentLabel"
+          :slot-width="96"
+          :ariaLabel="uiText('roleCompareRole')"
+          @update:model-value="selectRole"
+        />
         <span class="comparison-member-count">{{
           uiText('roleMembers', { count: rows.length })
         }}</span>
         <div class="comparison-metric-controls">
-          <NSelect
-            v-model:value="metric"
-            aria-label="比较指标"
-            :options="metricOptions"
+          <MetricSelect
+            :value="metric"
+            :metrics="comparisonMetrics"
+            :disabled="laneDisabledMetrics"
+            :aria-label="uiText('roleCompareMetric')"
             class="metric-select"
+            @update:value="selectMetric"
           />
-          <div class="comparison-series-legend" aria-label="柱形分组">
-            <span v-for="label in seriesLabels" :key="label" :data-series="label">{{ label }}</span>
+          <div class="comparison-series-legend" :aria-label="uiText('roleCompareSeries')">
+            <span v-for="label in seriesLabels" :key="label" :data-series="label">{{
+              seriesName(label)
+            }}</span>
           </div>
           <MetricHelp :label="uiText('roleMetricHelp')" :definition="metricDefinition" icon-only />
         </div>
@@ -33,7 +34,7 @@
         v-if="rows.length"
         class="comparison-scroll"
         tabindex="0"
-        aria-label="成员比较，可横向滚动查看更多成员"
+        :aria-label="uiText('roleCompareScroll')"
       >
         <div class="comparison-chart" :style="{ '--member-count': rows.length }">
           <div class="plot">
@@ -56,7 +57,15 @@
                   class="plot-column"
                   :data-series="series.label"
                   role="img"
-                  :aria-label="`${shortName(row.player)}，${series.label}，${metricInfo.label} ${displayValue(series.value)}，${series.count} 场`"
+                  :aria-label="
+                    uiText('roleCompareBar', {
+                      member: shortName(row.player),
+                      side: seriesName(series.label),
+                      metric: metricLabel,
+                      value: displayValue(series.value),
+                      games: uiText('analysisDisplayGames', { count: series.count })
+                    })
+                  "
                 >
                   <div
                     v-if="series.value !== null"
@@ -75,9 +84,8 @@
                       top: `${series.value === null ? position(0) : position(series.value)}%`
                     }"
                   >
-                    <span class="compact-member-name">{{ shortName(row.player) }}</span>
                     <strong>{{ displayValue(series.value) }}</strong>
-                    <span>{{ series.count }} 场</span>
+                    <span>{{ uiText('analysisDisplayGames', { count: series.count }) }}</span>
                   </div>
                 </div>
               </div>
@@ -89,55 +97,81 @@
                 <MemberProfileAvatar :icon-id="store.memberProfileIcons[row.player] ?? null" />
                 <span
                   ><strong>{{ shortName(row.player) }}</strong
-                  ><small>{{ row.games }} 场</small></span
+                  ><small>{{ uiText('analysisDisplayGames', { count: row.games }) }}</small></span
                 >
               </div>
               <div class="member-result">
-                <span>胜率</span><strong>{{ formatMetric(row.winRate, 'pct') }}</strong>
+                <span>{{ metricName('winRate') }}</span
+                ><strong :class="winRateClass(row.winRate)">{{
+                  formatMetricValue('winRate', row.winRate)
+                }}</strong>
               </div>
               <WinRateInterval :wins="row.wins" :games="row.games" />
               <div class="result-scale" aria-hidden="true"><span>0%</span><span>100%</span></div>
-              <p class="win-loss">{{ row.wins }} 胜 <span>/</span> {{ row.games - row.wins }} 负</p>
+              <p class="win-loss">
+                {{
+                  uiText('analysisDisplayWinsLosses', {
+                    wins: row.wins,
+                    losses: row.games - row.wins
+                  })
+                }}
+              </p>
             </article>
           </div>
         </div>
       </div>
-      <div v-else class="comparison-empty">
-        <PositionIcon :position="role" />
-        <h3>暂无{{ roleName }}样本</h3>
-        <p>试试切换分路，或清除当前筛选。</p>
-        <NButton @click="store.resetFilters()">清除筛选</NButton>
-      </div>
+      <MemberAnalysisEmpty
+        v-else
+        :text="uiText('roleCompareEmpty', { role: roleName })"
+        :action="uiText('roleCompareClear')"
+        @action="store.resetFilters()"
+      />
     </section>
   </div>
 </template>
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { NButton, NSelect } from 'naive-ui'
-import PositionIcon from '@renderer-shared/components/icons/position-icons/PositionIcon.vue'
+import MemberAnalysisEmpty from './components/MemberAnalysisEmpty.vue'
+import MetricSelect from './components/MetricSelect.vue'
 import { useMemberAnalysisStore } from '@main-window/shards/member-analysis/store'
+import MemberAnalysisSegments from './components/MemberAnalysisSegments.vue'
+import { renderRoleSegmentLabel } from './role-select-label'
 import { aggregateRolesBySide, type RoleAggregate } from './analytics'
 import { useMemberAnalysisData } from './useMemberAnalysisData'
-import { formatMetric, roleMetricMeta } from './metric-defs'
-import type { MemberAnalysisPlayerGame } from '@shared/shards/member-analysis'
-import { formatSigned, memberOrder } from './visualization'
+import { formatAxisTick } from './metric-defs'
+import { finiteOrNull, memberOrder, winRateClass } from './visualization'
 import WinRateInterval from './WinRateInterval.vue'
 import MemberProfileAvatar from './MemberProfileAvatar.vue'
 import MetricHelp from './MetricHelp.vue'
 import { uiText } from './ui-text'
+import { analysisRoleName } from './role-metric-copy'
 import { createComparisonAxisFormatter } from './comparison-axis-format'
+import { memberMetricValue } from './member-metric-values'
+import {
+  formatMetricValue,
+  metricById,
+  metricHelp,
+  metricIds,
+  metricLaneDisabled,
+  metricName,
+  metricSigned,
+  migrateMetricId
+} from './metrics'
+import { matchScatterRow } from './scatter-analysis'
+import { isSignalMetric } from './signal-metrics'
 import './member-analysis-visuals.css'
 
 const store = useMemberAnalysisStore()
 const { games: games } = useMemberAnalysisData()
-const roles = {
-  TOP: '上路',
-  JUNGLE: '打野',
-  MIDDLE: '中路',
-  BOTTOM: '下路',
-  UTILITY: '辅助'
-} as const
-const role = ref<keyof typeof roles>('TOP')
+const roleOrder = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'] as const
+const roleOptions = computed(() =>
+  roleOrder.map((value) => ({ value, label: analysisRoleName(value) }))
+)
+const role = ref<(typeof roleOrder)[number]>('TOP')
+function selectRole(value: string | number) {
+  const next = roleOrder.find((key) => key === value)
+  if (next) role.value = next
+}
 watch(
   () => store.filters.matchRole,
   (value) => {
@@ -145,69 +179,40 @@ watch(
   },
   { immediate: true }
 )
-const roleName = computed(() => roles[role.value])
-const comparableMetrics = {
-  gd15: { source: 'gd15', signed: true },
-  kp: { source: 'kp' },
-  winRate: { source: null },
-  killsPG: { source: 'kills' },
-  deathsPG: { source: 'deaths' },
-  assistsPG: { source: 'assists' },
-  dpm: { source: 'damage', perMinute: true },
-  damageShare: { source: 'damageShare' },
-  gpm: { source: 'gold', perMinute: true },
-  goldShare: { source: 'goldShare' },
-  cspm: { source: 'cs', perMinute: true },
-  vspm: { source: 'vision', perMinute: true },
-  takenShare: { source: 'takenShare' },
-  damageTakenPM: { source: 'damageTaken', perMinute: true },
-  damageTakenPerDeath: { source: 'damageTaken', positiveDeaths: true },
-  mitigatedPM: { source: 'damageMitigated', perMinute: true },
-  healPM: { source: 'healTeammates', perMinute: true },
-  shieldPM: { source: 'shieldTeammates', perMinute: true },
-  ccPM: { source: 'ccSeconds', perMinute: true },
-  gd10: { source: 'gd10', signed: true },
-  csd15: { source: 'csd15', signed: true },
-  xpd15: { source: 'xpd15', signed: true },
-  damageDiff15: { source: 'damageDiff15', signed: true },
-  soloDiff15: { source: 'soloDiff15', signed: true }
-} satisfies Record<
-  string,
-  {
-    source: keyof MemberAnalysisPlayerGame | null
-    signed?: boolean
-    perMinute?: boolean
-    positiveDeaths?: boolean
-  }
->
-const metric = ref<keyof typeof comparableMetrics>('gd15')
-const metricOptions = Object.keys(comparableMetrics).map((value) => ({
-  label: roleMetricMeta[value].label,
-  value
-}))
-const metricInfo = computed(() => roleMetricMeta[metric.value])
-const metricDefinition = computed(() =>
-  [
-    metricInfo.value.description ?? metricInfo.value.label,
-    metricInfo.value.unit ? `（${metricInfo.value.unit}）` : ''
-  ]
-    .filter(Boolean)
-    .join(' · ')
+const roleName = computed(() => analysisRoleName(role.value))
+// Every metric about a member (design-spec §5 指标下拉); lane-dependent ones are grey when the
+// chosen lane rules them out.
+const comparisonMetrics = metricIds('member')
+const metric = ref('gd15')
+/** A metric chosen before the catalog keeps its metric under the catalog's id. */
+function selectMetric(value: unknown) {
+  const id = migrateMetricId(value)
+  if (id !== null && comparisonMetrics.includes(id)) metric.value = id
+}
+const laneDisabledMetrics = computed(() =>
+  comparisonMetrics.filter((id) => metricLaneDisabled(metricById(id)!, role.value, 'member'))
 )
-const metricSpec = computed<{
-  source: keyof MemberAnalysisPlayerGame | null
-  signed?: boolean
-  perMinute?: boolean
-  positiveDeaths?: boolean
-}>(() => comparableMetrics[metric.value])
+const metricFormat = computed(() => metricById(metric.value)?.format ?? 'num')
+const metricLabel = computed(() => metricName(metric.value))
+const metricDefinition = computed(() => metricHelp(metric.value) || metricLabel.value)
 const seriesLabels = ['合计', '蓝方', '红方'] as const
+const seriesName = (label: (typeof seriesLabels)[number]) =>
+  uiText(
+    label === '合计'
+      ? 'roleCompareTotal'
+      : label === '蓝方'
+        ? 'tableCompareBlueSide'
+        : 'tableCompareRedSide'
+  )
+const withSignals = computed(() => isSignalMetric(metric.value))
 const rows = computed(() => {
   const filtered = aggregateRolesBySide(
     games.value,
     'all',
     store.filters.matchRole,
     store.filters.participant,
-    false
+    false,
+    withSignals.value
   ).filter((row) => row.role === role.value)
   const order = memberOrder(
     filtered.map((row) => row.player),
@@ -224,28 +229,29 @@ const breakdownRows = computed(
         'all',
         store.filters.matchRole,
         store.filters.participant,
-        true
+        true,
+        withSignals.value
       )
         .filter((row) => row.role === role.value)
         .map((row) => [`${row.player}|${row.sideLabel}`, row])
     )
 )
+const sideGames = computed(() => ({
+  合计: games.value,
+  蓝方: games.value.filter((game) => game.side === 'Blue'),
+  红方: games.value.filter((game) => game.side === 'Red')
+}))
+// A lane-dependent metric the chosen lane rules out keeps the chart, with every value 「—」.
+const laneRuledOut = computed(() => laneDisabledMetrics.value.includes(metric.value))
+/** Matches where the member has a value of the metric: the 「N 场」 under each value. */
 const validCounts = computed(() => {
   const counts = new Map<string, number>()
-  const spec = metricSpec.value
+  if (laneRuledOut.value) return counts
+  const id = metric.value
   for (const game of games.value)
     for (const player of game.players) {
       if (player.role !== role.value) continue
-      const value = spec.source === null ? Number(game.win) : player[spec.source]
-      if (
-        typeof value !== 'number' ||
-        !Number.isFinite(value) ||
-        (spec.positiveDeaths &&
-          (player.deaths === null || !Number.isFinite(player.deaths) || player.deaths <= 0)) ||
-        (spec.perMinute &&
-          (player.minutes === null || !Number.isFinite(player.minutes) || player.minutes <= 0))
-      )
-        continue
+      if (finiteOrNull(matchScatterRow(game, player, [id])[id]) === null) continue
       for (const label of ['合计', game.side === 'Blue' ? '蓝方' : '红方']) {
         const key = `${player.player}|${label}`
         counts.set(key, (counts.get(key) ?? 0) + 1)
@@ -253,22 +259,44 @@ const validCounts = computed(() => {
     }
   return counts
 })
-function seriesFor(row: RoleAggregate) {
-  return seriesLabels.map((label) => {
-    const source = label === '合计' ? row : breakdownRows.value.get(`${row.player}|${label}`)
-    const raw = source?.[metric.value]
-    return {
-      label,
-      value: typeof raw === 'number' && Number.isFinite(raw) ? raw : null,
-      count: validCounts.value.get(`${row.player}|${label}`) ?? 0
-    }
-  })
-}
-const percentageAxis = computed(() => {
-  const observedMax = Math.max(
-    0,
-    ...rows.value.flatMap((row) => seriesFor(row).map((series) => series.value ?? 0))
+// The member table's values come from its rows; jungle, team and event values from their own
+// tables over the member's matches on that side.
+const series = computed(
+  () =>
+    new Map(
+      rows.value.map((row) => [
+        row.player,
+        seriesLabels.map((label) => {
+          const source = label === '合计' ? row : breakdownRows.value.get(`${row.player}|${label}`)
+          return {
+            label,
+            value: laneRuledOut.value
+              ? null
+              : memberMetricValue(
+                  sideGames.value[label],
+                  row.player,
+                  row.role,
+                  metric.value,
+                  source
+                ),
+            count: validCounts.value.get(`${row.player}|${label}`) ?? 0
+          }
+        })
+      ])
+    )
+)
+const seriesFor = (row: RoleAggregate) => series.value.get(row.player) ?? []
+const values = computed(() =>
+  [...series.value.values()].flatMap((list) =>
+    list.flatMap((entry) => (entry.value === null ? [] : [entry.value]))
   )
+)
+// Differences sit around zero; any other metric with values below zero does too.
+const twoSided = computed(
+  () => metricSigned(metric.value) || values.value.some((value) => value < 0)
+)
+const percentageAxis = computed(() => {
+  const observedMax = Math.max(0, ...values.value)
   // Percentages other than win rate use one zero-based scale for every member
   // and side. Keep some headroom and readable steps, bounded by a true 100%.
   const paddedMax = Math.min(1, Math.max(0.1, observedMax * 1.1))
@@ -281,33 +309,39 @@ const percentageAxis = computed(() => {
   ).reverse()
   return { max, ticks }
 })
+// 胜率 fixed 0–100%; other metrics by their data range, bars from zero (design-spec §8).
 const extent = computed(() => {
   if (metric.value === 'winRate') return 1
-  if (metricInfo.value.fmt === 'pct') return percentageAxis.value.max
-  const max = Math.max(
-    1,
-    ...rows.value.flatMap((row) => seriesFor(row).map((s) => Math.abs(s.value ?? 0)))
-  )
+  if (metricFormat.value === 'pct' && !twoSided.value) return percentageAxis.value.max
+  const max = Math.max(0, ...values.value.map(Math.abs))
+  if (!(max > 0)) return 1
   const step = 10 ** Math.floor(Math.log10(max))
-  return Math.ceil(max / step) * step
+  return Number((Math.ceil(max / step - 1e-9) * step).toPrecision(12))
 })
 const ticks = computed(() => {
   if (metric.value === 'winRate') return [1, 0.75, 0.5, 0.25, 0]
-  if (metricInfo.value.fmt === 'pct') return percentageAxis.value.ticks
-  return metricSpec.value.signed
+  if (metricFormat.value === 'pct' && !twoSided.value) return percentageAxis.value.ticks
+  return twoSided.value
     ? [extent.value, extent.value / 2, 0, -extent.value / 2, -extent.value]
     : [extent.value, extent.value * 0.75, extent.value / 2, extent.value * 0.25, 0]
 })
 const position = (value: number) =>
-  metricSpec.value.signed ? 50 - (value / extent.value) * 50 : 100 - (value / extent.value) * 100
+  twoSided.value ? 50 - (value / extent.value) * 50 : 100 - (value / extent.value) * 100
+// Percentage points are kept as fractions and read ×100 without a % sign.
+const tickScale = computed(() => (metricFormat.value === 'pp' ? 100 : 1))
 const axisFormatter = computed(() =>
-  createComparisonAxisFormatter(ticks.value, metricInfo.value.fmt === 'pct')
+  createComparisonAxisFormatter(
+    ticks.value.map((tick) => tick * tickScale.value),
+    metricFormat.value === 'pct'
+  )
 )
-const tickLabel = (value: number) => axisFormatter.value(value)
-const displayValue = (value: number | null) =>
-  metricSpec.value.signed
-    ? formatSigned(value, Math.abs(value ?? 0) >= 100 ? 0 : 2)
-    : formatMetric(value, metricInfo.value.fmt)
+const tickLabel = (value: number) =>
+  formatAxisTick(
+    value * tickScale.value,
+    axisFormatter.value(value * tickScale.value),
+    metricFormat.value
+  )
+const displayValue = (value: number | null) => formatMetricValue(metric.value, value)
 const barStyle = (value: number) => ({
   top: `${Math.min(position(value), position(0))}%`,
   height: `${Math.abs(position(value) - position(0))}%`
@@ -320,35 +354,21 @@ const barStyle = (value: number) => ({
   --comparison-muted: var(--ma-muted);
   --comparison-total-color: var(--la-color-link);
 }
+/* The chart sits directly on the page: no card fill, and its controls start on the
+   page's own left edge (design decision 2026-12-17). */
 .comparison-surface {
-  background: var(--la-card-surface-95);
-  border-radius: 8px;
-  padding: 16px 28px 12px;
+  padding: 0;
 }
 /* Graphite's cyan accent is too close to the blue-side series. Reuse the
    existing warm series token locally, without changing the theme or side colors. */
 :global(:root[data-theme-id='graphite'] .role-comparison-chart) {
   --comparison-total-color: var(--ma-series-3);
 }
-:global(:root[data-theme='light'] .role-comparison-chart .comparison-surface) {
-  background: var(--la-card-muted-surface);
-}
 .comparison-toolbar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-}
-.role-switch {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.role-switch :deep([aria-pressed='true']) {
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 5px;
 }
 .comparison-member-count {
   border-left: 1px solid var(--ma-grid);
@@ -368,11 +388,10 @@ const barStyle = (value: number) => ({
   transform: translateY(-1px);
 }
 .metric-select {
-  width: 210px;
+  width: var(--ma-select-metric);
+  max-width: 100%;
 }
 h3 {
-  font-size: 14px;
-  font-weight: 600;
   margin: 0;
 }
 @media (max-width: 900px) {
@@ -383,7 +402,6 @@ h3 {
 .comparison-scroll {
   overflow-x: auto;
   padding-top: 38px;
-  padding-bottom: 24px;
 }
 .comparison-chart {
   min-width: max(660px, calc(48px + var(--member-count) * 204px));
@@ -416,7 +434,9 @@ h3 {
   font-size: 12px;
   color: var(--comparison-muted);
 }
+/* Zero line 1px dashed (design-spec §6). */
 .axis-tick.zero-tick {
+  border-top-style: dashed;
   border-top-color: var(--ma-muted);
 }
 .plot-columns {
@@ -454,6 +474,7 @@ h3 {
   width: 8px;
   height: 8px;
   margin-right: 4px;
+  border-radius: 2px;
   background: var(--comparison-series-color);
 }
 /* Color identifies the series, never the sign. Legend swatches and both
@@ -488,15 +509,9 @@ h3 {
   transform: translateY(calc(-100% - 10px));
   text-align: center;
 }
-.member-column :deep(.win-rate-interval em) {
-  background: color-mix(in srgb, var(--ma-positive) 75%, var(--la-color-text-primary));
-}
 
 .plot-number.below {
   transform: translateY(8px);
-}
-.plot-number .compact-member-name {
-  display: none;
 }
 .plot-number strong {
   display: block;
@@ -583,7 +598,7 @@ h3 {
   color: var(--comparison-muted);
 }
 .member-result strong {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 500;
 }
 .result-scale {
@@ -601,19 +616,6 @@ h3 {
 .win-loss span {
   margin: 0 5px;
 }
-.comparison-empty {
-  padding: 56px 16px;
-  text-align: center;
-}
-.comparison-empty .n-icon {
-  font-size: 32px;
-  margin-bottom: 16px;
-  color: var(--comparison-muted);
-}
-.comparison-empty p {
-  font-size: 13px;
-  color: var(--comparison-muted);
-}
 button:focus-visible,
 summary:focus-visible,
 .comparison-scroll:focus-visible {
@@ -621,10 +623,6 @@ summary:focus-visible,
   outline-offset: 3px;
 }
 @media (max-width: 950px) {
-  .comparison-surface {
-    padding: 20px 16px 16px;
-  }
-
   .plot {
     height: 144px;
   }
@@ -634,25 +632,10 @@ summary:focus-visible,
 }
 
 @media (max-height: 680px) {
-  .comparison-surface {
-    padding-top: 12px;
-  }
-
-  .comparison-scroll {
-    padding-top: 54px;
-  }
   .plot {
-    /* Short windows add the compact member-name line above each value. */
-    --plot-label-top-inset: 20px;
-    --plot-label-bottom-inset: 28px;
-    height: 96px;
-  }
-  .plot-number .compact-member-name {
-    display: block;
-    margin: 0 0 3px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    /* Short windows keep the member cards below as the only name labels (user decision
+       2026-12-17); the space a per-bar name line used goes back to the bars. */
+    height: 112px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

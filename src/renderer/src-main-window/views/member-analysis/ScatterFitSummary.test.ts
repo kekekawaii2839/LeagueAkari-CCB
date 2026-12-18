@@ -26,7 +26,7 @@ const render = (models: Model[], winOutcome = true) =>
     })
   )
 
-test('keeps counts, coverage and exact metrics in a permanent semantic table', async () => {
+test('keeps counts and exact metrics in a permanent semantic table', async () => {
   const models = regressScatterGroups(
     [
       { player: 'Synthetic A', x: 1, y: 3 },
@@ -39,7 +39,8 @@ test('keeps counts, coverage and exact metrics in a permanent semantic table', a
   )
   const html = await render(models)
   expect(html).toContain('3 条')
-  expect(html).toContain('有效 3 条 / 缺失 1 条')
+  // Missing observations are left out without a count (design-spec §4.2).
+  expect(html).not.toContain('缺失')
   expect(html).toContain('样本较少')
   expect(html).not.toContain('样本过少')
   expect(html).not.toContain('<details')
@@ -48,11 +49,15 @@ test('keeps counts, coverage and exact metrics in a permanent semantic table', a
   expect(html).toContain('<table')
   expect(html).toContain('scope="col"')
   expect(html).toContain('scope="row"')
-  expect(html).toContain('线性相关系数（Pearson r）')
-  expect(html).toContain('-1.000')
-  expect(html).toContain('线性拟合 R²')
+  expect(html).toContain('相关系数')
+  expect(html).toContain('−1.000')
+  expect(html).toContain('解释程度')
+  expect(html).toContain('趋势线')
   expect(html).toContain('1.000')
-  expect(html).toContain('0 不代表完全没有关系')
+  expect(html).toContain(
+    'data-definition="−1 到 1，越接近 1 两项越一起变大，越接近 −1 越一个大另一个小。"'
+  )
+  expect(html).not.toMatch(/Pearson|R²|McF/)
 })
 
 test('constant outcomes remain visibly unavailable instead of being shown as zero', async () => {
@@ -63,13 +68,13 @@ test('constant outcomes remain visibly unavailable instead of being shown as zer
       false
     )
   )
-  expect(html).toContain('纵轴恒定，相关系数与 R² 不可计算')
+  expect(html).toContain('纵轴恒定，相关系数与解释程度不可计算')
   expect(html).not.toContain('样本过少')
   expect(html).toContain('>—</td>')
   expect(html).not.toContain('>0.000</td>')
 })
 
-test('unfittable logistic observations retain their coverage and reason in reachable details', async () => {
+test('unfittable logistic observations show — without a reason note', async () => {
   const html = await render(
     regressScatterGroups(
       [1, 2, 3].map((x) => ({ player: 'Synthetic A', x, y: 1 })),
@@ -77,16 +82,15 @@ test('unfittable logistic observations retain their coverage and reason in reach
       true
     )
   )
-  expect(html).toContain('data-definition="当前二元结果全部为 1 或全部为 0')
-  expect(visibleText(html)).toContain('无法拟合')
-  expect(visibleText(html)).not.toContain('当前二元结果全部')
+  expect(visibleText(html)).toContain('—')
+  expect(html).not.toContain('无法拟合')
+  expect(html).not.toContain('结果全部相同')
   expect(html).not.toContain('样本过少')
-  expect(html).toContain('有效 3 条 / 缺失 0 条')
   expect(html).not.toContain('<details')
   expect(html).toContain('3 条')
 })
 
-test('linear fit failure remains visible when another member has usable details', async () => {
+test('a linear fit that cannot be drawn shows — while another member keeps its values', async () => {
   const html = await render(
     regressScatterGroups(
       [
@@ -99,7 +103,9 @@ test('linear fit failure remains visible when another member has usable details'
       false
     )
   )
-  expect(html).toContain('横轴指标恒定，无法估计关系')
+  expect(html).not.toContain('横轴指标恒定')
+  expect(html).not.toContain('无法拟合')
+  expect(html).toContain('>—</td>')
   expect(html).not.toContain('至少需要')
   expect(html).not.toContain('样本过少')
   expect(html).toContain('Synthetic A')
@@ -119,13 +125,13 @@ test.each([false, true])(
     expect(html).toContain('样本过少')
     expect(html).not.toContain('样本较少')
     expect(visibleText(html)).not.toContain('至少需要')
-    expect(html).toContain(`data-definition="至少需要 ${binary ? 3 : 2} 个有效观测"`)
+    expect(html).toContain(`data-definition="至少需要 ${binary ? 3 : 2} 条记录"`)
     expect(html).not.toContain('无法拟合')
     expect(html).toContain('>—</td>')
   }
 )
 
-test('insufficient valid observations retain missingness instead of counting missing rows as samples', async () => {
+test('insufficient valid observations do not count missing rows as samples', async () => {
   const html = await render(
     regressScatterGroups(
       [
@@ -136,7 +142,7 @@ test('insufficient valid observations retain missingness instead of counting mis
       false
     )
   )
-  expect(html).toContain('有效 1 条 / 缺失 1 条')
+  expect(html).toContain('1 条')
   expect(html).toContain('样本过少')
   expect(html).not.toContain('样本较少')
 })
@@ -154,9 +160,8 @@ test('a separated logistic sample remains a model failure, not insufficient samp
       true
     )
   )
-  expect(html).toContain('完全或准完全分离')
-  expect(visibleText(html)).not.toContain('完全或准完全分离')
-  expect(html).toContain('aria-label="Synthetic A · 无法拟合"')
+  expect(html).not.toContain('结果被横轴完全分开')
+  expect(html).not.toContain('无法拟合')
   expect(html).not.toContain('样本过少')
 })
 
@@ -171,10 +176,10 @@ test('constant outcomes use a short correlation status without falsely claiming 
   expect(visibleText(html)).toContain('相关性不可用')
   expect(visibleText(html)).not.toContain('纵轴恒定')
   expect(visibleText(html)).not.toContain('无法拟合')
-  expect(html).toContain('data-definition="纵轴恒定，相关系数与 R² 不可计算"')
+  expect(html).toContain('data-definition="纵轴恒定，相关系数与解释程度不可计算"')
 })
 
-test('missing observations keep a short count beside a help trigger with exact valid and missing coverage', async () => {
+test('missing observations are left out of the count without a missing-count note', async () => {
   const html = await render(
     regressScatterGroups(
       [
@@ -186,10 +191,8 @@ test('missing observations keep a short count beside a help trigger with exact v
       false
     )
   )
-  expect(visibleText(html)).toContain('缺失 1 条')
-  expect(visibleText(html)).not.toContain('有效 2 条 / 缺失 1 条')
-  expect(html).toContain('aria-label="Synthetic A · 缺失 1 条"')
-  expect(html).toContain('data-definition="有效 2 条 / 缺失 1 条"')
+  expect(visibleText(html)).toContain('2 条')
+  expect(html).not.toContain('缺失')
 })
 
 test('insufficient sample and constant-predictor states use the active English locale', async () => {
@@ -200,7 +203,7 @@ test('insufficient sample and constant-predictor states use the active English l
     )
     expect(insufficient).toContain('Insufficient sample')
     expect(visibleText(insufficient)).not.toContain('At least')
-    expect(insufficient).toContain('data-definition="At least 2 valid observations are required"')
+    expect(insufficient).toContain('data-definition="At least 2 records are required"')
     expect(insufficient).not.toContain('Small sample')
     const constant = await render(
       regressScatterGroups(
@@ -212,7 +215,8 @@ test('insufficient sample and constant-predictor states use the active English l
         false
       )
     )
-    expect(constant).toContain('The predictor is constant')
+    expect(constant).not.toContain('The predictor is constant')
+    expect(constant).not.toContain('Fit unavailable')
     expect(constant).not.toContain('Insufficient sample')
   } finally {
     await i18next.changeLanguage('zh-CN')
@@ -220,7 +224,7 @@ test('insufficient sample and constant-predictor states use the active English l
 })
 
 test.each([true, false])(
-  'preserves binary counts and the pseudo-R² caveat, wins = %s',
+  'preserves binary counts and the pseudo-R² definition, wins = %s',
   async (wins) => {
     const models = regressScatterGroups(
       [0, 1, 2, 3, 4, 5].map((x) => ({ player: 'Synthetic A', x, y: x % 2 })),
@@ -230,14 +234,34 @@ test.each([true, false])(
     expect(models[0].logistic?.status).toBe('available')
     const html = await render(models, wins)
     expect(html).toContain(wins ? '3 胜 / 3 负' : '3 是 / 3 否')
-    expect(html).toContain('Logistic 拟合：McFadden 伪 R²')
-    expect(html).toContain('不能按普通 R² 解读')
+    expect(html).toContain('相关程度')
+    expect(html).toContain(wins ? '胜率曲线' : '概率曲线')
+    expect(html).toContain('data-definition="0 到 1，越大表示这项指标和胜负关系越大。"')
     const fit = models[0].logistic!
     if (fit.status === 'available') expect(html).toContain(fit.pseudoRSquared.toFixed(3))
   }
 )
 
-test('English keeps labels, valid counts and limits in the active locale', async () => {
+test('English localizes the pooled fit identity and shows — for a binary fit that cannot be drawn', async () => {
+  const models = regressScatterGroups(
+    [1, 2, 3].map((x) => ({ player: 'Synthetic A', x, y: 1 })),
+    false,
+    true
+  )
+  await i18next.changeLanguage('en')
+  try {
+    const html = await render(models)
+    expect(html).toContain('title="All visible members"')
+    expect(html).toContain('3 observations')
+    expect(html).not.toContain('All outcomes are the same')
+    expect(html).toContain('Win rate curve')
+    expect(html).not.toMatch(/\p{Script=Han}/u)
+  } finally {
+    await i18next.changeLanguage('zh-CN')
+  }
+})
+
+test('English keeps labels and counts in the active locale', async () => {
   await i18next.changeLanguage('en')
   try {
     const html = await render(
@@ -249,8 +273,8 @@ test('English keeps labels, valid counts and limits in the active locale', async
     )
     expect(html).toContain('2 observations')
     expect(html).toContain('Sample')
-    expect(html).toContain('2 valid / 0 missing observations')
-    expect(html).toContain('Linear correlation (Pearson r)')
+    expect(html).toContain('Correlation')
+    expect(html).toContain('Trend line')
     expect(html).not.toContain('Correlation and fitting describe only')
   } finally {
     await i18next.changeLanguage('zh-CN')

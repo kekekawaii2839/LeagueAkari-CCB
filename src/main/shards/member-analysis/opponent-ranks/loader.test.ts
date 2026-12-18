@@ -41,12 +41,21 @@ function harness() {
     }
   }
   const gameRecords = new Map<string, PlayerRankSnapshot>()
+  const wasGamePlayerCapturedLive = vi.fn(() => false)
   const repository = {
-    readGamePlayer: vi.fn(
-      (server: string, gameId: number, puuid: string) =>
-        gameRecords.get(`${server}:${gameId}:${puuid}`) ?? null
+    readGamePlayers: vi.fn(
+      (server: string, gameId: number, puuids: string[]) =>
+        new Map(
+          puuids.map((puuid) => [
+            puuid,
+            {
+              snapshot: gameRecords.get(`${server}:${gameId}:${puuid}`) ?? null,
+              capturedDuringGame: wasGamePlayerCapturedLive()
+            }
+          ])
+        )
     ),
-    wasGamePlayerCapturedLive: vi.fn(() => false),
+    wasGamePlayerCapturedLive,
     readPlayer: vi.fn((server: string, puuid: string) => cache.get(`${server}:${puuid}`) ?? null),
     writePlayerAsync: vi.fn((server: string, puuid: string, value: PlayerRankSnapshot) => {
       cache.set(`${server}:${puuid}`, value)
@@ -385,10 +394,12 @@ describe('main-only opponent rank collection', () => {
   })
   test('schema failures, duplicate identities and cancellation never fabricate ranks', async () => {
     const h = harness()
-    h.sgp.api.leaguesLedge.getRankedStatsByPuuid.mockResolvedValue({ data: {} } as any)
+    h.sgp.api.leaguesLedge.getRankedStatsByPuuid.mockResolvedValueOnce({ data: {} } as any)
     const invalid = await h.loader.load([target()], new AbortController().signal, vi.fn(), limits)
     expect(invalid[0].ranks.opponents[0].snapshot.reason).toBe('invalid-response')
-    expect(h.sgp.api.leaguesLedge.getRankedStatsByPuuid).toHaveBeenCalledTimes(1)
+    expect(
+      invalid[0].ranks.opponents.slice(1).every(({ snapshot }) => snapshot.status === 'ok')
+    ).toBe(true)
     const duplicate = target()
     duplicate.opponents[1].puuid = duplicate.opponents[0].puuid
     const result = await h.loader.load([duplicate], new AbortController().signal, vi.fn(), limits)
@@ -663,4 +674,49 @@ test('ten-player budget, duplicates and region protection keep explicit partial 
   const blocked = await h.loader.load([other], new AbortController().signal, vi.fn(), limits)
   expect(blocked[0].playerSnapshots?.every((p) => p.snapshot.reason === 'cross-region')).toBe(true)
   expect(h.sgp.api.leaguesLedge.getRankedStatsByPuuid).not.toHaveBeenCalled()
+})
+
+test('manual backfill makes progress across refreshes despite persistent misses in the oldest match', async () => {
+  const h = harness()
+  const oldest = tenTarget(1)
+  const newer = tenTarget(2)
+  const distinctPlayers = newer.participants!.map((player) => ({
+    ...player,
+    puuid: `newer-${player.puuid}`
+  }))
+  newer.participants = distinctPlayers
+  newer.opponents = distinctPlayers.slice(5)
+  const call = h.sgp.api.leaguesLedge.getRankedStatsByPuuid
+  const success = call.getMockImplementation()!
+  call.mockImplementation((puuid, options) =>
+    puuid.startsWith('synthetic-enemy')
+      ? Promise.reject({ response: { status: 404 } })
+      : success(puuid, options)
+  )
+  const signal = new AbortController().signal
+  const first = await h.loader.load([newer, oldest], signal, vi.fn(), {
+    ...limits,
+    requests: 10
+  })
+  expect(
+    first[0].ranks.opponents.every(({ snapshot }) => snapshot.reason === 'budget-exhausted')
+  ).toBe(true)
+  expect(first[1].ranks.opponents.every(({ snapshot }) => snapshot.reason === 'not-found')).toBe(
+    true
+  )
+  for (const game of first)
+    for (const entry of game.playerSnapshots!)
+      h.gameRecords.set(`${game.serverId}:${game.gameId}:${entry.puuid}`, entry.snapshot)
+  call.mockClear()
+  const second = await h.loader.load([newer, oldest], signal, vi.fn(), {
+    ...limits,
+    requests: 10
+  })
+  expect(call.mock.calls.map(([puuid]) => puuid)).toEqual(distinctPlayers.map((p) => p.puuid))
+  expect(
+    second[0].playerSnapshots?.every(({ snapshot }) => snapshot.flex.status === 'ranked')
+  ).toBe(true)
+  // No request was made for the old match: do not erase its actual failures or
+  // claim a new query time for the ranks it already had.
+  expect(second[1].playerSnapshots).toEqual(first[1].playerSnapshots)
 })

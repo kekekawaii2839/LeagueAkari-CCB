@@ -3,9 +3,11 @@ import { join, relative, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
 export const SHARED_PROFILE_MARKER = 'ccb-shared-profile.json'
-// Change the epoch before introducing an incompatible persisted format. Shared profiles
-// deliberately pin these versions instead of silently migrating a daily profile.
-const compatibility = { storage: 15, catalog: 2, analysis: 2, ranks: 4, derivation: '5' }
+// The ready marker describes the format at merge time, not the latest publication.
+// Change the epoch before introducing an incompatible persisted format.
+const mergeCompatibility = { storage: 15, catalog: 2, analysis: 2, ranks: 4, derivation: '5' }
+// Both publications use analysis schema 2 and are readable by the current repository.
+const sharedAnalysisDerivations = new Set<unknown>(['5', '6'])
 
 interface ProfileApp {
   isPackaged: boolean
@@ -35,7 +37,9 @@ export function selectSharedProfile(app: ProfileApp): string | null {
     value?.schemaVersion !== 1 ||
     value?.compatibilityEpoch !== 1 ||
     value?.state !== 'ready' ||
-    Object.entries(compatibility).some(([key, version]) => value.compatibility?.[key] !== version)
+    Object.entries(mergeCompatibility).some(
+      ([key, version]) => value.compatibility?.[key] !== version
+    )
   )
     throw new Error('CCB shared profile is incompatible or its merge is incomplete')
   app.setPath('userData', target)
@@ -62,19 +66,20 @@ export function checkSharedProfileCompatibility(root: string): void {
   }
   check('LeagueAkari.db', (db) => {
     const row = db.prepare("SELECT value FROM Metadata WHERE key='version'").get()
-    return Number(row?.value) === compatibility.storage
+    return Number(row?.value) === mergeCompatibility.storage
   })
   for (const [name, version] of [
-    ['catalog', compatibility.catalog],
-    ['analysis', compatibility.analysis],
-    ['opponent-ranks', compatibility.ranks]
+    ['catalog', mergeCompatibility.catalog],
+    ['analysis', mergeCompatibility.analysis],
+    ['opponent-ranks', mergeCompatibility.ranks]
   ] as const) {
     check(`member-analysis/db/${name}.sqlite3`, (db) => {
       if (db.prepare('PRAGMA user_version').get()?.user_version !== version) return false
       return (
         name !== 'analysis' ||
-        db.prepare("SELECT value FROM metadata WHERE key='derivation_version'").get()?.value ===
-          compatibility.derivation
+        sharedAnalysisDerivations.has(
+          db.prepare("SELECT value FROM metadata WHERE key='derivation_version'").get()?.value
+        )
       )
     })
   }

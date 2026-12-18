@@ -1,13 +1,16 @@
 <template>
-  <section class="native-match" aria-label="Akari 单局完整战绩" :aria-busy="loading">
-    <div v-if="loading" role="status"><NSpin :size="16" /> 正在读取本地战绩详情</div>
-    <div v-else-if="error" role="alert">
-      {{ error }} <NButton size="small" @click="load">重试</NButton>
-    </div>
-    <p v-else-if="!match">{{ uiText('matchNativeUnavailable') }}</p>
+  <section class="native-match" :aria-label="uiText('matchNativeRegion')" :aria-busy="loading">
+    <MemberAnalysisLoading v-if="loading" />
+    <MemberAnalysisAlert v-else-if="error" :title="error" @retry="load" />
+    <MemberAnalysisEmpty v-else-if="!match" :text="uiText('dataNeedsRefresh')" />
     <template v-else>
-      <p v-if="!match.details">{{ uiText('timelineUnavailable') }}</p>
-      <div class="native-match-scroll" tabindex="0" role="region" aria-label="完整战绩，可横向滚动">
+      <p v-if="!match.details">{{ uiText('dataNeedsRefresh') }}</p>
+      <div
+        class="native-match-scroll"
+        tabindex="0"
+        role="region"
+        :aria-label="uiText('matchNativeScroll')"
+      >
         <MatchCard
           :summary="match.summary"
           :details="match.details"
@@ -32,8 +35,10 @@ import type { OpponentRanks } from '@shared/shards/member-analysis/opponent-rank
 import MatchCard from '@renderer-shared/components/match-card/MatchCard.vue'
 import { useInstance } from '@renderer-shared/shards'
 import { useAppCommonStore } from '@renderer-shared/shards/app-common/store'
-import { NButton, NSpin } from 'naive-ui'
 import { computed } from 'vue'
+import MemberAnalysisAlert from './components/MemberAnalysisAlert.vue'
+import MemberAnalysisEmpty from './components/MemberAnalysisEmpty.vue'
+import MemberAnalysisLoading from './components/MemberAnalysisLoading.vue'
 import { PlayerTabsRenderer } from '@main-window/shards/player-tabs'
 import { useMemberMatchDetails } from './useMemberMatchDetails'
 
@@ -52,7 +57,7 @@ const {
   () => props.gameId,
   () => props.active
 )
-const error = computed(() => (readError.value ? '无法读取本局战绩详情。' : ''))
+const error = computed(() => (readError.value ? uiText('matchNativeReadFailed') : ''))
 function navigate(puuid: string) {
   if (match.value) void navigateToTabByPuuidAndSgpServerId(puuid, match.value.serverId)
 }
@@ -61,6 +66,10 @@ function navigate(puuid: string) {
 .native-match {
   min-width: 0;
   grid-column: 1 / -1;
+}
+/* The shared states carry no outer spacing; keep them clear of the match row above. */
+.native-match > :is(.ma-state-loading, .ma-state-empty, .ma-state-alert) {
+  margin-top: 8px;
 }
 .native-match p {
   color: var(--ma-muted);

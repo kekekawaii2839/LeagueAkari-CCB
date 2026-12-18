@@ -3,21 +3,31 @@
     <div class="keyboard-shortcuts-test">
       <div class="status-row">
         <div class="status-item">
-          <span class="status-label">平台</span>
+          <span class="status-label">{{ t('debugTools.shortcuts.platform') }}</span>
           <NTag size="small" :type="as.isWindows ? 'success' : 'warning'">
             {{ as.platform }}
           </NTag>
         </div>
         <div class="status-item">
-          <span class="status-label">权限</span>
+          <span class="status-label">{{ t('debugTools.shortcuts.permissions') }}</span>
           <NTag size="small" :type="as.isElevated ? 'success' : 'warning'">
-            {{ as.isElevated ? '已提权' : '未提权' }}
+            {{
+              t(
+                as.isElevated ? 'debugTools.shortcuts.elevated' : 'debugTools.shortcuts.notElevated'
+              )
+            }}
           </NTag>
         </div>
         <div class="status-item">
-          <span class="status-label">Native Input</span>
+          <span class="status-label">{{ t('debugTools.shortcuts.nativeInput') }}</span>
           <NTag size="small" :type="as.nativeSupport.nativeInput.available ? 'success' : 'error'">
-            {{ as.nativeSupport.nativeInput.available ? '可用' : '不可用' }}
+            {{
+              t(
+                as.nativeSupport.nativeInput.available
+                  ? 'debugTools.shortcuts.available'
+                  : 'debugTools.shortcuts.unavailable'
+              )
+            }}
           </NTag>
         </div>
 
@@ -25,7 +35,7 @@
           <template #icon>
             <NIcon :component="Shield24Regular" />
           </template>
-          提权重启
+          {{ t('debugTools.shortcuts.elevate') }}
         </NButton>
       </div>
 
@@ -36,7 +46,7 @@
       <template v-else>
         <section class="summary-grid">
           <div class="summary-panel summary-panel--wide">
-            <div class="summary-title">目前激活的组合</div>
+            <div class="summary-title">{{ t('debugTools.shortcuts.activeCombo') }}</div>
             <div class="combo-display">
               <template v-if="activeShortcut">
                 <NTag
@@ -49,44 +59,46 @@
                   {{ keyLabel(key.keyId) }}
                 </NTag>
               </template>
-              <span v-else class="placeholder">无</span>
+              <span v-else class="placeholder">{{ t('debugTools.shortcuts.none') }}</span>
             </div>
             <div class="summary-meta">
-              {{ activeShortcut?.id || '没有按下的标准快捷键' }}
+              {{ activeShortcut?.id || t('debugTools.shortcuts.noCombo') }}
             </div>
           </div>
 
           <div class="summary-panel">
-            <div class="summary-title">按下状态</div>
+            <div class="summary-title">{{ t('debugTools.shortcuts.pressedState') }}</div>
             <div class="metric-line">
-              <span>修饰键</span>
+              <span>{{ t('debugTools.shortcuts.modifiers') }}</span>
               <strong>{{ debugState?.pressedModifierKeys.length ?? 0 }}</strong>
             </div>
             <div class="metric-line">
-              <span>普通键</span>
+              <span>{{ t('debugTools.shortcuts.ordinaryKeys') }}</span>
               <strong>{{ debugState?.pressedOtherKeys.length ?? 0 }}</strong>
             </div>
           </div>
 
           <div class="summary-panel">
-            <div class="summary-title">快捷键事件</div>
+            <div class="summary-title">{{ t('debugTools.shortcuts.shortcutEvents') }}</div>
             <div class="metric-line">
-              <span>普通</span>
-              <strong>{{ lastShortcut?.id || '无' }}</strong>
+              <span>{{ t('debugTools.shortcuts.ordinary') }}</span>
+              <strong>{{ lastShortcut?.id || t('debugTools.shortcuts.none') }}</strong>
             </div>
             <div class="metric-line">
-              <span>Last Active</span>
-              <strong>{{ lastActiveShortcut?.id || '无' }}</strong>
+              <span>{{ t('debugTools.shortcuts.lastActive') }}</span>
+              <strong>{{ lastActiveShortcut?.id || t('debugTools.shortcuts.none') }}</strong>
             </div>
             <div class="metric-line">
-              <span>Stateful</span>
-              <strong>{{ debugState?.activeStatefulShortcut?.id || '无' }}</strong>
+              <span>{{ t('debugTools.shortcuts.stateful') }}</span>
+              <strong>{{
+                debugState?.activeStatefulShortcut?.id || t('debugTools.shortcuts.none')
+              }}</strong>
             </div>
           </div>
         </section>
 
         <section class="stateful-control">
-          <div class="section-title">Stateful 测试注册</div>
+          <div class="section-title">{{ t('debugTools.shortcuts.registerStateful') }}</div>
           <div class="stateful-row">
             <ShortcutSelector
               :target-id="KeyboardShortcutsRenderer.DEBUG_STATEFUL_TEST_TARGET_ID"
@@ -98,7 +110,7 @@
               :disabled="!debugStatefulShortcutId"
               @click="registerDebugStatefulShortcut"
             >
-              注册
+              {{ t('debugTools.shortcuts.register') }}
             </NButton>
             <NButton
               size="small"
@@ -106,11 +118,13 @@
               :disabled="!registeredStatefulShortcutId"
               @click="clearDebugStatefulShortcut"
             >
-              取消
+              {{ t('debugTools.shortcuts.unregister') }}
             </NButton>
             <NTag size="small" :type="registeredStatefulShortcutId ? 'success' : 'default'">
               {{
-                registeredStatefulShortcutId ? `已注册 ${registeredStatefulShortcutId}` : '未注册'
+                registeredStatefulShortcutId
+                  ? t('debugTools.shortcuts.registered', { shortcut: registeredStatefulShortcutId })
+                  : t('debugTools.shortcuts.notRegistered')
               }}
             </NTag>
           </div>
@@ -120,7 +134,7 @@
         </section>
 
         <section class="pressed-strip">
-          <span class="section-title">正在按下</span>
+          <span class="section-title">{{ t('debugTools.shortcuts.currentlyPressed') }}</span>
           <div class="pressed-keys">
             <NTag
               v-for="key in pressedKeys"
@@ -131,12 +145,14 @@
             >
               {{ keyLabel(key.keyId) }}
             </NTag>
-            <span v-if="!pressedKeys.length" class="placeholder">无</span>
+            <span v-if="!pressedKeys.length" class="placeholder">{{
+              t('debugTools.shortcuts.none')
+            }}</span>
           </div>
         </section>
 
         <section class="keyboard-layout-panel">
-          <div class="section-title">全尺寸键盘布局</div>
+          <div class="section-title">{{ t('debugTools.shortcuts.keyboardLayout') }}</div>
           <div class="keyboard-board">
             <div class="keyboard-cluster keyboard-main">
               <div
@@ -208,18 +224,30 @@
         </section>
 
         <section class="event-log">
-          <div class="section-title">最近事件</div>
+          <div class="section-title">{{ t('debugTools.shortcuts.recentEvents') }}</div>
           <div v-if="shortcutEvents.length" class="event-list">
             <div v-for="event in shortcutEvents" :key="event.id" class="event-row">
-              <span class="event-time">{{ event.time }}</span>
+              <span class="event-time">{{
+                new Date(event.time).toLocaleTimeString(as.settings.locale, { hour12: false })
+              }}</span>
               <NTag size="small" :type="event.type === 'shortcut' ? 'info' : 'success'">
-                {{ event.type }}
+                {{
+                  t(
+                    event.type === 'shortcut'
+                      ? 'debugTools.shortcuts.shortcutEvent'
+                      : 'debugTools.shortcuts.lastActive'
+                  )
+                }}
               </NTag>
-              <span class="event-shortcut">{{ event.shortcutId }}</span>
-              <span class="event-unified">{{ event.unifiedId }}</span>
+              <span class="event-shortcut">{{
+                event.shortcutId || t('debugTools.shortcuts.none')
+              }}</span>
+              <span class="event-unified">{{
+                event.unifiedId || t('debugTools.shortcuts.none')
+              }}</span>
             </div>
           </div>
-          <div v-else class="placeholder event-empty">暂无事件</div>
+          <div v-else class="placeholder event-empty">{{ t('debugTools.shortcuts.noEvents') }}</div>
         </section>
       </template>
     </div>
@@ -227,6 +255,7 @@
 </template>
 
 <script setup lang="ts">
+import { useTranslation } from 'i18next-vue'
 import { KeyboardShortcutsRenderer } from '@renderer-shared/shards/keyboard-shortcut'
 import { AppCommonRenderer } from '@renderer-shared/shards/app-common'
 import { useAppCommonStore } from '@renderer-shared/shards/app-common/store'
@@ -242,6 +271,8 @@ import { useIntervalFn } from '@vueuse/core'
 import { NAlert, NButton, NIcon, NScrollbar, NTag } from 'naive-ui'
 import { computed, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 
+const { t } = useTranslation()
+
 const as = useAppCommonStore()
 const kbd = useInstance(KeyboardShortcutsRenderer)
 const app = useInstance(AppCommonRenderer)
@@ -255,7 +286,7 @@ const statefulRegistrationError = ref<string | null>(null)
 const shortcutEvents = ref<
   {
     id: string
-    time: string
+    time: number
     type: 'shortcut' | 'last-active'
     shortcutId: string
     unifiedId: string
@@ -268,14 +299,14 @@ const canUseNativeInput = computed(
 
 const unavailableReason = computed(() => {
   if (!as.isWindows) {
-    return '快捷键诊断仅在 Windows 可用。'
+    return t('debugTools.shortcuts.windowsOnly')
   }
 
   if (!as.isElevated) {
-    return '快捷键诊断需要管理员权限。'
+    return t('debugTools.shortcuts.adminRequired')
   }
 
-  return '当前构建的原生输入能力不可用。'
+  return t('debugTools.shortcuts.unsupportedBuild')
 })
 
 interface KeyboardLayoutKey {
@@ -603,10 +634,10 @@ const pushShortcutEvent = (type: 'shortcut' | 'last-active', event: ShortcutDeta
   shortcutEvents.value = [
     {
       id: `${type}:${event.id}:${event.pressed}:${performance.now()}`,
-      time: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+      time: Date.now(),
       type,
-      shortcutId: event.id || '无',
-      unifiedId: event.unifiedId || '无'
+      shortcutId: event.id || '',
+      unifiedId: event.unifiedId || ''
     },
     ...shortcutEvents.value
   ].slice(0, 12)

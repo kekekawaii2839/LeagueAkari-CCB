@@ -1,10 +1,18 @@
 import { z } from 'zod'
 
 import { QueueRankSchema } from './opponent-ranks'
+import { MAX_MEMBER_ANALYSIS_ALTERNATE_ACCOUNTS } from './schemas'
+
+export const MemberAnalysisRankAccountIndexSchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(MAX_MEMBER_ANALYSIS_ALTERNATE_ACCOUNTS)
 
 export const MemberAnalysisRankObservationHistoryRequestSchema = z
   .object({
     memberSlot: z.number().int().min(1).max(20),
+    accountIndex: MemberAnalysisRankAccountIndexSchema.optional(),
     queue: z.enum(['solo', 'flex']),
     pageSize: z.number().int().min(1).max(100).default(100),
     cursor: z
@@ -19,6 +27,7 @@ export const MemberAnalysisRankObservationHistoryRequestSchema = z
 export const MemberAnalysisRankObservationHistoryPageSchema = z
   .object({
     memberSlot: z.number().int().min(1).max(20),
+    accountIndex: MemberAnalysisRankAccountIndexSchema.optional(),
     serverId: z.string().min(1).max(64),
     status: z.enum(['available', 'identity-unresolved']),
     identityResolvedAt: z.iso.datetime().nullable(),

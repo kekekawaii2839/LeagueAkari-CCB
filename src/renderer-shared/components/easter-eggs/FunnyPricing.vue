@@ -1,10 +1,22 @@
 <template>
   <NModal v-model:show="show">
     <div class="pricing-wrapper">
-      <div class="beautiful-akari">选择你的订阅</div>
+      <div class="beautiful-akari">{{ t('easterEggPricing.heading') }}</div>
       <div class="credit">
-        <span>当前余额：</span>
-        <span class="credit-amount">{{ formatCredit / 1000 }} <span class="akari">点数</span></span>
+        <TranslationComponent :translation="t('easterEggPricing.balanceLine')">
+          <template #balance>
+            <span class="credit-amount">
+              <TranslationComponent :translation="t('easterEggPricing.pointsAmount')">
+                <template #amount>{{ formatCredit / 1000 }}</template>
+                <template #unit>
+                  <span class="akari">{{
+                    t('easterEggPricing.points', { count: formatCredit / 1000 })
+                  }}</span>
+                </template>
+              </TranslationComponent>
+            </span>
+          </template>
+        </TranslationComponent>
         <NButton
           type="primary"
           class="button"
@@ -17,19 +29,25 @@
           @keydown.enter.prevent
           @keyup.enter.prevent
           @click="handleTopUp"
-          >充值</NButton
+          >{{ t('easterEggPricing.topUp') }}</NButton
         >
       </div>
       <div class="pricing-items">
-        <div class="pricing-item" v-for="c of choices">
+        <div class="pricing-item" v-for="c of choices" :key="c.id">
           <div class="title">{{ c.title }}</div>
           <div class="price">
             <template v-if="c.price !== 0">
-              <span class="big">{{ c.price / 1000 }}</span>
-              <span class="monthly">点数 / 月</span>
+              <TranslationComponent :translation="t('easterEggPricing.monthlyPrice')">
+                <template #amount
+                  ><span class="big">{{ c.price / 1000 }}</span></template
+                >
+                <template #unit>
+                  <span class="monthly">{{ t('easterEggPricing.pointsPerMonth') }}</span>
+                </template>
+              </TranslationComponent>
             </template>
             <template v-else>
-              <span class="big">免费</span>
+              <span class="big">{{ t('easterEggPricing.free') }}</span>
             </template>
           </div>
           <div class="description">{{ c.description }}</div>
@@ -38,14 +56,17 @@
             <div
               class="privilege"
               :class="{ [`level-${p.level}`]: true }"
-              v-for="p of c.privileges"
+              v-for="(p, index) of c.privileges"
+              :key="index"
             >
               <NIcon class="icon"><CheckmarkIcon /></NIcon>
               <span class="text">{{ p.text }}</span>
             </div>
           </div>
           <div class="subscribe" :class="{ current: current === c.id }" @click="handleBuy(c)">
-            {{ current === c.id ? '当前的方案' : '订阅' }}
+            {{
+              t(current === c.id ? 'easterEggPricing.currentPlan' : 'easterEggPricing.subscribe')
+            }}
           </div>
         </div>
       </div>
@@ -55,6 +76,7 @@
 
 <script lang="ts" setup>
 import { Checkmark as CheckmarkIcon } from '@vicons/carbon'
+import { TranslationComponent, useTranslation } from 'i18next-vue'
 import { NButton, NIcon, NModal } from 'naive-ui'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 
@@ -69,6 +91,7 @@ const emits = defineEmits<{
 const { current = 'basic' } = defineProps<{
   current?: string
 }>()
+const { t } = useTranslation()
 
 // 必须一口气点完, 否则回到解放前
 watch(
@@ -91,7 +114,7 @@ watch(
 )
 
 interface ItemType {
-  id: string
+  id: 'basic' | 'pro' | 'max'
   title: string
   price: number
   description: string
@@ -99,47 +122,40 @@ interface ItemType {
 }
 
 // 三种套餐都是一样的, 仔细一看没有区别
-const commonPart = [
-  { level: 1, text: '战绩查询以及跨区查询' },
-  { level: 1, text: '玩家 ID 查询' },
-  { level: 1, text: '对局战绩分析' },
-  { level: 1, text: '观战玩家' },
-  {
+const commonFeatures = [
+  'matchHistory',
+  'playerLookup',
+  'matchAnalysis',
+  'spectate',
+  'automation',
+  'toolkit'
+] as const
+
+const plans = [
+  { id: 'basic', price: 0 },
+  { id: 'pro', price: 30000 },
+  { id: 'max', price: 198000 }
+] as const
+
+const choices = computed<ItemType[]>(() => {
+  const common = commonFeatures.map((feature) => ({
     level: 1,
-    text: '自动英雄选择或禁用，自动游戏流程（接受对局，自动匹配，自动点赞，自动回到房间）等'
-  },
-  { level: 1, text: '小工具集合，包括修改生涯背景，伪装段位信息，领取奖励等' }
-]
-
-const choices = ref([
-  {
-    id: 'basic',
-    title: '基础版',
-    price: 0,
-    description: '最实惠的选择！',
-    privileges: [...commonPart]
-  },
-  {
-    id: 'pro',
-    title: '⭐ Pro 版',
-    price: 30000,
-    description: '进阶用户最爱！',
-    privileges: [...commonPart, { level: 2, text: '多花 30 点数' }]
-  },
-  {
-    id: 'max',
-    title: '⭐ Max 版',
-    price: 198000,
-    description: '满足一切需求！',
+    text: t(`easterEggPricing.features.${feature}`)
+  }))
+  return plans.map(({ id, price }) => ({
+    id,
+    price,
+    title: t(`easterEggPricing.plans.${id}.title`),
+    description: t(`easterEggPricing.plans.${id}.description`),
     privileges: [
-      ...commonPart,
-      { level: 2, text: '多花 30 点数' },
-      { level: 3, text: '再多花 168 点数' }
+      ...common,
+      ...(id !== 'basic' ? [{ level: 2, text: t('easterEggPricing.proExtra') }] : []),
+      ...(id === 'max' ? [{ level: 3, text: t('easterEggPricing.maxExtra') }] : [])
     ]
-  }
-])
+  }))
+})
 
-const handleBuy = (item: any) => {
+const handleBuy = (item: ItemType) => {
   if (item.id === current) {
     return
   }
@@ -217,10 +233,10 @@ const handleTopUp = () => {
   lastClicked = now
 
   if (!is牛triggered && clickCount >= 25) {
-    createSmallParticle('非常厉害！')
+    createSmallParticle(t('easterEggPricing.amazing'))
     is牛triggered = true
   } else if (!is棒triggered && clickCount >= 10) {
-    createSmallParticle('很棒很棒！')
+    createSmallParticle(t('easterEggPricing.great'))
     is棒triggered = true
   }
 

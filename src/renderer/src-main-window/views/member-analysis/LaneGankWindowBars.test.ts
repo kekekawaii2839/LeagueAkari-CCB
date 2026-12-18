@@ -150,23 +150,19 @@ describe('categorical lane-gank counts', () => {
     for (const label of ['0–3', '3–4', '4–5', '5–10', '10–14']) {
       expect(html).toContain(`>${label}</span>`)
     }
-    expect(html).toContain('被抓死亡次数 · 0–3分钟：1 次')
+    // The catalog name of each window; counts carry no unit suffix.
+    expect(html).toContain('0–3 分钟被抓次数：1')
+    expect(html).not.toContain('：1 次')
   })
   test('keeps five exact windows and zero distinct from missing', async () => {
     const html = await render([2, 0, null, 4, 1], 8)
-    expect(html).toContain('被抓死亡次数 · 0–3分钟：2 次')
-    expect(html).toContain('被抓死亡次数 · 3–4分钟：0 次')
-    expect(html).toContain('被抓死亡次数 · 4–5分钟：未获取')
-    expect(html).toContain('被抓死亡次数 · 5–10分钟：4 次')
-    expect(html).toContain('被抓死亡次数 · 10–14分钟：1 次')
-    for (const boundary of [
-      '0:00（含）至 3:00（不含）',
-      '3:00（含）至 4:00（不含）',
-      '4:00（含）至 5:00（不含）',
-      '5:00（含）至 10:00（不含）',
-      '10:00（含）至 14:00（不含）'
-    ])
-      expect(html).toContain(boundary)
+    expect(html).toContain('0–3 分钟被抓次数：2')
+    expect(html).toContain('3–4 分钟被抓次数：0')
+    expect(html).toContain('4–5 分钟被抓次数：未获取')
+    expect(html).toContain('5–10 分钟被抓次数：4')
+    expect(html).toContain('10–14 分钟被抓次数：1')
+    // Each bar names its window; the definition lives once in the column help.
+    expect(html).not.toContain('在本路被敌方打野参与击杀的次数')
     expect(html).toContain('height:0%')
     expect(html).toContain('height:25%')
     expect(html).toContain('height:50%')
@@ -206,9 +202,9 @@ describe('categorical lane-gank counts', () => {
     expect(html.match(/data-gank-tone="blue"/g)).toHaveLength(5)
     expect(html.match(/data-gank-tone="red"/g)).toHaveLength(5)
     expect(html).not.toContain('data-gank-tone="total"')
-    expect(html).toContain('被抓死亡次数 · 0–3分钟：30 次')
-    expect(html).toContain('蓝方 · 被抓死亡次数 · 0–3分钟：20 次')
-    expect(html).toContain('红方 · 被抓死亡次数 · 0–3分钟：10 次')
+    expect(html).toContain('0–3 分钟被抓次数：30')
+    expect(html).toContain('蓝方 · 0–3 分钟被抓次数：20')
+    expect(html).toContain('红方 · 0–3 分钟被抓次数：10')
     expect(html).toContain('height:66.66666666666666%')
     expect(html).toContain('data-gank-value="0"')
     expect(html).toContain('data-gank-value="missing"')

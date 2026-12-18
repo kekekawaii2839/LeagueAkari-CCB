@@ -6,6 +6,11 @@ from typing import Any
 
 
 ROLES = ("TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY")
+SGP_PING_FIELDS = (
+    "allInPings", "assistMePings", "basicPings", "commandPings", "dangerPings",
+    "enemyMissingPings", "enemyVisionPings", "getBackPings", "holdPings",
+    "needVisionPings", "onMyWayPings", "pushPings", "retreatPings", "visionClearedPings",
+)
 ANALYSIS_MINUTES = 14
 KILL_WEIGHT = 5
 COMBAT_GAP_MS = 15_000
@@ -66,6 +71,16 @@ def required_number(value: Any) -> float:
 def complete_sum(values) -> float | None:
     values = list(values)
     return sum(values) if values and all(value is not None for value in values) else None
+
+
+def signal_counts(row: dict[str, Any]) -> dict[str, int]:
+    """Keep independently observed counters, including an explicit zero."""
+    counts = {}
+    for key in SGP_PING_FIELDS:
+        value = row.get(key)
+        if type(value) is int and 0 <= value <= 2**53 - 1:
+            counts[key] = value
+    return counts
 
 
 def event_coverage(frames: list[dict[str, Any]], end_ms: float) -> bool:
@@ -725,17 +740,33 @@ def lane_differences(
     }
 
 
+def end_gold_difference(participants: list[dict[str, Any]], target_team: int) -> float | None:
+    """Summary goldEarned of both complete five-player teams; no timeline needed."""
+    teams = [int(row.get("teamId") or 0) for row in participants]
+    if len(participants) != 10 or any(teams.count(team) != 5 for team in (100, 200)):
+        return None
+    ours = complete_sum(optional_number(row.get("goldEarned")) for row, team in zip(participants, teams) if team == target_team)
+    theirs = complete_sum(optional_number(row.get("goldEarned")) for row, team in zip(participants, teams) if team != target_team)
+    return ours - theirs if ours is not None and theirs is not None else None
+
+
 def build_team_metrics(value: dict[str, Any], frames: list[dict[str, Any]], target_team: int) -> dict[str, Any]:
     """Match-level observations, independent of the configured jungler's identity."""
     participants = value.get("participants") or []
     kills = [optional_number(row.get("kills")) for row in participants]
     total_kills = complete_sum(kills) if len(participants) == 10 else None
+    # firstDragon/voidgrubs/heralds are whole-team objective ownership, so a game whose
+    # jungle was not a configured member still has them. firstDragon stays None when no
+    # team took a dragon or the first dragon's taker is unresolved.
     result = {"totalKills": total_kills, "firstDragonTime": None, "firstTowerTime": None,
-              "dragons": None, "barons": None, "dragonSouls": None, "elderDragons": None}
+              "dragons": None, "barons": None, "dragonSouls": None, "elderDragons": None,
+              "goldDiffEnd": end_gold_difference(participants, target_team),
+              "firstDragon": None, "voidgrubs": None, "heralds": None}
     if not event_coverage(frames, number(value.get("gameDuration")) * 1000):
         return result
-    result.update(dragons=0, barons=0, dragonSouls=0, elderDragons=0)
+    result.update(dragons=0, barons=0, dragonSouls=0, elderDragons=0, voidgrubs=0, heralds=0)
     teams = {int(row.get("participantId") or 0): int(row.get("teamId") or 0) for row in participants}
+    first_dragon_seen = False
     for event in sorted(all_events(frames), key=lambda row: number(row.get("timestamp"))):
         kind = event.get("type")
         owner = int(event.get("killerTeamId") or 0) or teams.get(int(event.get("killerId") or 0))
@@ -746,10 +777,17 @@ def build_team_metrics(value: dict[str, Any], frames: list[dict[str, Any]], targ
             # Building teamId belongs to the destroyed structure, not the killer.
             if int(event.get("teamId") or 0) == 300 - target_team and result["firstTowerTime"] is None:
                 result["firstTowerTime"] = timestamp
+        if kind == "ELITE_MONSTER_KILL" and event.get("monsterType") == "DRAGON" and not first_dragon_seen:
+            first_dragon_seen = True
+            result["firstDragon"] = owner == target_team if owner in (100, 200) else None
         if kind != "ELITE_MONSTER_KILL" or owner != target_team:
             continue
         if event.get("monsterType") == "BARON_NASHOR":
             result["barons"] += 1
+        elif event.get("monsterType") == "HORDE":
+            result["voidgrubs"] += 1
+        elif event.get("monsterType") == "RIFTHERALD":
+            result["heralds"] += 1
         elif event.get("monsterType") == "DRAGON":
             if event.get("monsterSubType") == "ELDER_DRAGON":
                 result["elderDragons"] += 1
@@ -778,19 +816,22 @@ def derive_game(summary: dict[str, Any], details: dict[str, Any]) -> dict[str, A
     participants = value.get("participants") or []
     selected = [row for row in participants if row.get("_target")]
     teams = {int(row.get("teamId") or 0) for row in selected}
-    if len(selected) != 5 or len(teams) != 1:
-        raise ValueError("match is not an exact configured five-player stack")
+    if not 3 <= len(selected) <= 5 or len(teams) != 1 or not teams <= {100, 200}:
+        raise ValueError("match does not have three to five configured members on one team")
     target_team = teams.pop()
+    allies = [row for row in participants if int(row.get("teamId") or 0) == target_team]
+    if len(allies) != 5:
+        raise ValueError("match does not have a complete allied team")
     enemies = [row for row in participants if int(row.get("teamId") or 0) == 300 - target_team]
     participant_teams = {
         int(row.get("participantId") or 0): int(row.get("teamId") or 0) for row in participants
     }
     frames = timeline.get("frames") or []
     events = list(all_events(frames))
-    team_kills = int(sum(required_number(row.get("kills")) for row in selected))
-    team_deaths = int(sum(required_number(row.get("deaths")) for row in selected))
-    team_damage = complete_sum(optional_number(row.get("totalDamageDealtToChampions")) for row in selected)
-    team_gold = sum(required_number(row.get("goldEarned")) for row in selected)
+    team_kills = complete_sum(optional_number(row.get("kills")) for row in allies)
+    team_deaths = complete_sum(optional_number(row.get("deaths")) for row in allies)
+    team_damage = complete_sum(optional_number(row.get("totalDamageDealtToChampions")) for row in allies)
+    team_gold = complete_sum(optional_number(row.get("goldEarned")) for row in allies)
     by_role = {role_name(row): row for row in selected if role_name(row)}
     enemies_by_role = {role_name(row): row for row in enemies if role_name(row)}
     players = []
@@ -803,6 +844,8 @@ def derive_game(summary: dict[str, Any], details: dict[str, Any]) -> dict[str, A
         gold_value = required_number(row.get("goldEarned"))
         taken_value = optional_number(row.get("totalDamageTaken"))
         challenges = row.get("challenges") or {}
+        signals = signal_counts(row)
+        total_pings = sum(signals.values())
         minutes = max(number(row.get("timePlayed") or value.get("gameDuration")) / 60, 1 / 60)
         lane = lane_differences(frames, events, row, enemies_by_role.get(role))
         kp = challenges.get("killParticipation")
@@ -818,14 +861,16 @@ def derive_game(summary: dict[str, Any], details: dict[str, Any]) -> dict[str, A
                 "kills": int(required_number(row.get("kills"))),
                 "deaths": int(required_number(row.get("deaths"))),
                 "assists": int(required_number(row.get("assists"))),
-                "teamKills": team_kills,
-                "teamDeaths": team_deaths,
+                "teamKills": int(team_kills) if team_kills is not None else None,
+                "teamDeaths": int(team_deaths) if team_deaths is not None else None,
                 "damage": damage_value,
                 "damageShare": ratio(damage_value, team_damage),
                 "gold": gold_value,
                 "goldShare": ratio(gold_value, team_gold),
                 "cs": required_number(row.get("totalMinionsKilled")) + required_number(row.get("neutralMinionsKilled")),
                 "vision": optional_number(row.get("visionScore")),
+                "pings": total_pings if len(signals) == len(SGP_PING_FIELDS) and total_pings <= 2**53 - 1 else None,
+                "signalCounts": signals,
                 "wardsPlaced": optional_number(row.get("wardsPlaced")),
                 "wardsKilled": optional_number(row.get("wardsKilled")),
                 "controlWards": optional_number(row.get("visionWardsBoughtInGame")),
@@ -845,24 +890,27 @@ def derive_game(summary: dict[str, Any], details: dict[str, Any]) -> dict[str, A
                 "counter": None,
             }
         )
-    if len(players) != 5:
-        raise ValueError("configured five-player stack does not have five resolved roles")
+    if len(players) != len(selected):
+        raise ValueError("configured members do not have distinct resolved roles")
     objective = objective_features(frames, target_team, participant_teams)
     team = next(
         (row for row in value.get("teams") or [] if int(row.get("teamId") or 0) == target_team),
         {},
     )
     creation = int(value.get("gameStartTimestamp") or value.get("gameCreation") or 0)
-    upper_gold = complete_sum(
-        next(player for player in players if player["role"] == role)["gd15"]
-        for role in ("TOP", "JUNGLE", "MIDDLE")
-    )
-    bot_gold = complete_sum(
-        next(player for player in players if player["role"] == role)["gd15"]
-        for role in ("BOTTOM", "UTILITY")
-    )
+    lane_gold = {player["role"]: player["gd15"] for player in players}
+    for role in ROLES:
+        if role in lane_gold:
+            continue
+        candidates = [row for row in allies if role_name(row) == role]
+        opponents = [row for row in enemies if role_name(row) == role]
+        if len(candidates) == len(opponents) == 1:
+            lane_gold[role] = lane_differences(frames, events, candidates[0], opponents[0])["gd15"]
+    upper_gold = complete_sum(lane_gold.get(role) for role in ("TOP", "JUNGLE", "MIDDLE"))
+    bot_gold = complete_sum(lane_gold.get(role) for role in ("BOTTOM", "UTILITY"))
     return {
         "metricSemantics": "current-v5",
+        **({"sameTeamMemberCount": len(players)} if len(players) < 5 else {}),
         "gameId": int(value["gameId"]),
         "timestamp": creation,
         "date": datetime.fromtimestamp(creation / 1000, UTC).date().isoformat()

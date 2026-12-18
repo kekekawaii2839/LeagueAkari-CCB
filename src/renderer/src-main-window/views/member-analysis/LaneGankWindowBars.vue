@@ -10,6 +10,7 @@
       :key="item.key"
       trigger="click"
       placement="top"
+      :style="{ maxWidth: '320px' }"
       :show="shownWindow === item.key"
       @update:show="shownWindow = $event ? item.key : null"
     >
@@ -54,7 +55,6 @@
       <div v-for="bar in item.bars.filter((bar) => bar.tone !== 'total')" :key="bar.tone">
         {{ bar.label }}
       </div>
-      <div>{{ roleMetricMeta[item.key].description }}</div>
     </NPopover>
   </div>
 </template>
@@ -115,12 +115,21 @@ export function pillarTextColor(fill: string, themeText: string, themeSurface: s
   }
   return `rgb(${best.join(', ')})`
 }
+/** The five gank windows in order, and the minutes each covers (the axis under the bars). */
+export const laneGankWindowKeys = [
+  'laneGankBefore3',
+  'laneGankMinute3',
+  'laneGankMinute4',
+  'laneGankMinute5To10',
+  'laneGankMinute10To14'
+] as const
+export const laneGankWindowLabels = ['0–3', '3–4', '4–5', '5–10', '10–14'] as const
 </script>
 
 <script setup lang="ts">
 import { NPopover } from 'naive-ui'
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
-import { roleMetricMeta } from './metric-defs'
+import { metricName } from './metrics'
 import { uiText } from './ui-text'
 
 const props = withDefaults(
@@ -171,19 +180,13 @@ onBeforeUnmount(() => {
   themeObserver?.disconnect()
   if (typeof document !== 'undefined') document.removeEventListener('keydown', closeWindowOnEscape)
 })
-const keys = [
-  'laneGankBefore3',
-  'laneGankMinute3',
-  'laneGankMinute4',
-  'laneGankMinute5To10',
-  'laneGankMinute10To14'
-] as const
-const labels = keys.map((key) => roleMetricMeta[key].windowLabel!)
+const keys = laneGankWindowKeys
+const labels = laneGankWindowLabels
 const count = (raw: unknown) =>
   typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? raw : null
 const countLabel = (key: (typeof keys)[number], value: number | null) =>
   uiText(value === null ? 'roleGankWindowMissing' : 'roleGankWindowCount', {
-    label: roleMetricMeta[key].label,
+    label: metricName(key),
     count: value
   })
 const items = computed(() =>
@@ -203,7 +206,7 @@ const items = computed(() =>
       accessibleLabel: [
         label,
         ...bars.filter((bar) => bar.tone !== 'total').map((bar) => bar.label)
-      ].join('; ')
+      ].join(uiText('analysisDisplayDetailSeparator'))
     }
   })
 )
@@ -262,7 +265,9 @@ const items = computed(() =>
   left: 50%;
   transform: translateX(-50%);
   color: var(--la-color-text-primary);
-  font-size: 12px;
+  /* The window counts are the cell's values: table values are 14/600 (design-spec §3.3). */
+  font-size: 14px;
+  font-weight: 600;
   line-height: 14px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -285,6 +290,6 @@ const items = computed(() =>
   outline-offset: 2px;
 }
 .gank-window:hover {
-  background: var(--ma-grid);
+  background: var(--ma-hover);
 }
 </style>

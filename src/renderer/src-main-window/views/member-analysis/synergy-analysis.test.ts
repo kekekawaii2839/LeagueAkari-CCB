@@ -72,8 +72,9 @@ describe('same-team evidence uses the existing sampled population', () => {
     expect(sortSynergy([edges[0], edges[0]], 'sample')).toEqual([edges[0], edges[0]])
     const extreme = { ...edges[0], adjustedDifference: -0.27 }
     expect(synergyDifferenceDomain([...edges, extreme])).toBeCloseTo(0.3)
-    expect(formatSynergyDifference(1e-16)).toBe('0.0')
-    expect(formatSynergyDifference(-1e-16)).toBe('0.0')
+    // A difference that rounds to zero reads 0, unsigned and without decimals.
+    expect(formatSynergyDifference(1e-16)).toBe('0')
+    expect(formatSynergyDifference(-1e-16)).toBe('0')
     expect(formatSynergyDifference(-0.125)).toBe('−12.5')
     expect(formatSynergyDifference(Number.NaN)).toBe('—')
   })

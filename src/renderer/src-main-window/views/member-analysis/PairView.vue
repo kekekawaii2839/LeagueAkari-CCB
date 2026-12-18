@@ -5,15 +5,15 @@
         :model-value="pairType"
         :options="pairTypeOptions"
         :render-label="renderRolePairSegmentLabel"
-        :slot-width="90"
-        ariaLabel="分路组合"
+        :slot-width="uiLocale().startsWith('zh') ? 90 : 144"
+        :ariaLabel="uiText('combinationRoles')"
         @update:model-value="changePairType"
       />
-      <NSelect
+      <MetricSelect
         class="pair-metric-select"
         v-model:value="metric"
-        :options="[...metricOptions]"
-        aria-label="组合比较指标"
+        :metrics="rolePairMetricKeys"
+        :aria-label="uiText('pairMetricSelect')"
       />
       <NSelect
         :value="sortValue"
@@ -47,13 +47,14 @@
         />
         <span v-else>{{ uiText('combinationNoRelatedRoles') }}</span>
       </div>
-      <span class="ma-view-meta">{{ rows.length }} 组</span>
+      <span class="ma-view-meta">{{ uiText('pairGroupCount', { count: rows.length }) }}</span>
     </div>
-    <div class="combination-legend pair-legend">
-      <span class="pair-metric-unit">{{ metricUnit }}</span>
-      <span class="ma-chart-note">{{ uiText('rateLegend') }}</span>
-    </div>
-    <div v-if="!rows.length" class="ma-empty">{{ uiText('noData') }}</div>
+    <MemberAnalysisEmpty
+      v-if="!rows.length"
+      :text="uiText('noData')"
+      :action="uiText('resetFilterConditions')"
+      @action="store.resetFilters()"
+    />
     <template v-else>
       <div class="combination-comparison-grid">
         <div
@@ -62,7 +63,7 @@
           role="region"
           :aria-label="uiText('pairComparison')"
         >
-          <table class="pair-table">
+          <table class="pair-table" data-pinned-header>
             <colgroup>
               <col class="pair-member-column" />
               <col class="pair-member-column" />
@@ -110,11 +111,13 @@
                       <MetricHelp
                         v-if="column.key === metric"
                         :label="metricLabel ?? ''"
-                        :definition="
-                          pairMetricDefinition(
-                            metricOptions.find((option) => option.value === metric)!
-                          )
-                        "
+                        :definition="metricOption?.definition ?? ''"
+                        icon-only
+                      />
+                      <MetricHelp
+                        v-else-if="column.key === 'winRate'"
+                        :label="column.label"
+                        :definition="uiText('rateLegend')"
                         icon-only
                       />
                     </div>
@@ -130,7 +133,7 @@
                       class="pair-scale combination-heading-scale"
                       >{{
                         metricSigned
-                          ? `−${formatMetric(domain)} · 0 · +${formatMetric(domain)}`
+                          ? `${formatPairMetric(-domain)} · 0 · ${formatPairMetric(domain)}`
                           : `0 · ${formatPairMetric(domain / 2)} · ${formatPairMetric(domain)}`
                       }}</small
                     >
@@ -155,13 +158,18 @@
                     type="button"
                     class="role-pair-select"
                     :title="member ?? uiText('combinationIdentityUnavailable')"
-                    :aria-label="`${member ?? uiText('combinationIdentityUnavailable')}，${uiText('combinationRoleEvidence')}`"
+                    :aria-label="
+                      uiText('pairMemberEvidence', {
+                        member: member ?? uiText('combinationIdentityUnavailable'),
+                        details: uiText('combinationRoleEvidence')
+                      })
+                    "
                     :aria-pressed="selected === row.pair"
                     :aria-expanded="selected === row.pair"
                     :aria-controls="detailId"
                     @click.stop="toggleDetail(row.pair, $event)"
                   >
-                    <b>{{ member ? member.split('#')[0] : '—' }}</b>
+                    <MemberTableIdentity v-if="member" :player="member" /><b v-else>—</b>
                   </button>
                 </th>
                 <td>
@@ -178,12 +186,14 @@
                       scale-grid
                       :low="row.games < minimum"
                     />
-                    <strong>{{ formatMetric(row.winRate, 'pct') }}</strong>
+                    <strong :class="winRateClass(row.winRate)">{{
+                      formatMetric(row.winRate, 'pct')
+                    }}</strong>
                   </div>
                 </td>
                 <td>
                   <div class="pair-value">
-                    <strong :class="metricSigned ? toneClass(row[metric]) : ''">{{
+                    <strong :class="metricClass(metricOption, row[metric])">{{
                       formatPairMetric(row[metric])
                     }}</strong
                     ><span
@@ -192,16 +202,10 @@
                       aria-hidden="true"
                       ><i
                         v-if="finiteOrNull(row[metric]) !== null"
-                        :class="metricSigned ? toneClass(row[metric]) : ''"
+                        :class="metricOption?.tone ? toneClass(row[metric]) : ''"
                         :style="barStyle(row[metric])"
                     /></span>
                   </div>
-                  <small v-if="isCombinationNativeMetric(metric)">{{
-                    uiText('nativeValidGames', {
-                      valid: row.nativeMetricSamples[metric],
-                      total: row.games
-                    })
-                  }}</small>
                 </td>
               </tr>
             </tbody>
@@ -218,9 +222,7 @@
         >
           <header class="pair-detail-heading">
             <h3>{{ selectedIdentity }}</h3>
-            <NButton size="small" quaternary @click="closeDetail">{{
-              uiText('synergyClose')
-            }}</NButton>
+            <MemberAnalysisDetailClose @click="closeDetail" />
           </header>
           <p class="ma-chart-note pair-detail-record">
             <span class="pair-detail-roles">
@@ -230,7 +232,7 @@
                 :position="role"
                 class="pair-detail-role-icon"
                 aria-hidden="true"
-              />{{ names[selectedRow.pairType] }}
+              />{{ pairName(selectedRow.pairType) }}
             </span>
             <span
               >·
@@ -248,13 +250,15 @@
               >{{ uiText('combinationOpenMembers') }}</NButton
             ><span v-if="!evidence">{{ uiText('combinationIdentityUnavailable') }}</span>
           </div>
-          <dl>
+          <dl class="pair-detail-summary">
             <div>
               <dt>{{ uiText('synergyJointRate') }}</dt>
-              <dd>{{ formatMetric(selectedRow.winRate, 'pct') }}</dd>
+              <dd :class="winRateClass(selectedRow.winRate)">
+                {{ formatMetric(selectedRow.winRate, 'pct') }}
+              </dd>
             </div>
             <div>
-              <dt>{{ uiText('synergyInterval') }} · 95% Wilson</dt>
+              <dt>{{ uiText('synergyInterval') }}</dt>
               <dd>
                 {{
                   interval
@@ -263,38 +267,51 @@
                 }}
               </dd>
             </div>
-            <div v-for="option in otherMetrics" :key="option.value">
-              <dt>
-                <MetricHelp :label="option.label" :definition="pairMetricDefinition(option)" />
-              </dt>
-              <dd>
-                {{ formatPairMetric(selectedRow[option.value], option.value)
-                }}<small v-if="isCombinationNativeMetric(option.value)">{{
-                  uiText('nativeValidGames', {
-                    valid: selectedRow.nativeMetricSamples[option.value],
-                    total: selectedRow.games
-                  })
-                }}</small>
-              </dd>
-            </div>
           </dl>
+          <section
+            v-for="group in detailGroups"
+            :key="group.key"
+            class="pair-detail-group"
+            :aria-label="group.label"
+          >
+            <h4>{{ group.label }}</h4>
+            <dl>
+              <div v-for="option in group.options" :key="option.value">
+                <dt>
+                  <MetricHelp :label="option.label" :definition="option.definition" />
+                </dt>
+                <dd :class="option.winRate ? winRateClass(selectedRow[option.value]) : undefined">
+                  {{ formatRolePairMetric(selectedRow[option.value], option) }}
+                </dd>
+              </div>
+            </dl>
+          </section>
           <div class="pair-side-results">
             <span
               v-for="side in sideRows(selectedRow)"
               :key="side.sideLabel"
               :class="side.sideLabel === '蓝方' ? 'ma-blue' : 'ma-red'"
-              >{{ side.sideLabel }} · {{ side.games }} 场 ·
-              {{ formatMetric(side.winRate, 'pct') }}</span
+              >{{
+                uiText('pairSideResult', {
+                  side: uiText(side.sideLabel === '蓝方' ? 'evidenceBlueSide' : 'evidenceRedSide'),
+                  sample: uiText('synergyGames', { count: side.games }),
+                  rate: formatMetric(side.winRate, 'pct')
+                })
+              }}</span
             >
           </div>
           <p class="pair-reference">
-            OP.GG 线杀率参考差值：{{
-              selectedRow.counterMean === null
-                ? '— 无参考数据'
-                : uiText('percentagePoints', {
-                    value: formatSigned(selectedRow.counterMean * 100, 1)
-                  })
-            }}
+            <MetricHelp
+              :label="uiText('pairOpggReference')"
+              :definition="uiText('pairOpggReferenceHelp')"
+            /><span>{{
+              uiText('pairOpggReferenceValue', {
+                value:
+                  selectedRow.counterMean === null
+                    ? uiText('pairNoOpggReference')
+                    : formatSigned(selectedRow.counterMean * 100, 1)
+              })
+            }}</span>
           </p>
         </aside>
         <aside
@@ -303,7 +320,6 @@
           :aria-label="uiText('combinationEvidencePlaceholder')"
         >
           <h3>{{ uiText('combinationEvidencePlaceholder') }}</h3>
-          <p>{{ uiText('combinationSelectRoles') }}</p>
         </aside>
       </div>
       <SynergyHeroStats
@@ -320,6 +336,9 @@
 import { NButton, NSelect } from 'naive-ui'
 import PositionIcon from '@renderer-shared/components/icons/position-icons/PositionIcon.vue'
 import MemberAnalysisSegments from './components/MemberAnalysisSegments.vue'
+import MetricSelect from './components/MetricSelect.vue'
+import MemberAnalysisEmpty from './components/MemberAnalysisEmpty.vue'
+import MemberAnalysisDetailClose from './components/MemberAnalysisDetailClose.vue'
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useMemberAnalysisData } from './useMemberAnalysisData'
 import {
@@ -327,21 +346,26 @@ import {
   renderRoleSelectLabel,
   renderRoleSelectTag
 } from './role-select-label'
-import { formatMetric, roleMetricMeta } from './metric-defs'
+import { formatMetric } from './metric-defs'
 import MetricHelp from './MetricHelp.vue'
-import { finiteOrNull, formatSigned } from './visualization'
+import MemberTableIdentity from './MemberTableIdentity.vue'
+import { finiteOrNull, formatSigned, winRateClass } from './visualization'
 import WinRateInterval from './WinRateInterval.vue'
 import SynergyHeroStats from './SynergyHeroStats.vue'
 import { sharedHeroStats } from './synergy-analysis'
 import { wilsonInterval } from './visualization'
 import { useMemberAnalysisStore } from '@main-window/shards/member-analysis/store'
 import './combination-comparison.css'
-import { uiText } from './ui-text'
+import { uiLocale, uiText } from './ui-text'
+import { metricGroupName } from './metrics'
 import {
-  aggregateCombinationNativeMetrics,
-  combinationNativeMetricKeys,
-  type CombinationNativeMetric
-} from './combination-native-metrics'
+  type RolePairMetricOption,
+  aggregateRolePairMetrics,
+  formatRolePairMetric,
+  rolePairMetricGroups,
+  rolePairMetricKeys,
+  rolePairMetricOptions
+} from './role-pair-metrics'
 import { nextRoleTableSort, sortAnalysisTableRows, type RoleTableSort } from './role-table-sort'
 import {
   relatedRolePairs,
@@ -350,89 +374,83 @@ import {
   type CombinationMembers,
   type RolePairLink
 } from './combination-navigation'
+import { useStickyTableHeader } from './useStickyTableHeader'
 const props = defineProps<{ linkedContext?: CombinationMembers | null }>()
 const emit = defineEmits<{ 'open-synergy': [link: RolePairLink] }>()
 const root = ref<HTMLElement | null>(null)
+useStickyTableHeader(root)
 const { pairs, games } = useMemberAnalysisData()
 const linkedMembers = computed(() => props.linkedContext ?? null)
-const names = { upper_pair: '上野', mid_jg_pair: '中野', bot_pair: '下辅' } as const
+const pairNameKeys = {
+  upper_pair: 'combinationUpperPair',
+  mid_jg_pair: 'combinationMidPair',
+  bot_pair: 'combinationBotPair'
+} as const
+const pairName = (value: keyof typeof pairNameKeys) => uiText(pairNameKeys[value])
 const pairRoles = {
   upper_pair: ['TOP', 'JUNGLE'],
   mid_jg_pair: ['MIDDLE', 'JUNGLE'],
   bot_pair: ['BOTTOM', 'UTILITY']
 } as const
-const pairType = ref<keyof typeof names>('upper_pair')
-const pairTypeOptions = Object.entries(names).map(([value, label]) => ({ value, label }))
+const pairType = ref<keyof typeof pairNameKeys>('upper_pair')
+const pairTypeOptions = computed(() =>
+  (Object.keys(pairNameKeys) as (keyof typeof pairNameKeys)[]).map((value) => ({
+    value,
+    label: pairName(value)
+  }))
+)
 function changePairType(value: string | number) {
   if (value === 'upper_pair' || value === 'mid_jg_pair' || value === 'bot_pair')
     pairType.value = value
 }
-const metricOptions = [
-  { value: 'upperGold15', label: '上半区经济差 @ 15', unit: '金币' },
-  { value: 'botGold15', label: '下半区经济差 @ 15', unit: '金币' },
-  { value: 'gold20Diff', label: '经济差 @ 20', unit: '金币' },
-  { value: 'tower20Diff', label: '防御塔差 @ 20', unit: '座' },
-  { value: 'objectiveFight15Diff', label: roleMetricMeta.objectiveFight15.label, unit: '次' },
-  { value: 'dragon15Diff', label: roleMetricMeta.dragon15.label, unit: '条' },
-  { value: 'grub15Diff', label: roleMetricMeta.grub15.label, unit: '只' },
-  ...combinationNativeMetricKeys.map((value) => ({
-    value,
-    label: roleMetricMeta[value].label,
-    unit: roleMetricMeta[value].unit!
+const metricOptions = computed(rolePairMetricOptions)
+const detailGroups = computed(() =>
+  rolePairMetricGroups.map((group) => ({
+    key: group,
+    label: metricGroupName(group),
+    options: metricOptions.value.filter((option) => option.group === group)
   }))
-] as const
-const isCombinationNativeMetric = (key: string): key is CombinationNativeMetric =>
-  (combinationNativeMetricKeys as readonly string[]).includes(key)
-function pairMetricDefinition(option: (typeof metricOptions)[number]) {
-  if (isCombinationNativeMetric(option.value))
-    return `${roleMetricMeta[option.value].description} 单位：${option.unit}。仅统计当前有序分路组合对应的对局。`
-  return `${option.label}；单位：${option.unit}。按所选有序分路搭配的对局计算团队或区域差值，不是两位成员贡献之和；缺失观察不记为零。`
-}
-const metric = ref<(typeof metricOptions)[number]['value']>('upperGold15')
-const otherMetrics = computed(() => metricOptions.filter((option) => option.value !== metric.value))
+)
+const metric = ref('upperGold15')
+const metricOption = computed(() =>
+  metricOptions.value.find((option) => option.value === metric.value)
+)
 const detailId = useId()
-const metricLabel = computed(
-  () => metricOptions.find((option) => option.value === metric.value)?.label
+const metricLabel = computed(() => metricOption.value?.label)
+const metricSigned = computed(() => metricOption.value?.signed ?? true)
+// Values and scale ends use the metric's one format (signs, digit grouping, %).
+const formatPairMetric = (value: unknown) => formatRolePairMetric(value, metricOption.value)
+const eligiblePairs = computed(() =>
+  pairs.value.filter((row) => row.games >= (store.sampleSize === 1 ? 1 : minimum.value))
 )
-const metricUnit = computed(() =>
-  isCombinationNativeMetric(metric.value) && roleMetricMeta[metric.value].fmt === 'time'
-    ? uiText('nativeClockUnit')
-    : metricOptions.find((option) => option.value === metric.value)?.unit
-)
-const metricSigned = computed(() => !isCombinationNativeMetric(metric.value))
-const formatPairMetric = (value: unknown, key = metric.value) =>
-  isCombinationNativeMetric(key)
-    ? formatMetric(value, roleMetricMeta[key].fmt)
-    : formatSigned(value, 1)
-const eligiblePairs = computed(() => pairs.value.filter((row) => row.games >= minimum.value))
 const defaultRows = computed(() =>
   eligiblePairs.value
     .filter((row) => row.pairType === pairType.value && row.sideLabel === '总计')
     .sort((a, b) => b.games - a.games)
     .map((row) => {
       const members = rolePairMembers(games.value, row)
-      const native = aggregateCombinationNativeMetrics(
+      const metrics = aggregateRolePairMetrics(
+        row,
         rolePairEvidence(games.value, row)?.gamesList ?? []
       )
       return {
         ...row,
-        ...native.values,
-        nativeMetricSamples: native.samples,
+        ...metrics.values,
         losses: row.games - row.wins,
         memberA: members?.[0] ?? null,
         memberB: members?.[1] ?? null
       }
     })
 )
-const pairSorts = ref<Partial<Record<keyof typeof names, RoleTableSort>>>({})
+const pairSorts = ref<Partial<Record<keyof typeof pairNameKeys, RoleTableSort>>>({})
 const currentSort = computed(() => pairSorts.value[pairType.value] ?? null)
 const sortColumns = computed(() => [
   { key: 'memberA', label: uiText('synergyMemberA') },
   { key: 'memberB', label: uiText('synergyMemberB') },
   { key: 'games', label: uiText('synergyJointGames') },
-  { key: 'winRate', label: '胜率' },
-  { key: 'wins', label: '胜场' },
-  { key: 'losses', label: '负场' },
+  { key: 'winRate', label: uiText('tierWinRate') },
+  { key: 'wins', label: uiText('pairMetricWins') },
+  { key: 'losses', label: uiText('pairMetricLosses') },
   { key: metric.value, label: metricLabel.value ?? '' }
 ])
 const rows = computed(() =>
@@ -449,7 +467,7 @@ const relatedOptions = computed(() =>
     value: JSON.stringify([row.pairType, row.pair]),
     roles: pairRoles[row.pairType],
     memberLabel: cleanPair(row.pair),
-    label: `${names[row.pairType]} · ${cleanPair(row.pair)}`
+    label: `${pairName(row.pairType)} · ${cleanPair(row.pair)}`
   }))
 )
 const relatedValue = computed(() =>
@@ -499,14 +517,21 @@ function sortActionLabel(key: string, label: string) {
   )
 }
 watch(metric, (next, previous) => {
-  for (const type of Object.keys(names) as (keyof typeof names)[]) {
+  for (const type of Object.keys(pairNameKeys) as (keyof typeof pairNameKeys)[]) {
     const sort = pairSorts.value[type]
     if (sort?.key === previous) pairSorts.value[type] = { ...sort, key: next }
   }
 })
-const domain = computed(() =>
-  Math.max(1, ...rows.value.map((row) => Math.abs(finiteOrNull(row[metric.value]) ?? 0)))
-)
+// Rates fill the bar at 100%; other values scale to the largest one shown.
+const domain = computed(() => {
+  const format = metricOption.value?.format
+  if (format === 'pct') return 1
+  const largest = Math.max(
+    0,
+    ...rows.value.map((row) => Math.abs(finiteOrNull(row[metric.value]) ?? 0))
+  )
+  return Math.max(format === 'pp' ? 0.01 : 1, largest)
+})
 const barStyle = (value: unknown) => {
   const n = finiteOrNull(value) ?? 0
   return {
@@ -523,7 +548,10 @@ function closeSortMenu() {
   }
 }
 const store = useMemberAnalysisStore()
-const minimum = computed(() => (store.sampleSize === 20 ? 2 : store.sampleSize === 50 ? 3 : 5))
+const minimum = computed(() => {
+  const size = store.sampleSize
+  return size === 'all' || size > 50 ? 5 : size > 20 ? 3 : 2
+})
 const selectedRow = computed(() => rows.value.find((row) => row.pair === selected.value))
 const selectedIdentity = computed(() => {
   const row = selectedRow.value
@@ -628,6 +656,9 @@ const toneClass = (value: unknown) => {
   const n = finiteOrNull(value)
   return n === null || n === 0 ? '' : n > 0 ? 'ma-positive' : 'ma-negative'
 }
+// 资源团胜率 takes the win-rate band on its number only; its bar stays uncoloured.
+const metricClass = (option: RolePairMetricOption | undefined, value: unknown) =>
+  option?.winRate ? winRateClass(value) : option?.tone ? toneClass(value) : ''
 </script>
 <style scoped>
 .pair-view.ma-workspace {
@@ -648,10 +679,10 @@ const toneClass = (value: unknown) => {
   gap: 8px 12px;
 }
 .pair-controls :deep(.n-select) {
-  width: 280px;
+  width: var(--ma-select-metric);
 }
 .pair-controls :deep(.pair-sort-select) {
-  width: 210px;
+  width: var(--ma-select-sort);
 }
 .pair-sort-menu {
   display: none;
@@ -667,7 +698,7 @@ const toneClass = (value: unknown) => {
   box-sizing: border-box;
   padding: 0;
   border: 1px solid var(--ma-grid-strong);
-  border-radius: 4px;
+  border-radius: var(--ma-radius-control);
   background: var(--la-color-bg-primary);
   cursor: pointer;
   font: inherit;
@@ -681,18 +712,14 @@ const toneClass = (value: unknown) => {
   padding: 12px;
   background: var(--la-color-bg-primary);
   border: 1px solid var(--ma-grid-strong);
-  border-radius: 8px;
+  border-radius: var(--ma-radius-control);
 }
 .pair-sort-content :deep(.n-select) {
-  width: 100%;
-}
-.pair-metric-unit {
-  display: none;
-  font-size: 12px;
-  white-space: nowrap;
+  width: var(--ma-select-sort);
+  max-width: 100%;
 }
 .pair-related-controls :deep(.n-select) {
-  width: 320px;
+  width: var(--ma-select-role-pair);
   max-width: 100%;
 }
 .pair-related-controls {
@@ -705,7 +732,7 @@ const toneClass = (value: unknown) => {
 .pair-table {
   border-collapse: collapse;
   width: 100%;
-  min-width: 980px;
+  min-width: 1016px;
   table-layout: fixed;
   font-variant-numeric: tabular-nums;
 }
@@ -716,13 +743,13 @@ const toneClass = (value: unknown) => {
   border-bottom: 1px solid var(--ma-grid);
 }
 .pair-member-column {
-  width: 150px;
+  width: 168px;
 }
 .pair-sample-column {
   width: 130px;
 }
 .pair-rate-column {
-  width: calc(100% - 670px);
+  width: calc(100% - 706px);
 }
 .pair-metric-column {
   width: 240px;
@@ -733,15 +760,12 @@ const toneClass = (value: unknown) => {
 .pair-table thead th {
   height: 72px;
   box-sizing: border-box;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ma-muted);
 }
 .role-pair-select {
   display: block;
   width: 100%;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--ma-radius-control);
   padding: 2px 0;
   min-height: 32px;
   background: transparent;
@@ -766,15 +790,16 @@ const toneClass = (value: unknown) => {
 }
 .pair-table tbody th,
 .pair-table tbody td {
-  height: 64px;
+  /* Rows 48 (design-spec §3.4). */
+  height: 48px;
   box-sizing: border-box;
   vertical-align: middle;
 }
-.pair-table tbody tr.selected {
-  background: var(--ma-hover);
-}
 .pair-table tbody tr:hover {
   background: var(--ma-hover);
+}
+.pair-table tbody tr.selected {
+  background: var(--ma-selected);
 }
 .pair-table td:nth-child(4) strong {
   font-weight: 500;
@@ -813,14 +838,15 @@ const toneClass = (value: unknown) => {
   height: 10px;
   background: linear-gradient(var(--ma-grid), var(--ma-grid)) center/100% 1px no-repeat;
 }
+/* Zero line 1px dashed (design-spec §6). */
 .pair-track::after {
   content: '';
   position: absolute;
   left: 50%;
   top: -3px;
   bottom: -3px;
-  width: 1px;
-  background: var(--ma-muted);
+  width: 0;
+  border-left: 1px dashed var(--ma-muted);
 }
 .pair-track.unsigned::after {
   left: 0;
@@ -841,7 +867,6 @@ const toneClass = (value: unknown) => {
 }
 .pair-detail-heading h3 {
   margin: 0;
-  font-size: 15px;
   overflow-wrap: anywhere;
 }
 .pair-detail > .ma-chart-note {
@@ -861,7 +886,7 @@ const toneClass = (value: unknown) => {
 }
 .pair-detail-role-icon {
   flex: none;
-  font-size: 14px;
+  font-size: var(--ma-lane-icon-size);
 }
 .pair-detail dl {
   display: grid;
@@ -879,12 +904,23 @@ const toneClass = (value: unknown) => {
 }
 .pair-detail dt {
   color: var(--ma-muted);
-  font-size: 13px;
 }
 .pair-detail dd {
   margin: 0;
   text-align: right;
   white-space: nowrap;
+}
+.pair-detail-group {
+  margin-top: 12px;
+}
+.pair-detail-group:last-of-type {
+  margin-bottom: 16px;
+}
+.pair-detail-group h4 {
+  margin: 0;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--ma-grid);
+  line-height: 1.5;
 }
 .pair-side-results {
   display: flex;
@@ -892,7 +928,7 @@ const toneClass = (value: unknown) => {
   gap: 8px 16px;
 }
 .pair-reference {
-  font-size: 13px;
+  font-size: 14px;
   margin: 12px 0;
 }
 @container (min-width:1560px) {
@@ -914,24 +950,15 @@ const toneClass = (value: unknown) => {
   .pair-controls {
     gap: 8px;
   }
-  .pair-controls :deep(.n-select) {
-    width: 132px;
-  }
   .pair-controls :deep(.pair-sort-select) {
     display: none;
   }
   .pair-sort-menu {
     display: block;
   }
-  .pair-controls :deep(.n-radio-group) {
-    gap: 2px;
-  }
   .pair-controls > .ma-view-meta {
     flex-basis: auto;
     margin-left: auto;
-  }
-  .pair-metric-unit {
-    display: inline;
   }
   .pair-table thead th {
     height: 72px;

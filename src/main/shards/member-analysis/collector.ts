@@ -1,19 +1,24 @@
 import type { RiotClientMain } from '@main/shards/riot-client'
 import type { SgpMain } from '@main/shards/sgp'
 import { EMPTY_PUUID } from '@shared/constants/common'
-import type { MemberAnalysisCollectionAudit } from '@shared/shards/member-analysis'
+import type {
+  MemberAnalysisCollectionAudit,
+  MemberAnalysisMember
+} from '@shared/shards/member-analysis'
 import { isAxiosError } from 'axios'
 import { setTimeout as delay, setImmediate as yieldToEventLoop } from 'node:timers/promises'
 
+import { accountBindingFingerprint } from './account-bindings'
 import { OpponentRankLoader, type RankGameTarget } from './opponent-ranks/loader'
 import type { GameRankSnapshot } from './opponent-ranks/repository'
-import type { CatalogItem, MemberAnalysisRepository } from './repository'
+import type { AnalysisManifestItem, CatalogItem, MemberAnalysisRepository } from './repository'
 
 export type MemberTarget = { serverId: string; gameName: string; tagLine: string }
 
 export type CollectionOptions = {
-  members: MemberTarget[]
+  members: MemberAnalysisMember[]
   historyDepth: number | 'all'
+  includePartialTeams?: boolean
   scanLimitPerMember?: number
   historyTag: string
   signal: AbortSignal
@@ -22,14 +27,25 @@ export type CollectionOptions = {
 
 export type CollectionResult = {
   rankSnapshots: GameRankSnapshot[]
-  items: CatalogItem[]
+  items: AnalysisManifestItem[]
   changed: CatalogItem[]
   skipped: number
   memberErrors: number
   audit: MemberAnalysisCollectionAudit
 }
 
-type ResolvedMember = { member: number; target: MemberTarget; puuid: string }
+type RankedGameTarget = RankGameTarget & { memberCount: number }
+type RawCollectionResult = Omit<CollectionResult, 'rankSnapshots'> & {
+  rankTargets: RankedGameTarget[]
+}
+
+type ResolvedMember = {
+  member: number
+  target: MemberTarget
+  primaryName: string
+  accountRiotId?: string
+  puuid: string
+}
 type HistoryScan = ResolvedMember & {
   games: any[]
   gameIds: Set<string>
@@ -43,6 +59,7 @@ const HISTORY_PAGE_SIZE = 100
 const MAX_HISTORY_GAMES = 5_000
 const MAX_HISTORY_REQUESTS = 250
 const HISTORY_CONCURRENCY = 3
+const DETAILS_CONCURRENCY = 3
 
 export class MemberAnalysisCollector {
   constructor(
@@ -52,11 +69,19 @@ export class MemberAnalysisCollector {
   ) {}
 
   async collect(options: CollectionOptions): Promise<CollectionResult> {
+    const { rankTargets, ...raw } = await this.collectRaw(options)
+    const rankSnapshots = await this.loadRanks(rankTargets, options.signal, options.onProgress)
+    return { ...raw, rankSnapshots }
+  }
+
+  async collectRaw(options: CollectionOptions): Promise<RawCollectionResult> {
     const { resolved, memberScans } = await this._resolveMembers(options)
-    const memberErrors = options.members.length - resolved.length
+    const memberErrors = memberScans.filter((scan) => scan.status !== 'RESOLVED').length
+    const bindingFingerprint = accountBindingFingerprint(options.members)
     if (
       memberErrors === 0 &&
-      new Set(resolved.map((member) => member.puuid)).size !== resolved.length
+      new Set(resolved.map((member) => JSON.stringify([member.target.serverId, member.puuid])))
+        .size !== resolved.length
     ) {
       throw new Error('configured members must resolve to distinct identities')
     }
@@ -83,33 +108,63 @@ export class MemberAnalysisCollector {
       collectionStopReason = await this._scanHistories(histories, options, scanLimitPerMember)
     }
 
-    for (const history of histories) {
-      const scan = memberScans[history.member - 1]
-      scan.historyGames = history.gameIds.size
-      scan.pages = history.pages
-      scan.stopReason = history.stopReason ?? collectionStopReason
+    if (memberErrors === 0) {
+      for (const scan of memberScans) {
+        const feeds = histories.filter((history) => history.member === scan.member)
+        scan.historyGames = new Set(feeds.flatMap((history) => [...history.gameIds])).size
+        scan.pages = feeds.reduce((total, history) => total + history.pages, 0)
+        scan.stopReason = feeds.every((feed) => feed.stopReason === 'source-exhausted')
+          ? 'source-exhausted'
+          : feeds.some((feed) => feed.stopReason === 'safety-limit')
+            ? 'safety-limit'
+            : collectionStopReason
+      }
     }
 
-    const classified = this._classify(histories, resolved, options.historyTag)
+    const classified = this._classify(
+      histories,
+      resolved,
+      options.historyTag,
+      options.includePartialTeams
+    )
     const eligible = classified.roleEligible.sort(
       (left, right) => this._recency(right.summary) - this._recency(left.summary)
     )
+    // Retain the latest N of each cumulative scope, without letting newer
+    // partial-team games displace the exact-five history.
     const selected =
-      options.historyDepth === 'all' ? eligible : eligible.slice(0, options.historyDepth)
-    const items: CatalogItem[] = []
-    const changed: CatalogItem[] = []
-    const rankTargets: RankGameTarget[] = []
+      options.historyDepth === 'all'
+        ? eligible
+        : (() => {
+            const depth = options.historyDepth
+            const scopes = options.includePartialTeams ? [5, 4, 3] : [5]
+            const retained = new Set(
+              scopes.flatMap((min) =>
+                eligible.filter((game) => game.memberCount >= min).slice(0, depth)
+              )
+            )
+            return eligible.filter((game) => retained.has(game))
+          })()
+    const items = new Array<AnalysisManifestItem>(selected.length)
+    const changed = new Array<CatalogItem | undefined>(selected.length)
+    const pendingDetails: (() => Promise<void>)[] = []
+    const detailsController = new AbortController()
+    const detailsSignal = AbortSignal.any([options.signal, detailsController.signal])
+    const rankTargets: RankedGameTarget[] = []
+    const targetsByServer = new Map<string, Map<string, ResolvedMember>>()
+    for (const member of resolved) {
+      const { serverId } = member.target
+      let targets = targetsByServer.get(serverId)
+      if (!targets) targetsByServer.set(serverId, (targets = new Map()))
+      targets.set(member.puuid, member)
+    }
     let cacheHits = 0
     let processed = 0
-    for (const { serverId, summary } of selected) {
+    const itemCompleted = () => options.onProgress(++processed, selected.length, 'loading-details')
+    for (const [index, { serverId, summary, teamId, memberCount }] of selected.entries()) {
       this._throwIfCancelled(options.signal)
       const gameId = summary.json.gameId as number
-      const targets = new Map(
-        resolved
-          .filter((member) => member.target.serverId === serverId)
-          .map((member) => [member.puuid, `${member.target.gameName}#${member.target.tagLine}`])
-      )
-      const teamId = this._configuredTeam(summary, new Set(targets.keys()))
+      const targets = targetsByServer.get(serverId)
       if (Number(summary.json.gameDuration) >= 900) {
         const normalizeRole = (value: unknown): RankGameTarget['opponents'][number]['role'] => {
           const role = String(value ?? '').toUpperCase()
@@ -120,6 +175,7 @@ export class MemberAnalysisCollector {
             : null
         }
         rankTargets.push({
+          memberCount,
           serverId,
           gameId,
           participants: (() => {
@@ -170,53 +226,69 @@ export class MemberAnalysisCollector {
             }))
         })
       }
-      const normalizedSummary = structuredClone(summary)
-      for (const participant of normalizedSummary.json.participants ?? []) {
-        const targetName = targets.get(participant.puuid)
-        participant._target = Number(participant.teamId) === teamId && Boolean(targetName)
-        if (participant._target) participant._targetName = targetName
-      }
       const checksum = this._repository.checksum(summary)
       if (this._repository.knownChecksum(serverId, gameId) === checksum) {
         const item = this._repository.catalogItem(serverId, gameId)
         if (!item) throw new Error('catalog watermark exists without a catalog item')
+        const { normalizedSummary, attribution } = this._normalizeSummary(summary, teamId, targets)
         this._repository.updateRawSummary(item, normalizedSummary)
-        items.push(item)
+        items[index] = { ...item, ...attribution }
         cacheHits += 1
+        itemCompleted()
+        // Warm collection must remain interruptible between complete writes.
+        await yieldToEventLoop(undefined, { signal: options.signal })
       } else {
-        const details = await this._sgp.api.matchHistoryQuery.getGameDetailsByGameId(gameId, {
-          __sgpServerId: serverId,
-          signal: options.signal
+        pendingDetails.push(async () => {
+          const { normalizedSummary, attribution } = this._normalizeSummary(
+            summary,
+            teamId,
+            targets
+          )
+          const details = await this._sgp.api.matchHistoryQuery.getGameDetailsByGameId(gameId, {
+            __sgpServerId: serverId,
+            signal: detailsSignal
+          })
+          detailsSignal.throwIfAborted()
+          const item = this._repository.storeRaw(
+            serverId,
+            gameId,
+            summary.json.queueId,
+            checksum,
+            normalizedSummary,
+            details.data
+          )
+          changed[index] = item
+          items[index] = { ...item, ...attribution }
+          itemCompleted()
         })
-        const item = this._repository.storeRaw(
-          serverId,
-          gameId,
-          summary.json.queueId,
-          checksum,
-          normalizedSummary,
-          details.data
-        )
-        changed.push(item)
-        items.push(item)
+        // No fetch is in flight yet while building the bounded queue.
+        if (index % 16 === 15) await yieldToEventLoop(undefined, { signal: options.signal })
       }
-      processed += 1
-      options.onProgress(processed, selected.length, 'loading-details')
-      // Cached items have no network await. Yield after the complete atomic
-      // item so a warm refresh cannot monopolize main's event loop.
-      await yieldToEventLoop(undefined, { signal: options.signal })
-      this._throwIfCancelled(options.signal)
     }
 
-    const ranks = await new OpponentRankLoader(this._sgp, this._repository.opponentRanks).load(
-      rankTargets,
-      options.signal,
-      options.onProgress
+    const detailTasks = pendingDetails.values()
+    const detailResults = await Promise.allSettled(
+      Array.from({ length: Math.min(DETAILS_CONCURRENCY, pendingDetails.length) }, async () => {
+        try {
+          for (const fetchDetails of detailTasks) {
+            detailsSignal.throwIfAborted()
+            await fetchDetails()
+            await yieldToEventLoop(undefined, { signal: detailsSignal })
+          }
+        } catch (error) {
+          detailsController.abort(error)
+          throw error
+        }
+      })
     )
     this._throwIfCancelled(options.signal)
+    if (detailResults.some((result) => result.status === 'rejected'))
+      throw detailsController.signal.reason
+    const fetched = changed.filter((item): item is CatalogItem => item !== undefined)
 
     const audit: MemberAnalysisCollectionAudit = {
       requestedMembers: options.members.length,
-      resolvedMembers: resolved.length,
+      resolvedMembers: options.members.length - memberErrors,
       memberScans,
       targetHistoryDepth: options.historyDepth,
       scanLimitPerMember,
@@ -224,13 +296,20 @@ export class MemberAnalysisCollector {
       sourceUnion: classified.sourceUnion,
       sourceIntersection: classified.sourceIntersection,
       fivePresent: classified.fivePresent,
+      ...(bindingFingerprint
+        ? {
+            accountBindingFingerprint: bindingFingerprint,
+            accountConflicts: classified.accountConflicts
+          }
+        : {}),
       fiveSameTeam: classified.fiveSameTeam,
+      ...(options.includePartialTeams ? { sameTeamScopeVersion: 1 as const } : {}),
       mapEligible: classified.mapEligible,
       queueEligible: classified.queueEligible,
       roleEligible: classified.roleEligible.length,
       targetSelected: selected.length,
       detailSucceeded: items.length,
-      detailFetched: changed.length,
+      detailFetched: fetched.length,
       cacheHits,
       rawCatalog: items.length,
       workerReceived: 0,
@@ -238,53 +317,109 @@ export class MemberAnalysisCollector {
       publishedGames: 0
     }
     return {
-      rankSnapshots: ranks,
+      rankTargets,
       items,
-      changed,
+      changed: fetched,
       skipped: classified.sourceUnion - selected.length,
       memberErrors,
       audit
     }
   }
 
+  private _normalizeSummary(
+    summary: any,
+    teamId: number,
+    targets: Map<string, ResolvedMember> | undefined
+  ) {
+    const normalizedSummary = structuredClone(summary)
+    const accountAliases: Record<string, string> = {}
+    for (const participant of normalizedSummary.json.participants ?? []) {
+      const target = targets?.get(participant.puuid)
+      participant._target = Number(participant.teamId) === teamId && Boolean(target)
+      if (target && participant._target) {
+        participant._targetName = target.primaryName
+        if (target.accountRiotId) {
+          const id = participant.participantId
+          if (!Number.isInteger(id) || id < 1 || id > 10)
+            throw new Error('alternate participant slot unavailable')
+          accountAliases[id] = target.accountRiotId
+        }
+      }
+    }
+    return {
+      normalizedSummary,
+      attribution: Object.keys(accountAliases).length ? { accountAliases } : {}
+    }
+  }
+
+  loadRanks(
+    targets: RankedGameTarget[],
+    signal: AbortSignal,
+    onProgress: CollectionOptions['onProgress']
+  ) {
+    // The loader works from the end of the list within each coverage tier.
+    return new OpponentRankLoader(this._sgp, this._repository.opponentRanks).load(
+      [...targets].sort((a, b) => a.memberCount - b.memberCount),
+      signal,
+      onProgress
+    )
+  }
+
   private async _resolveMembers(options: CollectionOptions) {
     const resolved: ResolvedMember[] = []
     const memberScans: MemberAnalysisCollectionAudit['memberScans'] = []
-    for (const [index, target] of options.members.entries()) {
-      this._throwIfCancelled(options.signal)
-      let status: 'RESOLVED' | 'IDENTITY_LOOKUP_FAILED' = 'IDENTITY_LOOKUP_FAILED'
-      try {
-        const aliases = await this._riotClient.api.playerAccount.getPlayerAccountAlias(
-          target.gameName,
-          target.tagLine,
-          { signal: options.signal }
-        )
-        const match = aliases.data.find(
-          (alias) =>
-            alias.alias.game_name.trim().toLocaleLowerCase() ===
-              target.gameName.trim().toLocaleLowerCase() &&
-            alias.alias.tag_line.trim().toLocaleLowerCase() ===
-              target.tagLine.trim().toLocaleLowerCase()
-        )
-        if (!match) throw new Error('identity not found')
-        status = 'RESOLVED'
-        resolved.push({ member: index + 1, target, puuid: match.puuid })
-        this._repository.recordMember(
-          target.serverId,
-          target.gameName,
-          target.tagLine,
-          match.puuid,
-          null
-        )
-      } catch (error) {
-        if (options.signal.aborted) throw error
-        this._repository.recordMember(
-          target.serverId,
-          target.gameName,
-          target.tagLine,
-          null,
-          'IDENTITY_LOOKUP_FAILED'
-        )
+    for (const [index, member] of options.members.entries()) {
+      const primaryName = `${member.gameName}#${member.tagLine}`
+      let status: 'RESOLVED' | 'IDENTITY_LOOKUP_FAILED' = 'RESOLVED'
+      for (const [accountIndex, account] of [
+        member,
+        ...(member.alternateAccounts ?? [])
+      ].entries()) {
+        this._throwIfCancelled(options.signal)
+        const target = {
+          serverId: member.serverId,
+          gameName: account.gameName,
+          tagLine: account.tagLine
+        }
+        try {
+          const aliases = await this._riotClient.api.playerAccount.getPlayerAccountAlias(
+            target.gameName,
+            target.tagLine,
+            { signal: options.signal }
+          )
+          const match = aliases.data.find(
+            (alias) =>
+              alias.alias.game_name.trim().toLocaleLowerCase() ===
+                target.gameName.trim().toLocaleLowerCase() &&
+              alias.alias.tag_line.trim().toLocaleLowerCase() ===
+                target.tagLine.trim().toLocaleLowerCase()
+          )
+          if (!match?.puuid || match.puuid === EMPTY_PUUID) throw new Error('identity not found')
+          resolved.push({
+            member: index + 1,
+            target,
+            primaryName,
+            accountRiotId: accountIndex ? `${target.gameName}#${target.tagLine}` : undefined,
+            puuid: match.puuid
+          })
+          this._repository.recordMember(
+            target.serverId,
+            target.gameName,
+            target.tagLine,
+            match.puuid,
+            null
+          )
+        } catch (error) {
+          if (options.signal.aborted) throw error
+          status = 'IDENTITY_LOOKUP_FAILED'
+          this._repository.recordMember(
+            target.serverId,
+            target.gameName,
+            target.tagLine,
+            null,
+            'IDENTITY_LOOKUP_FAILED'
+          )
+        }
       }
       memberScans.push({
         member: index + 1,
@@ -358,12 +493,32 @@ export class MemberAnalysisCollector {
         scanLimitPerMember * histories.length,
         'scanning-history'
       )
-      if (
-        options.historyDepth !== 'all' &&
-        this._classify(histories, histories, options.historyTag).roleEligible.length >=
-          options.historyDepth
-      )
-        return 'target-reached'
+      if (options.historyDepth !== 'all') {
+        const eligible = this._classify(histories, histories, options.historyTag).roleEligible
+        if (eligible.length >= options.historyDepth) {
+          if (!options.includePartialTeams && !histories.some((history) => history.accountRiotId))
+            return 'target-reached'
+          const cutoff = this._recency(
+            eligible.sort((a, b) => this._recency(b.summary) - this._recency(a.summary))[
+              options.historyDepth - 1
+            ].summary
+          )
+          // Another account feed may still contain a newer eligible game, even
+          // when the merged union already contains N matches.
+          if (
+            histories.every(
+              (history) =>
+                history.stopReason === 'source-exhausted' ||
+                (cutoff > 0 &&
+                  history.games.some((game) => {
+                    const time = this._recency(game)
+                    return time > 0 && time < cutoff
+                  }))
+            )
+          )
+            return 'target-reached'
+        }
+      }
       if (histories.every((history) => history.stopReason)) {
         return histories.some((history) => history.stopReason === 'safety-limit')
           ? 'safety-limit'
@@ -393,7 +548,12 @@ export class MemberAnalysisCollector {
     }
   }
 
-  private _classify(histories: HistoryScan[], resolved: ResolvedMember[], historyTag: string) {
+  private _classify(
+    histories: HistoryScan[],
+    resolved: ResolvedMember[],
+    historyTag: string,
+    includePartialTeams = false
+  ) {
     const queueIdMatch = /^q_([1-9][0-9]{0,5})$/.exec(historyTag)
     const selectedQueueId = queueIdMatch ? Number(queueIdMatch[1]) : null
     const candidates = new Map<string, { serverId: string; summary: any }>()
@@ -403,43 +563,90 @@ export class MemberAnalysisCollector {
           serverId: history.target.serverId,
           summary
         })
-    const intersection = histories.length
-      ? [...histories[0].gameIds].filter((gameId) =>
-          histories.every((history) => history.gameIds.has(gameId))
-        ).length
+    const byMember = new Map<number, Set<string>>()
+    for (const history of histories) {
+      const ids = byMember.get(history.member) ?? new Set<string>()
+      for (const gameId of history.gameIds) ids.add(gameId)
+      byMember.set(history.member, ids)
+    }
+    const memberFeeds = [...byMember.values()]
+    const intersection = memberFeeds.length
+      ? [...memberFeeds[0]].filter((gameId) => memberFeeds.every((ids) => ids.has(gameId))).length
       : 0
     let fivePresent = 0
+    let accountConflicts = 0
     let fiveSameTeam = 0
     let mapEligible = 0
     let queueEligible = 0
-    const roleEligible: { serverId: string; summary: any }[] = []
+    const roleEligible: { serverId: string; summary: any; teamId: number; memberCount: number }[] =
+      []
+    const accountsByServer = new Map<string, Map<string, number>>()
+    for (const member of resolved) {
+      const accounts = accountsByServer.get(member.target.serverId) ?? new Map<string, number>()
+      accounts.set(member.puuid, member.member)
+      accountsByServer.set(member.target.serverId, accounts)
+    }
     for (const candidate of candidates.values()) {
-      const targetPuuids = new Set(
-        resolved
-          .filter((member) => member.target.serverId === candidate.serverId)
-          .map((member) => member.puuid)
-      )
-      const present = new Set(
-        (candidate.summary.json.participants ?? [])
-          .filter((participant: any) => targetPuuids.has(participant.puuid))
-          .map((participant: any) => participant.puuid)
-      )
-      if (present.size < 5) continue
-      fivePresent += 1
-      if (this._configuredTeam(candidate.summary, targetPuuids) === null) continue
-      fiveSameTeam += 1
+      const accounts = accountsByServer.get(candidate.serverId)!
+      const present = new Map<number, string>()
+      const teams = new Map<number, Set<number>>()
+      let conflict = false
+      for (const participant of candidate.summary.json.participants ?? []) {
+        const member = accounts.get(participant.puuid)
+        if (member === undefined) continue
+        if (present.has(member) && present.get(member) !== participant.puuid) conflict = true
+        present.set(member, participant.puuid)
+        const teamId = Number(participant.teamId)
+        if (teamId !== 100 && teamId !== 200) continue
+        const team = teams.get(teamId) ?? new Set<number>()
+        team.add(member)
+        teams.set(teamId, team)
+      }
+      if (conflict) {
+        accountConflicts += 1
+        continue
+      }
+      if (present.size >= 5) fivePresent += 1
+      const matches = [...teams.entries()].sort((a, b) => b[1].size - a[1].size)
+      const best = matches[0]
+      if (!best || best[1].size < (includePartialTeams ? 3 : 5)) continue
+      const [teamId, members] = best
+      const memberCount = members.size
+      // No unambiguous tracked side if both teams have the same qualifying count.
+      if (matches[1]?.[1].size === memberCount) continue
+      if (memberCount === 5) fiveSameTeam += 1
+      if (memberCount < 5) {
+        const participants = candidate.summary.json.participants
+        if (
+          participants.length !== 10 ||
+          participants.filter((row: any) => row.teamId === 100).length !== 5 ||
+          participants.filter((row: any) => row.teamId === 200).length !== 5 ||
+          participants.some(
+            (row: any) =>
+              typeof row.puuid !== 'string' ||
+              !row.puuid ||
+              row.puuid === EMPTY_PUUID ||
+              !Number.isInteger(row.participantId) ||
+              row.participantId < 1 ||
+              row.participantId > 10
+          ) ||
+          new Set(participants.map((row: any) => row.puuid)).size !== 10 ||
+          new Set(participants.map((row: any) => row.participantId)).size !== 10
+        )
+          continue
+      }
       if (candidate.summary.json.mapId !== 11) continue
       mapEligible += 1
       if (selectedQueueId !== null && candidate.summary.json.queueId !== selectedQueueId) continue
       queueEligible += 1
-      const teamId = this._configuredTeam(candidate.summary, targetPuuids)
-      if (teamId !== null && this._hasResolvedRoles(candidate.summary, teamId, targetPuuids))
-        roleEligible.push(candidate)
+      if (this._hasResolvedRoles(candidate.summary, teamId, accounts, memberCount))
+        roleEligible.push({ ...candidate, teamId, memberCount })
     }
     return {
       sourceUnion: candidates.size,
       sourceIntersection: intersection,
       fivePresent,
+      accountConflicts,
       fiveSameTeam,
       mapEligible,
       queueEligible,
@@ -447,20 +654,12 @@ export class MemberAnalysisCollector {
     }
   }
 
-  private _configuredTeam(summary: any, targetPuuids: Set<string>): number | null {
-    const teams = new Map<number, Set<string>>()
-    for (const participant of summary.json.participants ?? []) {
-      if (!targetPuuids.has(participant.puuid)) continue
-      const teamId = Number(participant.teamId)
-      const members = teams.get(teamId) ?? new Set<string>()
-      members.add(participant.puuid)
-      teams.set(teamId, members)
-    }
-    const matches = [...teams.entries()].filter(([, members]) => members.size === 5)
-    return matches.length === 1 ? matches[0][0] : null
-  }
-
-  private _hasResolvedRoles(summary: any, teamId: number, targetPuuids: Set<string>) {
+  private _hasResolvedRoles(
+    summary: any,
+    teamId: number,
+    accounts: Map<string, number>,
+    memberCount: number
+  ) {
     const aliases = new Map([
       ['MID', 'MIDDLE'],
       ['SUPPORT', 'UTILITY']
@@ -468,14 +667,14 @@ export class MemberAnalysisCollector {
     const expected = new Set(['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'])
     const roles = new Set<string>()
     for (const participant of summary.json.participants ?? []) {
-      if (Number(participant.teamId) !== teamId || !targetPuuids.has(participant.puuid)) continue
+      if (Number(participant.teamId) !== teamId || !accounts.has(participant.puuid)) continue
       const raw = String(
         participant.teamPosition ?? participant.individualPosition ?? participant.lane ?? ''
       ).toUpperCase()
       const role = aliases.get(raw) ?? raw
       if (expected.has(role)) roles.add(role)
     }
-    return roles.size === expected.size
+    return roles.size === memberCount
   }
 
   private _recency(summary: any) {

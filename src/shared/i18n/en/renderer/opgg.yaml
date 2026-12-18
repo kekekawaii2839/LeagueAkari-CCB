@@ -94,14 +94,14 @@ opgg:
   enemyChampions:
     title: Enemy picks
     open: View details for {{champion}}
-    noData: No champion details under these filters. Try another patch or source.
-    changedPosition: 'Statistical lane changed to {{position}} where data is available (not the enemy’s confirmed role)'
+    noData: No champion details under these filters.
+    changedPosition: 'Statistical lane changed to {{position}} where data is available'
   matchup:
-    title: Matchup filter (Experimental)
+    title: Matchup filter
     prompt: Select your lane opponent
     selected: Filtering for the matchup against {{champion}}
     selectChampion: Filter for the matchup against {{champion}}
-    clear: Show general statistics
+    clear: Clear filter
   championTable:
     searchPlaceholder: Search for name
     columns:
@@ -163,17 +163,18 @@ opgg:
     counter: Counter
     onlyPool: Only my champion pool
     poolLoading: Loading champion pool…
-    poolUnavailable: Could not load champion pool
+    poolUnavailable: Could not read champion pool
+    retry: Retry
     poolMatchupMissing: No matchup data
     poolNoMatches: No pool champions in the current matchup scope
     counterScope: Show all matchups
-    counterMetric: Show lane kill rate instead of win rate
-    noLaneKillDisadvantages: No available matchups have a lane kill rate below 50%.
+    counterMetric: Show lane kill rate
+    noLaneKillDisadvantages: No unfavorable matchups
     laneKillLoading: Loading lane kill rates…
-    laneKillPartial: Some lane kill rates could not be loaded
+    laneKillPartial: Some lane kill rates could not be read
     laneKillUnavailable: Lane kill rate data unavailable
     laneKillRate: Lane kill
-    laneKillRateDescription: 'OP.GG lane kill rate for the selected champion: own laning kills / both champions’ laning kills, including assists, not solo kills. Not available for jungle. — means unavailable.'
+    laneKillRateDescription: 'Lane kill rate: the champion’s laning kills (including assists) against this opponent as a share of both champions’ laning kills.'
     allCounters: All
     counterC: Counter
     allC: All

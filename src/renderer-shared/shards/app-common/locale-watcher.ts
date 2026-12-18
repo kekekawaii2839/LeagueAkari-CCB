@@ -8,8 +8,15 @@ export function watchAppLocale() {
 
   watch(
     () => store.settings.locale,
-    (lo) => {
-      i18next.changeLanguage(lo)
+    async (locale, _previous, onCleanup) => {
+      let current = true
+      onCleanup(() => {
+        current = false
+      })
+      await i18next.changeLanguage(locale)
+      if (current) {
+        document.documentElement.lang = i18next.resolvedLanguage ?? locale
+      }
     },
     { immediate: true }
   )

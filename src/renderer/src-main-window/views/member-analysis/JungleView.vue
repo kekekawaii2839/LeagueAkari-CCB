@@ -1,164 +1,174 @@
 <template>
-  <div ref="root" class="ma-panel ma-workspace jungle-view">
+  <div ref="root" class="ma-panel ma-workspace ma-page-wide jungle-view">
     <div class="jungle-toolbar ma-view-toolbar">
       <MemberAnalysisSegments
         :model-value="state.group"
         :options="groupOptions"
         :slot-width="144"
-        ariaLabel="打野分析类别"
+        :ariaLabel="jungleText('groupLabel')"
         @update:model-value="selectGroup"
       />
       <div class="jungle-summary">
-        <span class="ma-view-meta">{{
-          jungleText('members', { members: totals.length, games: totalGames })
-        }}</span>
         <label v-if="store.analysisSide === 'all'" class="side-toggle"
           >{{ jungleText('sideToggle') }}<NSwitch v-model:value="store.sideBreakdown" size="small"
         /></label>
-        <NButton
-          ref="methodButton"
-          secondary
-          :aria-expanded="state.method"
-          aria-controls="jungle-method"
-          @click="state.method = !state.method"
-          >{{ jungleText(state.method ? 'hideHelp' : 'help') }}</NButton
-        >
       </div>
     </div>
-    <div v-if="state.group === 'opening'" class="jungle-legend">
-      <span v-for="(_, i) in campIds" :key="i"
-        ><i :style="{ background: campColors[i] }" />{{ jungleText(`camp${i}` as 'camp0') }}</span
+    <section v-if="totals.length" class="jungle-section">
+      <div
+        ref="comparison"
+        class="jungle-table-wrap"
+        role="region"
+        tabindex="0"
+        :aria-label="jungleText('scroll')"
       >
-    </div>
-    <p v-else-if="state.group === 'development'" class="scale-note">
-      {{
-        jungleText('goldScale', {
-          gold: scales.gold.toFixed(0),
-          xp: scales.xp.toFixed(0)
-        })
-      }}
-    </p>
-    <p v-else-if="state.group === 'gank'" class="scale-note">
-      {{ jungleText('gankScale', { maximum: scales.gank.toFixed(1) }) }}
-    </p>
-    <p v-else class="scale-note">
-      {{
-        jungleText('objectiveScale', {
-          dragon: scales.dragon15.toFixed(2),
-          grub: scales.grub15.toFixed(2),
-          fight: scales.objectiveFight15.toFixed(2)
-        })
-      }}
-    </p>
-    <p v-if="selectionGone" role="status" class="scale-note">
-      {{ jungleText('selectionGone') }}
-    </p>
-    <div
-      v-if="totals.length"
-      ref="comparison"
-      class="jungle-scroll"
-      role="region"
-      tabindex="0"
-      :aria-label="jungleText('scroll')"
-    >
-      <table class="jungle-comparison" :class="`is-${state.group}`">
-        <colgroup>
-          <col class="identity-column" />
-          <col v-for="(_, i) in headers" :key="i" />
-        </colgroup>
-        <thead>
-          <tr>
-            <th scope="col" class="identity">
-              {{ jungleText('memberHeader') }}
-            </th>
-            <th v-for="header in headers" :key="header" scope="col">
-              {{ header }}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <template v-for="row in totals" :key="row.player">
-            <tr class="member-row">
-              <th scope="row" class="identity">
-                <div class="member-name">
-                  <MemberProfileAvatar
-                    :icon-id="store.memberProfileIcons[row.player] ?? null"
-                    :size="24"
-                    bordered
-                  />
+        <table
+          class="jungle-table"
+          data-pinned-header
+          :class="{ 'has-sides': showSides }"
+          :style="{ minWidth: `${tableMinWidth}px`, width: `${tableWidth}px` }"
+        >
+          <colgroup>
+            <col class="member-col" />
+            <col class="sample-col" />
+            <col
+              v-for="column in columns"
+              :key="column.key"
+              :style="{ width: `${responsiveWidth(column)}px` }"
+            />
+          </colgroup>
+          <thead>
+            <tr>
+              <th
+                v-for="key in ['player', 'games']"
+                :key="key"
+                scope="col"
+                :class="key === 'player' ? 'member-column' : 'sample-column'"
+                :aria-sort="ariaSort(key)"
+              >
+                <div class="sortable-heading">
                   <button
-                    :ref="(el) => setTrigger(row.player, el)"
                     type="button"
-                    class="member-trigger"
-                    :aria-expanded="state.selected === row.player"
-                    aria-controls="jungle-details"
-                    @click="toggle(row.player, $event)"
+                    class="sort-button"
+                    :aria-label="sortActionLabel(key, headingLabel(key))"
+                    @click="toggleSort(key)"
                   >
-                    {{ short(row.player) }}
+                    <span class="metric-heading-name">{{ headingLabel(key) }}</span
+                    ><span class="sort-direction" aria-hidden="true">{{ sortArrow(key) }}</span>
                   </button>
                 </div>
-                <small>{{
-                  jungleText('sample', {
-                    games: row.games,
-                    wins: row.wins,
-                    losses: row.games - row.wins
-                  })
-                }}</small>
-                <small v-if="row.games < 5">{{ jungleText('lowSample') }}</small>
-                <small>{{
-                  jungleText('winRate', {
-                    rate: formatMetric(row.winRate, 'pct')
-                  })
-                }}</small>
-                <WinRateInterval :wins="row.wins" :games="row.games" class="member-interval" />
-                <button
-                  type="button"
-                  class="member-expand"
-                  :aria-expanded="state.selected === row.player"
-                  aria-controls="jungle-details"
-                  @click="toggle(row.player, $event)"
-                >
-                  {{ jungleText(state.selected === row.player ? 'close' : 'open') }}
-                </button>
               </th>
-              <JungleCells
-                :row="row"
-                :evidence="evidence(row)"
-                :group="state.group"
-                :scales="scales"
-              />
-            </tr>
-            <template v-if="showSides"
-              ><tr v-for="side in sides" :key="side" class="side-row">
-                <th scope="row" class="identity">
-                  <small class="side-member">{{ short(row.player) }}</small
-                  ><strong :class="side === '蓝方' ? 'ma-blue' : 'ma-red'">{{
-                    jungleText(side === '蓝方' ? 'blue' : 'red')
-                  }}</strong>
-                  <small>{{
-                    jungleText('sample', {
-                      games: sideRow(row, side)?.games ?? 0,
-                      wins: sideRow(row, side)?.wins ?? 0,
-                      losses: (sideRow(row, side)?.games ?? 0) - (sideRow(row, side)?.wins ?? 0)
-                    })
-                  }}</small>
+              <template v-for="column in columns" :key="column.key">
+                <JungleCompositionHead
+                  v-if="column.kind === 'composition'"
+                  :id="column.key"
+                  :sort="currentSort"
+                  @sort="toggleSort"
+                />
+                <th v-else scope="col" :aria-sort="ariaSort(column.key)">
+                  <div class="sortable-heading">
+                    <button
+                      type="button"
+                      class="sort-button"
+                      :aria-label="sortActionLabel(column.key, headingLabel(column.key))"
+                      @click="toggleSort(column.key)"
+                    >
+                      <span class="metric-heading-name">{{ headingLabel(column.key) }}</span
+                      ><span class="sort-direction" aria-hidden="true">{{
+                        sortArrow(column.key)
+                      }}</span>
+                    </button>
+                    <MetricHelp
+                      v-if="jungleMetricHelp(column.key)"
+                      :label="headingLabel(column.key)"
+                      :definition="jungleMetricHelp(column.key)"
+                      icon-only
+                    />
+                  </div>
                 </th>
-                <JungleCells
-                  :row="sideRow(row, side)"
-                  :evidence="evidenceFor(row.player, side)"
-                  :group="state.group"
-                  :scales="scales"
-                /></tr
-            ></template>
-          </template>
-        </tbody>
-      </table>
-    </div>
-    <div v-else class="ma-empty">{{ jungleText('empty') }}</div>
+              </template>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="item in sortedRows"
+              :key="item.row.player"
+              class="member-row"
+              :class="{ 'is-selected': state.selected === item.row.player }"
+            >
+              <th scope="row" class="member-cell">
+                <div class="jungle-layer--total member-line">
+                  <button
+                    :ref="(el) => setTrigger(item.row.player, el)"
+                    type="button"
+                    class="member-trigger"
+                    :aria-expanded="state.selected === item.row.player"
+                    aria-controls="jungle-details"
+                    :aria-label="
+                      jungleText(
+                        state.selected === item.row.player ? 'closeMember' : 'openMember',
+                        {
+                          member: short(item.row.player)
+                        }
+                      )
+                    "
+                    @click="toggle(item.row.player, $event)"
+                  >
+                    <NIcon
+                      class="member-chevron"
+                      :component="ChevronRightRound"
+                      :size="16"
+                      aria-hidden="true"
+                    />
+                    <MemberProfileAvatar
+                      :icon-id="store.memberProfileIcons[item.row.player] ?? null"
+                      :size="28"
+                    />
+                    <span class="member-name" :title="item.row.player">{{
+                      short(item.row.player)
+                    }}</span>
+                  </button>
+                </div>
+                <template v-if="showSides">
+                  <span
+                    v-for="side in sides"
+                    :key="side"
+                    class="jungle-layer--side side-label"
+                    :class="side === '蓝方' ? 'ma-blue' : 'ma-red'"
+                    >{{ jungleText(side === '蓝方' ? 'blue' : 'red') }}</span
+                  >
+                </template>
+              </th>
+              <td class="sample-cell">
+                <strong class="jungle-layer--total sample-main">{{
+                  uiText('analysisDisplayGames', { count: item.row.games })
+                }}</strong>
+                <template v-if="showSides">
+                  <b
+                    v-for="side in sides"
+                    :key="side"
+                    class="jungle-layer--side sample-side"
+                    :class="side === '蓝方' ? 'ma-blue' : 'ma-red'"
+                    >{{ sideGamesText(item.row, side) }}</b
+                  >
+                </template>
+              </td>
+              <JungleCells :group="state.group" :layers="layers(item.row)" />
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <MemberAnalysisEmpty
+      v-else
+      :text="jungleText('empty')"
+      :action="uiText('resetFilterConditions')"
+      @action="store.resetFilters()"
+    />
     <section
       v-if="selected"
       id="jungle-details"
-      ref="details"
+      :ref="setDetails"
       class="jungle-details"
       aria-labelledby="jungle-details-heading"
       tabindex="-1"
@@ -167,7 +177,7 @@
         <h3 id="jungle-details-heading">
           {{ jungleText('details', { member: selected.player }) }}
         </h3>
-        <NButton secondary @click="closeDetails">{{ jungleText('closeButton') }}</NButton>
+        <MemberAnalysisDetailClose @click="closeDetails" />
       </header>
       <p class="jungle-detail-summary">
         <strong
@@ -179,14 +189,16 @@
             })
           }}
           ·
-          {{ jungleText('winRate', { rate: formatMetric(selected.winRate, 'pct') }) }}</strong
+          {{ selectedRate.before
+          }}<span :class="winRateClass(selected.winRate)">{{ selectedRate.value }}</span
+          >{{ selectedRate.after }}</strong
         >
         <span
           >·
           {{
             jungleText('interval', {
-              low: formatMetric(selectedInterval?.low, 'pct'),
-              high: formatMetric(selectedInterval?.high, 'pct')
+              low: formatMetricValue('winRate', selectedInterval?.low),
+              high: formatMetricValue('winRate', selectedInterval?.high)
             })
           }}</span
         >
@@ -225,7 +237,7 @@
             /></div></template
       ></template>
       <div class="full-metrics">
-        <div v-for="metric in detailMetrics" :key="metric" class="full-metric">
+        <div v-for="metric in jungleDetailMetrics" :key="metric" class="full-metric">
           <JungleMetric :row="selected" :evidence="evidence(selected)" :metric="metric" /><template
             v-if="showSides"
             ><div v-for="side in sides" :key="side" class="full-side">
@@ -241,32 +253,28 @@
         </div>
       </div>
     </section>
-    <section v-if="state.method" id="jungle-method" class="jungle-method">
-      <h3>{{ jungleText('definitions') }}</h3>
-      <p
-        v-for="key in [
-          'methodOpening',
-          'methodGank',
-          'methodResources',
-          'methodDevelopment',
-          'uncertainty'
-        ] as const"
-        :key="key"
-      >
-        {{ jungleText(key) }}
-      </p>
-    </section>
   </div>
 </template>
 <script lang="ts">
 import { reactive } from 'vue'
+import type { RoleTableSort } from './role-table-sort'
 import type { JungleGroup } from './jungle'
-// Session-only: retain valid group/selection across native page tabs without persisting settings.
-const sessions = new WeakMap<object, { group: JungleGroup; selected: string; method: boolean }>()
+// Session-only: retain valid group/selection/sort across native page tabs without persisting settings.
+const sessions = new WeakMap<
+  object,
+  {
+    group: JungleGroup
+    selected: string
+    sorts: Partial<Record<JungleGroup, RoleTableSort>>
+  }
+>()
 </script>
 <script setup lang="ts">
-import { NButton, NSwitch } from 'naive-ui'
+import { ChevronRightRound } from '@vicons/material'
+import { NIcon, NSwitch } from 'naive-ui'
 import MemberAnalysisSegments from './components/MemberAnalysisSegments.vue'
+import MemberAnalysisEmpty from './components/MemberAnalysisEmpty.vue'
+import MemberAnalysisDetailClose from './components/MemberAnalysisDetailClose.vue'
 import {
   computed,
   nextTick,
@@ -278,32 +286,57 @@ import {
 } from 'vue'
 import { useMemberAnalysisStore } from '@main-window/shards/member-analysis/store'
 import type { JungleAggregate, SideLabel } from './analytics'
-import { formatMetric, jungleGroups } from './metric-defs'
+import { formatMetricValue, metricGroupName } from './metrics'
+import MetricHelp from './MetricHelp.vue'
+import { nextRoleTableSort } from './role-table-sort'
+import { barGrowth, fitTableColumns } from './table-columns'
+import { uiText } from './ui-text'
 import { useMemberAnalysisData } from './useMemberAnalysisData'
-import { memberOrder, wilsonInterval } from './visualization'
-import WinRateInterval from './WinRateInterval.vue'
+import { useStickyTableHeader } from './useStickyTableHeader'
+import { memberOrder, rateSegments, wilsonInterval, winRateClass } from './visualization'
 import MemberProfileAvatar from './MemberProfileAvatar.vue'
 import {
-  campIds,
-  commonExtent,
+  compositionColumnWidth,
+  compositionDisplay,
   emptyEvidence,
   evidenceKey,
+  jungleColumns,
+  jungleDetailMetrics,
   jungleEvidence,
+  jungleMetricHelp,
+  jungleMetricName,
+  sortJungleRows,
   useJungleText,
   JungleCells,
   JungleCampTable,
-  JungleMetric
+  JungleCompositionHead,
+  JungleMetric,
+  type JungleColumn
 } from './jungle'
 const jungleText = useJungleText()
 const store = useMemberAnalysisStore()
 const { jungle, games } = useMemberAnalysisData()
 const state =
-  sessions.get(store) ?? reactive({ group: 'opening' as JungleGroup, selected: '', method: false })
+  sessions.get(store) ??
+  reactive({
+    group: 'opening' as JungleGroup,
+    selected: '',
+    sorts: {} as Partial<Record<JungleGroup, RoleTableSort>>
+  })
 sessions.set(store, state)
-const groupOptions = Object.entries(jungleGroups).map(([value, group]) => ({
-  value,
-  label: group.label
-}))
+// Three tabs are catalog groups; 发育与对位 gathers role metrics and stays this page's own.
+const groupLabels: Record<JungleGroup, () => string> = {
+  opening: () => metricGroupName('jungleOpening'),
+  gank: () => metricGroupName('jungleGank'),
+  objectives: () => metricGroupName('jungleObjectives'),
+  development: () => jungleText('groupDevelopment')
+}
+const groupOptions = computed(() =>
+  (Object.keys(groupLabels) as JungleGroup[]).map((value) => ({
+    value,
+    label: groupLabels[value]()
+  }))
+)
 function selectGroup(value: string | number) {
   if (
     value === 'opening' ||
@@ -316,10 +349,12 @@ function selectGroup(value: string | number) {
   }
 }
 const root = ref<HTMLElement | null>(null)
+useStickyTableHeader(root)
 const comparison = ref<HTMLElement | null>(null)
-const details = ref<HTMLElement | null>(null)
-const methodButton = ref<ComponentPublicInstance | null>(null)
-const selectionGone = ref(false)
+let details: HTMLElement | null = null
+const setDetails = (el: Element | ComponentPublicInstance | null) => {
+  details = el instanceof HTMLElement ? el : null
+}
 const triggers = new Map<string, HTMLElement>()
 let detailTrigger: HTMLElement | null = null
 let detailScrollOwner: HTMLElement | null = null
@@ -352,7 +387,6 @@ const totals = computed(() => {
   )
   return [...rows].sort((a, b) => order.indexOf(a.player) - order.indexOf(b.player))
 })
-const totalGames = computed(() => totals.value.reduce((s, row) => s + row.games, 0))
 const showSides = computed(() => store.analysisSide === 'all' && store.sideBreakdown)
 const sides = ['蓝方', '红方'] as const
 const sideMap = computed(
@@ -360,44 +394,122 @@ const sideMap = computed(
 )
 const sideRow = (row: JungleAggregate, side: SideLabel) =>
   sideMap.value.get(evidenceKey(row.player, side))
+const sideGamesText = (row: JungleAggregate, side: SideLabel) =>
+  uiText('analysisDisplaySideValue', {
+    side: uiText(side === '蓝方' ? 'roleTableSideBlue' : 'roleTableSideRed'),
+    value: uiText('analysisDisplayGames', { count: sideRow(row, side)?.games ?? 0 })
+  })
 const populations = computed(() => jungleEvidence(games.value))
 const evidenceFor = (player: string, side: SideLabel) =>
   populations.value.get(evidenceKey(player, side)) ?? emptyEvidence()
 const evidence = (row: JungleAggregate) => evidenceFor(row.player, row.sideLabel)
+const layers = (row: JungleAggregate) => [
+  { tone: 'total' as const, row, evidence: evidence(row) },
+  ...(showSides.value
+    ? sides.map((side) => ({
+        tone: side === '蓝方' ? ('blue' as const) : ('red' as const),
+        row: sideRow(row, side),
+        evidence: evidenceFor(row.player, side)
+      }))
+    : [])
+]
 const selected = computed(() => totals.value.find((row) => row.player === state.selected))
+// Only the rate inside 「胜率 x%」 takes the win-rate colour (design-spec §3.2).
+const selectedRate = computed(() =>
+  rateSegments(
+    (rate) => jungleText('winRate', { rate }),
+    formatMetricValue('winRate', selected.value?.winRate)
+  )
+)
 const selectedInterval = computed(() =>
   wilsonInterval(selected.value?.wins ?? 0, selected.value?.games ?? 0)
 )
-const scales = computed(() => ({
-  gank: commonExtent(jungle.value, ['topGanksPG', 'midGanksPG', 'botGanksPG'], 1),
-  gold: commonExtent(jungle.value, ['gd10', 'gd15'], 500),
-  xp: commonExtent(jungle.value, ['xpd15'], 300),
-  dragon15: commonExtent(jungle.value, ['dragon15'], 1),
-  grub15: commonExtent(jungle.value, ['grub15'], 1),
-  objectiveFight15: commonExtent(jungle.value, ['objectiveFight15'], 1)
-}))
-const headers = computed(
-  () =>
-    ({
-      opening: [jungleText('ownership'), jungleText('campHeader')],
-      gank: [jungleText('gankLevel'), jungleText('zones'), jungleText('lanes')],
-      objectives: [jungleText('dragon'), jungleText('resources'), jungleText('early')],
-      development: [jungleText('gold'), jungleText('xp'), jungleText('efficiency')]
-    })[state.group]
+const columns = computed(() => jungleColumns[state.group])
+const currentSort = computed(() => state.sorts[state.group] ?? null)
+const sortedRows = computed(() =>
+  sortJungleRows(
+    totals.value.map((row) => ({ row, evidence: evidence(row) })),
+    currentSort.value
+  )
 )
-const detailMetrics = [
-  ...new Set(Object.values(jungleGroups).flatMap((g) => [...g.columns]))
-].filter((k) => !['games', 'winRate', 'startDistribution'].includes(k))
-const campColors = [
-  'var(--ma-red)',
-  'var(--ma-blue)',
-  'var(--ma-series-1)',
-  'var(--ma-series-3)',
-  'var(--ma-series-6)',
-  'var(--ma-series-5)'
-]
+function toggleSort(key: string) {
+  state.sorts[state.group] = nextRoleTableSort(currentSort.value, key)
+}
+function sortActionLabel(key: string, label: string) {
+  const next = nextRoleTableSort(currentSort.value, key)
+  return uiText(
+    next
+      ? next.direction === 'descending'
+        ? 'roleTableSortDescending'
+        : 'roleTableSortAscending'
+      : 'roleTableSortClear',
+    { label }
+  )
+}
+const ariaSort = (key: string) =>
+  currentSort.value?.key === key ? currentSort.value.direction : 'none'
+const sortArrow = (key: string) =>
+  currentSort.value?.key === key ? (currentSort.value.direction === 'descending' ? '↓' : '↑') : '↕'
+const headingLabel = (key: string) =>
+  key === 'player'
+    ? uiText('roleTableMember')
+    : key === 'games'
+      ? uiText('roleTableSample')
+      : jungleMetricName(key)
+
+// Frozen member/sample columns keep fixed widths, as in the member-role table.
+const frozenWidth = 268
+const availableWidth = ref(0)
+const textWidth = (text: string) =>
+  [...text].reduce((width, character) => width + (character.charCodeAt(0) > 127 ? 14 : 8), 0)
+function minimumWidth(column: JungleColumn) {
+  // Interval plot (~84px), 16px gap and the 84px rate/record block.
+  if (column.kind === 'winRate') return 224
+  if (column.kind === 'composition')
+    return compositionColumnWidth(column.key, {
+      labels: compositionDisplay[column.key].segments.map((segment) => jungleText(segment.label)),
+      caption: jungleText(compositionDisplay[column.key].center),
+      title: jungleText(compositionDisplay[column.key].title)
+    })
+  // Label, sort arrow, help control and both cell gutters.
+  return Math.max(128, textWidth(headingLabel(column.key)) + 96)
+}
+const columnsMinWidth = computed(() =>
+  columns.value.reduce((sum, column) => sum + minimumWidth(column), 0)
+)
+const tableMinWidth = computed(() => frozenWidth + columnsMinWidth.value)
+// Columns keep their content width; only the win-rate bar grows, up to its longest length
+// (design-spec §5 数据表). In that cell the 16 gap, the 84 rate/record block and both gutters
+// (20 + 20) leave the rest to the bar. Width the table does not need stays on its right.
+const RATE_CELL_FIXED = 140
+const fittedWidths = computed(() =>
+  fitTableColumns(
+    columns.value.map((column) => {
+      const min = minimumWidth(column)
+      return { min, grow: column.kind === 'winRate' ? barGrowth(min - RATE_CELL_FIXED) : 0 }
+    }),
+    availableWidth.value - frozenWidth
+  )
+)
+const tableWidth = computed(
+  () => frozenWidth + fittedWidths.value.reduce((sum, width) => sum + width, 0)
+)
+function responsiveWidth(column: JungleColumn) {
+  const index = columns.value.findIndex((candidate) => candidate.key === column.key)
+  return fittedWidths.value[index] ?? minimumWidth(column)
+}
+let widthObserver: ResizeObserver | null = null
+watch(comparison, (element) => {
+  widthObserver?.disconnect()
+  widthObserver = null
+  if (!element || typeof ResizeObserver === 'undefined') return
+  widthObserver = new ResizeObserver(() => {
+    if (element.clientWidth > 0) availableWidth.value = element.clientWidth
+  })
+  widthObserver.observe(element)
+})
+
 async function toggle(player: string, event: MouseEvent) {
-  selectionGone.value = false
   if (state.selected === player) {
     await closeDetails()
     return
@@ -409,8 +521,8 @@ async function toggle(player: string, event: MouseEvent) {
   await nextTick()
   if (state.selected !== player || request !== detailScrollEpoch || !root.value?.isConnected) return
   detailScrollOwner = root.value.closest<HTMLElement>('.member-analysis-scroll')
-  if (event.detail === 0) details.value?.focus({ preventScroll: true })
-  details.value?.scrollIntoView({
+  if (event.detail === 0) details?.focus({ preventScroll: true })
+  details?.scrollIntoView({
     block: 'start',
     behavior: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
       ? 'instant'
@@ -427,32 +539,10 @@ async function closeDetails() {
   if (state.selected || !root.value?.isConnected) return
   trigger?.focus({ preventScroll: true })
   trigger?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
-  comparison.value?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
-  // Native nearest scrolling does not account for the table's sticky header.
-  if (trigger && comparison.value) {
-    const box = comparison.value.getBoundingClientRect()
-    const headerHeight =
-      comparison.value.querySelector('thead')?.getBoundingClientRect().height ?? 0
-    const obscured = box.top + headerHeight + 8 - trigger.getBoundingClientRect().top
-    if (obscured > 0) comparison.value.scrollTop -= obscured
-  }
-}
-async function closeMethod() {
-  state.method = false
-  await nextTick()
-  if (state.method || !root.value?.isConnected) return
-  const trigger = methodButton.value?.$el
-  if (trigger instanceof HTMLElement) {
-    trigger.focus({ preventScroll: true })
-    trigger.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
-  }
 }
 function escape(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !root.value?.contains(event.target as Node)) return
-  if (state.method) {
-    event.preventDefault()
-    void closeMethod()
-  } else if (state.selected) {
+  if (state.selected) {
     event.preventDefault()
     void closeDetails()
   }
@@ -460,6 +550,7 @@ function escape(event: KeyboardEvent) {
 onMounted(() => document.addEventListener('keydown', escape))
 onBeforeUnmount(() => {
   cancelDetailScroll()
+  widthObserver?.disconnect()
   document.removeEventListener('keydown', escape)
 })
 watch(
@@ -469,17 +560,12 @@ watch(
       cancelDetailScroll()
       state.selected = ''
       detailTrigger = null
-      selectionGone.value = true
     }
   },
   { immediate: true }
 )
 </script>
 <style scoped>
-.jungle-view {
-  --jungle-sticky-width: 200px;
-  gap: 12px;
-}
 .jungle-toolbar {
   display: flex;
   align-items: center;
@@ -494,153 +580,246 @@ watch(
   gap: 8px 12px;
   margin-left: auto;
 }
-.jungle-summary .ma-view-meta,
 .side-toggle {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
-  line-height: 20px;
   min-height: 32px;
-}
-.jungle-legend {
-  display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--ma-muted);
-}
-.jungle-legend i {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 5px;
-}
-.scale-note {
   color: var(--ma-muted);
   font-size: 12px;
-  line-height: 1.5;
-  margin: 0;
+  cursor: pointer;
 }
-.jungle-scroll {
-  /* One local scroller for both axes; short lists retain their natural height. */
-  /* Keep sticky header/identity layers below the page navigation. */
+/* The table sits directly on the page: no frame or fill (design decision 2026-12-17). */
+.jungle-table-wrap {
+  /* Frozen identity cells stay inside this layer, below the page navigation. */
+  position: relative;
   isolation: isolate;
-  max-height: 55dvh;
-  overflow: auto;
   max-width: 100%;
-  border-top: 1px solid var(--ma-grid-strong);
-  border-bottom: 1px solid var(--ma-grid-strong);
+  overflow-x: auto;
+  scroll-padding-left: 268px;
 }
-.jungle-comparison {
+.jungle-table {
+  --jungle-layer-total: 44px;
+  --jungle-layer-side: 24px;
+  /* A header with a legend is 72 (design-spec §3.4): 32px title row, 28px legend row, the
+     1px divider and the padding. */
+  --jungle-head-height: 72px;
   width: 100%;
-  min-width: 1140px;
-  table-layout: fixed;
+  /* Sticky cells own their borders; collapsed borders leave seams while scrolling. */
   border-collapse: separate;
   border-spacing: 0;
+  table-layout: fixed;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
-.jungle-comparison.is-objectives {
-  min-width: 1260px;
+/*
+ * Most row cells are rendered by child components (JungleCells has several
+ * root cells), which do not carry this view's scope attribute. Select them
+ * from this view's own rows, so nested detail tables stay unaffected.
+ */
+.jungle-table tr > :deep(th),
+.jungle-table tr > :deep(td) {
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--ma-grid);
+  text-align: right;
+  vertical-align: middle;
 }
-.jungle-comparison .member-row,
-.jungle-comparison .side-row {
-  /* Shared minimum density for all four groups; table rows still grow with wrapped content. */
-  height: 192px;
+.jungle-table tr > :deep(:not(:last-child)) {
+  border-right: 1px solid var(--ma-grid);
 }
-.identity-column {
-  width: 200px;
+/* Every group keeps the ring header height, so switching groups keeps rows in place. */
+.jungle-table thead tr {
+  height: var(--jungle-head-height);
 }
-.is-opening col:nth-child(2) {
-  width: 250px;
-}
-.jungle-comparison thead th {
-  position: sticky;
-  top: 0;
-  z-index: 4;
+/* The header follows the page below the sticky tabs until the table ends (useStickyTableHeader).
+   Frozen identity cells keep their own sticky position and higher layer. */
+.jungle-table thead tr > :deep(th) {
+  position: relative;
+  z-index: 3;
+  transform: translateY(var(--ma-table-header-offset, 0px));
+  padding-top: 4px;
+  padding-bottom: 4px;
   background: var(--la-color-bg-primary);
-  font-size: 13px;
-  color: var(--ma-muted);
-  font-weight: 500;
+  box-shadow: 0 1px 0 var(--ma-grid-strong);
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.jungle-table tr > :deep(.composition-head),
+.jungle-table tr > :deep(.composition-cell) {
+  padding-right: 16px;
+  padding-left: 16px;
   text-align: left;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--ma-grid-strong);
 }
-.jungle-comparison thead .identity {
-  z-index: 5;
+.jungle-table tbody tr:last-child > :deep(*) {
+  border-bottom: 0;
 }
-.identity {
+/* Each cell keeps its own fill (frozen cells are opaque) and takes the hover layer on top. */
+.jungle-table .member-row:hover > :deep(*) {
+  background-image: linear-gradient(var(--ma-hover), var(--ma-hover));
+}
+.jungle-table .member-row.is-selected > :deep(*) {
+  background: var(--ma-selected);
+}
+.member-col {
+  width: 168px;
+}
+.sample-col {
+  width: 100px;
+}
+.jungle-table .member-column,
+.jungle-table .member-cell {
   position: sticky;
   left: 0;
-  z-index: 3;
+  z-index: 2;
+  padding-left: 10px;
   background: var(--la-color-bg-primary);
   text-align: left;
-  border-right: 1px solid var(--ma-grid-strong);
-  font-weight: 400;
 }
-.jungle-comparison tbody .identity {
-  vertical-align: top;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--ma-grid);
+.jungle-table .sample-column,
+.jungle-table .sample-cell {
+  position: sticky;
+  left: 168px;
+  z-index: 2;
+  background: var(--la-color-bg-primary);
+  box-shadow: 1px 0 0 var(--ma-grid);
 }
-.member-name {
+.jungle-table thead .member-column,
+.jungle-table thead .sample-column {
+  z-index: 4;
+}
+.jungle-table thead .sample-column {
+  box-shadow:
+    1px 0 0 var(--ma-grid),
+    0 1px 0 var(--ma-grid-strong);
+}
+.jungle-layer--total {
   display: flex;
-  gap: 8px;
-  align-items: flex-start;
+  align-items: center;
+  min-height: var(--jungle-layer-total);
+}
+.jungle-layer--side {
+  display: flex;
+  align-items: center;
+  height: var(--jungle-layer-side);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.member-line {
+  gap: 6px;
+  min-width: 0;
 }
 .member-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 4px 0 0;
   border: 0;
+  border-radius: var(--ma-radius-control);
   background: none;
-  padding: 0;
-  text-align: left;
-  overflow-wrap: anywhere;
   color: inherit;
   font: inherit;
   font-size: 14px;
   font-weight: 600;
-  line-height: 1.5;
+  text-align: left;
   cursor: pointer;
 }
-.identity small {
-  display: block;
-  color: var(--ma-muted);
-  font-size: 12px;
-  line-height: 1.5;
-  margin-top: 7px;
-}
-.member-expand {
-  border: 0;
-  background: none;
+.member-trigger:hover {
   color: var(--la-color-link);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  padding: 4px 0;
-  margin-top: 5px;
 }
-.member-interval {
-  width: 100px;
-  margin-top: 6px;
+.member-chevron {
+  flex: none;
+  color: var(--ma-muted);
+  transition: transform 0.15s;
 }
-.side-row .identity {
-  padding-left: 32px !important;
+.member-trigger[aria-expanded='true'] .member-chevron {
+  transform: rotate(90deg);
+  color: var(--la-color-link);
 }
-.side-row {
-  background: color-mix(in srgb, var(--la-color-bg-primary) 96%, var(--ma-blue));
-}
-.side-member {
+.member-name {
+  /* Long identities wrap to two lines rather than collapsing to an ellipsis. */
+  display: -webkit-box;
+  overflow: hidden;
   overflow-wrap: anywhere;
-  margin: 0 0 5px !important;
+  line-height: 18px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
-.jungle-details,
-.jungle-method {
-  margin-top: 12px;
-  padding-top: 20px;
-  border-top: 1px solid var(--ma-grid-strong);
+.side-label {
+  padding-left: 22px;
 }
+.jungle-table .sample-column,
+.jungle-table .sample-cell {
+  padding-left: 8px;
+}
+.sample-main,
+.sample-side {
+  justify-content: flex-end;
+}
+.sample-main {
+  white-space: nowrap;
+}
+.sortable-heading {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.member-column .sortable-heading {
+  justify-content: flex-start;
+}
+.sortable-heading :deep(.metric-help) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 24px;
+  min-width: 24px;
+}
+.sort-button {
+  display: grid;
+  grid-template-columns: max-content 16px;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: var(--ma-radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.sort-button:hover {
+  color: var(--la-color-link);
+}
+.metric-heading-name {
+  line-height: 21px;
+  white-space: nowrap;
+}
+.sort-direction {
+  width: 16px;
+  text-align: center;
+  /* One sort-mark style in every table. */
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ma-muted);
+}
+.jungle-table th[aria-sort='descending'] .sort-button,
+.jungle-table th[aria-sort='ascending'] .sort-button {
+  color: var(--la-color-link);
+  font-weight: 600;
+}
+/* One divider above, title 16 below it, close at the top right (design-spec §5 详情区): the
+   28 title row starts 12 below the divider, so the centred title line sits 16 below it. */
 .jungle-details {
+  padding-top: 12px;
+  border-top: 1px solid var(--ma-grid-strong);
   scroll-margin-top: 12px;
+  /* Full-metric columns follow the details width. */
+  container-type: inline-size;
   --jungle-sticky-width: 0px;
 }
 .jungle-details header {
@@ -656,12 +835,9 @@ watch(
 }
 .jungle-view h3 {
   margin: 0 0 12px;
-  font-size: 16px;
-  font-weight: 600;
 }
 .jungle-view h4 {
-  font-size: 14px;
-  margin: 20px 0 12px;
+  margin: 16px 0 12px;
 }
 .jungle-detail-summary {
   display: flex;
@@ -676,7 +852,6 @@ watch(
   font-weight: 600;
 }
 .jungle-detail-summary span {
-  font-size: 13px;
   color: var(--ma-muted);
 }
 .detail-camp-scroll {
@@ -687,7 +862,7 @@ watch(
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px 24px;
-  margin: 24px 0;
+  margin: 24px 0 0;
 }
 .full-metric {
   border-bottom: 1px solid var(--ma-grid);
@@ -701,27 +876,29 @@ watch(
   font-size: 12px;
   margin-bottom: 4px;
 }
-.jungle-method p {
-  max-width: 1150px;
-  color: var(--ma-muted);
-  font-size: 14px;
-  line-height: 1.6;
-}
-.jungle-scroll:focus-visible,
+.jungle-table-wrap:focus-visible,
 .detail-camp-scroll:focus-visible,
 .member-trigger:focus-visible,
-.member-expand:focus-visible {
+.sort-button:focus-visible {
   outline: 2px solid var(--la-color-link);
   outline-offset: 2px;
 }
-@media (max-width: 1500px) {
+.jungle-table-wrap:focus-visible {
+  outline-offset: -2px;
+}
+@container (max-width: 1100px) {
   .full-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (max-width: 900px) {
+@container (max-width: 640px) {
   .full-metrics {
     grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .member-chevron {
+    transition: none;
   }
 }
 </style>

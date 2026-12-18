@@ -7,6 +7,7 @@ import { createSSRApp, h, ref } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { useMemberAnalysisStore } from '@main-window/shards/member-analysis/store'
 import { useLeagueClientStore } from '@renderer-shared/shards/league-client/store'
+import { i18next } from '@renderer-shared/i18n'
 import ScatterView from './ScatterView.vue'
 
 const data = vi.hoisted(() => ({
@@ -15,7 +16,8 @@ const data = vi.hoisted(() => ({
   matches: [] as any[],
   table: null as any,
   minimum: null as any,
-  mode: null as any
+  mode: null as any,
+  lane: null as any
 }))
 vi.mock('./useMemberAnalysisData', () => ({
   useMemberAnalysisData: () => ({ roles: data.roles, games: data.games })
@@ -42,11 +44,25 @@ vi.mock('./ScatterExactTable.vue', () => ({
     )
   }
 }))
+vi.mock('./components/MemberAnalysisSegments.vue', () => ({
+  default: {
+    props: ['modelValue', 'options', 'ariaLabel'],
+    emits: ['update:modelValue'],
+    setup:
+      (props: any, { emit }: any) =>
+      () => {
+        const control = {
+          ...props,
+          'onUpdate:modelValue': (value: string) => emit('update:modelValue', value)
+        }
+        if (props.ariaLabel === '散点模式') data.mode = control
+        if (props.ariaLabel === '分路范围') data.lane = control
+        return h('div', { role: 'tablist', 'aria-label': props.ariaLabel })
+      }
+  }
+}))
 vi.mock('naive-ui', () => ({
-  NSelect: (props: any) => {
-    if (props['aria-label'] === '散点模式') data.mode = props
-    return null
-  },
+  NSelect: (props: any) => h('select', { 'aria-label': props['aria-label'] }),
   NSwitch: () => null,
   NCheckbox: () => null,
   NInputNumber: (props: any) => {
@@ -76,6 +92,7 @@ beforeEach(() => {
   data.table = null
   data.minimum = null
   data.mode = null
+  data.lane = null
 })
 
 const patchGame = (gameId: number, patch: string, gd15: number | null = 100) => ({
@@ -103,21 +120,51 @@ test('mode selector adds patch aggregation without changing either existing mode
   expect(data.mode.options.map((option: any) => option.label)).toEqual([
     '成员汇总',
     '每场散点',
-    '成员 × 版本散点'
+    '按版本'
   ])
-  data.mode['onUpdate:value']('patch')
+  expect(data.mode.modelValue).toBe('member')
+  data.mode['onUpdate:modelValue']('patch')
   const state = useMemberAnalysisStore().scatterViewState
   expect(state.patchMode).toBe(true)
   expect(state.matchMode).toBe(false)
   await render()
+  expect(data.mode.modelValue).toBe('patch')
   expect(data.table.rows).toHaveLength(2)
   expect(data.table.rows.map((r: any) => r.patch)).toEqual(['16.1', '16.2'])
-  data.mode['onUpdate:value']('match')
+  data.mode['onUpdate:modelValue']('match')
   expect(state.patchMode).toBe(false)
   expect(state.matchMode).toBe(true)
-  data.mode['onUpdate:value']('member')
+  data.mode['onUpdate:modelValue']('unknown')
+  expect(state.matchMode).toBe(true)
+  data.mode['onUpdate:modelValue']('member')
   expect(state.matchMode).toBe(false)
   expect(state.patchMode).toBe(false)
+})
+
+test('English scatter controls, chart and exact table preserve outcome coding and missing values', async () => {
+  const state = useMemberAnalysisStore().scatterViewState
+  state.matchMode = true
+  state.xMetric = 'damageConversion'
+  state.yMetric = 'winRate'
+  data.matches = [
+    { ...row('Synthetic A', 1, 1), gameId: 101 },
+    { ...row('Synthetic B', null, 0), gameId: 102 }
+  ]
+  await i18next.changeLanguage('en')
+  try {
+    const html = await render()
+    expect(html).toContain('X-axis metric')
+    expect(html).toContain('Win probability (%)')
+    expect(html).not.toContain('record missing')
+    expect(html).toContain('All exact values (2 records)')
+    expect(html).toContain('Result 1')
+    expect(html).not.toMatch(/\p{Script=Han}/u)
+    expect(data.table.columns.map((column: { title: string }) => column.title)).toContain('Date')
+    expect(data.table.rows.map((record: { x: number | null }) => record.x)).toEqual([1, null])
+    expect(data.table.rows.map((record: { y: number }) => record.y)).toEqual([1, 0])
+  } finally {
+    await i18next.changeLanguage('zh-CN')
+  }
 })
 
 test('patch mode shows version, per-axis support, exact values and no regression', async () => {
@@ -137,15 +184,16 @@ test('patch mode shows version, per-axis support, exact values and no regression
     ]
   )
   expect(html).toContain('16.1')
-  expect(html).toContain('有效 1/2 场')
-  expect(html).toContain('横轴有效 1/2')
+  // Per-cell valid/total counts are not shown (design-spec §4.2).
+  expect(html).not.toContain('有效 1/2')
   expect(html).toContain('成员分路版本最小场次')
   expect(html).not.toContain('scatter-fit-sidebar')
   expect(new Set(data.table.rows.map(data.table['row-key'])).size).toBe(2)
   state.minimumGames = 2
   const filtered = await render()
   expect(data.table.rows).toHaveLength(1)
-  expect(filtered).toContain('已隐藏 1 个成员分路版本组')
+  // Hidden low-sample groups are not counted on screen (design-spec §6).
+  expect(filtered).not.toContain('已隐藏')
 })
 
 test('same-member cross-patch overlap says records, not multiple people', async () => {
@@ -172,10 +220,10 @@ test('patch mode retains missing/unknown versions in exact table and respects gl
   expect(data.table.rows).toEqual([])
 })
 
-test('aggregate mode omits the redundant point count while retaining missing and exact values', async () => {
+test('aggregate mode omits the point count and the missing count while retaining exact values', async () => {
   const html = await render()
   expect(html).not.toContain('个成员分路')
-  expect(html).toContain('缺失 1 条')
+  expect(html).not.toContain('缺失 ')
   expect(html).toContain('全部精确值（3 条）')
   data.roles.value = [row('成员甲', 0), row('成员乙', 1)]
   const complete = await render()
@@ -306,7 +354,7 @@ test('aggregate exact-value grouping separates distinct values compressed by a d
   expect(data.table.rows.map((r: any) => r.x)).toEqual([0, 1, 1e12, 0])
 })
 
-test('match chart shows only distinct match count while retaining missing notices and exact rows', async () => {
+test('match chart shows only the distinct match count, no missing count, and all exact rows', async () => {
   useMemberAnalysisStore().scatterViewState.matchMode = true
   data.matches = [
     { ...row('成员甲', 0), gameId: 101 },
@@ -316,7 +364,7 @@ test('match chart shows only distinct match count while retaining missing notice
   const html = await render()
   expect(html.replace(/<[^>]*>/g, '')).toContain('2 场')
   expect(html).not.toContain('条有效记录 /')
-  expect(html).toContain('缺失 1 条')
+  expect(html).not.toContain('缺失 1 条')
   expect(html).toContain('全部精确值（3 条）')
 })
 
@@ -340,7 +388,8 @@ test('member identities are plain text, without selection buttons or detail navi
   expect(html.match(/<table\b[\s\S]*?<\/table>/)?.[0]).not.toContain('<button')
   expect(html).not.toContain('选中位置的成员')
   expect(html).not.toContain('已选')
-  expect(html).toContain('选择高亮对应精确值行')
+  expect(html).toContain('条记录，')
+  expect(html).not.toContain('选择高亮对应精确值行')
 })
 
 test('match table retains date, champion, result and distinct identities at the same coordinate', async () => {
@@ -357,7 +406,6 @@ test('match table retains date, champion, result and distinct identities at the 
   expect(data.table.columns.map((c: any) => c.key)).toEqual([
     'player',
     'role',
-    'gameId',
     'date',
     'champion',
     'result',
@@ -382,7 +430,7 @@ test('zero observations retain a permanent exact table and explicit empty state'
   expect(html).not.toContain('aria-pressed="true"')
 })
 
-test('per-match native axes expose units, duration evidence and an explicit zero-death reason', async () => {
+test('per-match native axes name the metric without a unit, keep duration evidence and a plain dash for zero deaths', async () => {
   const state = useMemberAnalysisStore().scatterViewState
   state.matchMode = true
   state.xMetric = 'gameDuration'
@@ -392,19 +440,26 @@ test('per-match native axes expose units, duration evidence and an explicit zero
     { ...row('有效成员', 0), gameId: 102, gameDuration: 35, damageTakenPerDeath: 5000, deaths: 3 }
   ]
   const html = await render()
-  expect(html).toContain('对局时长（分钟）')
-  expect(html).toContain('每死承伤（伤害/死亡）')
+  // Axis titles are the catalog names; the unit is in the metric's i (design-spec §4.7).
+  expect(html).toMatch(/class="axis-title"[^>]*>\s*对局时长\s*</)
+  expect(html).toMatch(/class="axis-title"[^>]*>\s*每死承伤\s*</)
+  expect(html).not.toContain('（伤害/死亡）')
   expect(data.table.columns.find((column: any) => column.key === 'x').title).toBe('对局时长')
   expect(data.table.columns.find((column: any) => column.key === 'y').title).toBe('每死承伤')
-  expect(html).toContain('—（零死亡）')
+  expect(html).not.toContain('零死亡')
+  expect(
+    data.table.columns.find((column: any) => column.key === 'y').render(data.table.rows[0])
+  ).toBe('—')
   expect(data.table.rows.map((row: any) => row.gameDuration)).toEqual([30, 35])
-  expect(html).toContain('缺失 1 条')
+  expect(html).not.toContain('缺失 1 条')
 })
 
 const yAxisLabels = (html: string) =>
   [
     ...html.matchAll(/<text(?=[^>]*class="[^"\n]*\baxis-tick-y\b[^"\n]*")[^>]*>(.*?)<\/text>/gs)
   ].map((match) => match[1].replace(/<title\b[^>]*>.*?<\/title>/gs, '').trim())
+// Tick text shows negatives with U+2212; read it back as a number.
+const tickNumber = (text: string) => parseFloat(text.replace('−', '-'))
 
 test.each([[0], [1], [0, 0], [1, 1], [0.5], [0.001, 0.01], [0.99, 0.999], [0, 0.5, 1]])(
   'aggregate win-rate Y ticks and endpoint marks stay in the probability display range: %j',
@@ -435,7 +490,8 @@ test.each([[0], [1], [0, 0], [1, 1], [0, 1]])(
       gameId: index
     }))
     const html = await render()
-    expect(yAxisLabels(html)).toEqual(['0%', '25%', '50%', '75%', '100%'])
+    // Same percentage precision as the other axis (spec 6); an exact 0 reads 0%.
+    expect(yAxisLabels(html)).toEqual(['0%', '25.0%', '50.0%', '75.0%', '100.0%'])
     expect(data.table.rows.map((r: any) => r.y)).toEqual(values)
   }
 )
@@ -446,12 +502,12 @@ test('only win-rate Y is bounded; changing metric restores ordinary negative/wid
     { ...row('合成甲', -10, 0), gd15: -10 },
     { ...row('合成乙', 20, 1), gd15: 20 }
   ]
-  expect(yAxisLabels(await render())).toEqual(['0.0%', '25.0%', '50.0%', '75.0%', '100.0%'])
+  expect(yAxisLabels(await render())).toEqual(['0%', '25.0%', '50.0%', '75.0%', '100.0%'])
   state.xMetric = 'winRate'
   state.yMetric = 'gd15'
   const labels = yAxisLabels(await render())
-  expect(parseFloat(labels[0])).toBeLessThan(-10)
-  expect(parseFloat(labels[4])).toBeGreaterThan(20)
+  expect(tickNumber(labels[0])).toBeLessThan(-10)
+  expect(tickNumber(labels[4])).toBeGreaterThan(20)
   expect(labels.every((label) => !label.includes('%'))).toBe(true)
 })
 
@@ -517,8 +573,20 @@ test('same game name with different tags retains distinct complete point evidenc
   expect(html).toContain('aria-label="1 条记录，匿名很长的同名成员名称#乙')
 })
 
+test('opens with all roles and allows narrowing to a single role', async () => {
+  data.roles.value = [row('合成中路', 0), { ...row('合成上路', 1), role: 'TOP' }]
+  await render()
+  expect(
+    data.lane.options.find((option: any) => option.value === data.lane.modelValue)?.label
+  ).toBe('全部分路')
+  expect(data.table.rows.map((record: any) => record.player)).toEqual(['合成中路', '合成上路'])
+
+  data.lane['onUpdate:modelValue']('MIDDLE')
+  await render()
+  expect(data.table.rows.map((record: any) => record.player)).toEqual(['合成中路'])
+})
+
 test('single aggregate points use native SVG role glyphs while overlapping records retain their count', async () => {
-  useMemberAnalysisStore().scatterViewState.roleFilter = 'ALL'
   data.roles.value = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'].map((role, index) => ({
     ...row(`匿名成员${index}`, index < 2 ? 0 : index),
     role
@@ -532,16 +600,17 @@ test('single aggregate points use native SVG role glyphs while overlapping recor
   expect(data.table.rows).toHaveLength(5)
 })
 
-test('match table heading and fit tables omit the removed explanation while retaining sample coverage', async () => {
+test('match table heading and fit tables omit the removed explanation while retaining the sample count', async () => {
   useMemberAnalysisStore().scatterViewState.matchMode = true
   data.matches = Array.from({ length: 12 }, (_, i) => ({ ...row('匿名成员', i, i % 2), gameId: i }))
   const html = await render()
   const heading = html.match(/<header[^>]*>(.*?)<\/header>/s)![1]
   expect(heading).toContain('全部精确值')
   expect(heading).not.toContain('不代表因果关系')
-  expect(html).toContain('拟合结果')
+  expect(html).toContain('曲线结果')
   expect(html).not.toContain('不代表因果关系')
-  expect(html).toContain('有效 12 条 / 缺失 0 条')
+  expect(html).toContain('12 条')
+  expect(html).not.toContain('缺失 0 条')
 })
 
 test('aggregate nearby labels retain point evidence and exact rows; match has no permanent leaders', async () => {
@@ -577,7 +646,7 @@ test('nonnegative automatic axes preserve padded space while only labeling nonne
       gameId: index + 100
     }))
     const html = await render()
-    expect(yAxisLabels(html).every((label) => parseFloat(label) >= 0)).toBe(true)
+    expect(yAxisLabels(html).every((label) => tickNumber(label) >= 0)).toBe(true)
     const xTicks = [...html.matchAll(/<text[^>]* y="300"[^>]*>(.*?)<\/text>/gs)].map((match) =>
       match[1].replace(/<title\b[^>]*>.*?<\/title>/gs, '').trim()
     )
@@ -586,7 +655,7 @@ test('nonnegative automatic axes preserve padded space while only labeling nonne
     expect(zeroPoint).not.toBeNull()
     expect(Number(zeroPoint![1])).toBeGreaterThan(82)
     expect(Number(zeroPoint![2])).toBeLessThan(275)
-    expect(xTicks.every((label) => parseFloat(label) >= 0)).toBe(true)
+    expect(xTicks.every((label) => tickNumber(label) >= 0)).toBe(true)
     expect(parseFloat(xTicks[4])).toBeGreaterThan(100)
     expect(data.table.rows.map((record: any) => [record.x, record.y])).toEqual([
       [0, 0],
@@ -603,7 +672,7 @@ test('negative anomalies in semantically nonnegative metrics remain visible rath
     { ...row('正常值', 1), kda: 3 }
   ]
   const html = await render()
-  expect(yAxisLabels(html).some((label) => parseFloat(label) < 0)).toBe(true)
+  expect(yAxisLabels(html).some((label) => tickNumber(label) < 0)).toBe(true)
   expect(data.table.rows.map((record: any) => [record.x, record.y])).toEqual([
     [-0.1, -1],
     [1, 3]
@@ -620,7 +689,7 @@ test('tiny automatic nonnegative ticks remain distinguishable from real zero', a
   const html = await render()
   const ticks = yAxisLabels(html)
   expect(new Set(ticks).size).toBe(ticks.length)
-  expect(ticks.some((text) => parseFloat(text) > 0)).toBe(true)
+  expect(ticks.some((text) => tickNumber(text) > 0)).toBe(true)
   expect(data.table.rows.map((record: any) => record.y)).toEqual([0, 0.00001])
 })
 
@@ -645,15 +714,40 @@ test('X endpoint labels anchor inward while exact values, tick coordinates and t
   expect(data.table.rows.map((record: any) => record.x)).toEqual([0, 0.0000002])
 })
 
+test('axes chosen under old metric names still load as the same metrics', async () => {
+  const state = useMemberAnalysisStore().scatterViewState
+  state.xMetric = 'player:gd15'
+  state.yMetric = 'dragon15Diff'
+  data.roles.value = [
+    { ...row('成员甲', 0), gd15: 300, dragon15: 1 },
+    { ...row('成员乙', 0), gd15: -200, dragon15: -1 }
+  ]
+  const html = await render()
+  expect(state.xMetric).toBe('gd15')
+  expect(state.yMetric).toBe('dragon15')
+  expect(html).toContain('对位经济差@15')
+  expect(data.table.rows.map((record: any) => [record.x, record.y])).toEqual([
+    [300, 1],
+    [-200, -1]
+  ])
+  // A choice no catalog metric matches falls back to the default axes.
+  state.xMetric = 'nonsense'
+  state.yMetric = 'nonsense'
+  await render()
+  expect(state.xMetric).toBe('damageConversion')
+  expect(state.yMetric).toBe('winRate')
+})
+
 test('a representable long signed Y axis declares one multiplier while native tick titles and exact rows retain original values', async () => {
   useMemberAnalysisStore().scatterViewState.yMetric = 'gd15'
   const values = [-1234567, -934567, -634567, -334567, -34567]
   data.roles.value = values.map((gd15, index) => ({ ...row(`长值成员${index}`, index / 2), gd15 }))
   const html = await render()
-  expect(html).toContain('经济差 @ 15 · ×10^6 金币')
-  expect(yAxisLabels(html)).toEqual(['-1.33', '-0.98', '-0.63', '-0.29', '0.06'])
-  expect(html).toMatch(/<title[^>]*>-1330567 金币<\/title>/)
-  expect(html).toContain('经济差 @ 15 -1234567')
+  expect(html).toContain('对位经济差@15（百万）')
+  expect(yAxisLabels(html)).toEqual(['−1.33', '−0.98', '−0.63', '−0.29', '0.06'])
+  expect(html).toMatch(/<title[^>]*>-1330567<\/title>/)
+  // Point labels use the gold-difference format; the exact rows keep the raw value.
+  expect(html).toContain('对位经济差@15 −1,234,567')
   expect(data.table.rows.map((record: any) => record.y)).toEqual(values)
   expect(html).toContain('class="axis-tick axis-tick-x"')
 })

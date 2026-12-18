@@ -13,12 +13,13 @@
         />
       </div>
       <div class="patch-control patch-category">
-        <span>{{ uiText('patchNotesCategory') }}</span>
-        <NSelect
-          v-model:value="category"
+        <span aria-hidden="true">{{ uiText('patchNotesCategory') }}</span>
+        <MemberAnalysisSegments
+          :model-value="category"
           :options="categories"
-          :aria-label="uiText('patchNotesCategory')"
-          :input-props="{ 'aria-label': uiText('patchNotesCategory') }"
+          :slot-width="uiLocale().startsWith('zh') ? 80 : 104"
+          :ariaLabel="uiText('patchNotesCategory')"
+          @update:model-value="selectCategory"
         />
       </div>
       <NButton secondary :loading="loading" :disabled="!active || loading" @click="load(true)">{{
@@ -28,36 +29,38 @@
         uiText(allExpanded ? 'patchNotesCollapseAll' : 'patchNotesExpandAll')
       }}</NButton>
     </div>
-    <div v-if="error" class="patch-feedback" role="alert">
-      <span
-        >{{ error }}<template v-if="notes"> {{ uiText('patchNotesRetained') }}</template></span
-      >
-      <NButton secondary :disabled="!active || loading" @click="load(true)">{{
-        uiText('patchNotesRetry')
-      }}</NButton>
-    </div>
-    <p v-if="loading" class="ma-data-context" role="status">{{ uiText('patchNotesLoading') }}</p>
+    <MemberAnalysisAlert
+      v-if="error || (notes && notes.patch === patch && notes.stale && !loading)"
+      :title="uiText('patchNotesFailed')"
+      :retry-label="uiText('patchNotesRetry')"
+      :retry-disabled="!active || loading"
+      @retry="load(true)"
+    />
+    <MemberAnalysisLoading v-if="loading" :page="!(notes && notes.patch === patch)" />
     <template v-if="notes && notes.patch === patch">
       <div class="patch-source ma-data-context">
-        <span
-          >{{ uiText('patchNotesSource')
-          }}<span v-if="notes.publishedAt"> · {{ notes.publishedAt.slice(0, 10) }}</span></span
+        <span v-if="notes.publishedAt">{{ notes.publishedAt.slice(0, 10) }}</span>
+        <NButton
+          text
+          tag="a"
+          class="ma-text-hit"
+          :href="notes.sourceUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          >{{ uiText('patchNotesOriginal') }}</NButton
         >
-        <span v-if="notes.stale" role="status">{{ uiText('patchNotesStale') }}</span>
-        <NButton text tag="a" :href="notes.sourceUrl" target="_blank" rel="noopener noreferrer">{{
-          uiText('patchNotesOriginal')
-        }}</NButton>
       </div>
-      <p v-if="notes.status === 'unavailable'" role="status">
-        {{ uiText('patchNotesUnavailable') }}
-      </p>
+      <MemberAnalysisEmpty
+        v-if="notes.status === 'unavailable'"
+        :text="uiText('patchNotesUnavailable')"
+      />
       <template v-else>
-        <div v-if="!filtered.length" class="patch-feedback" role="status">
-          <span>{{ uiText(notes.sections.length ? 'patchNotesNoMatch' : 'patchNotesEmpty') }}</span>
-          <NButton v-if="category !== 'all'" secondary @click="clearFilters">{{
-            uiText('patchNotesClearFilters')
-          }}</NButton>
-        </div>
+        <MemberAnalysisEmpty
+          v-if="!filtered.length"
+          :text="uiText(notes.sections.length ? 'patchNotesNoMatch' : 'patchNotesEmpty')"
+          :action="category !== 'all' ? uiText('patchNotesClearFilters') : undefined"
+          @action="clearFilters"
+        />
         <section
           v-for="group in changeGroups"
           :key="group.kind"
@@ -109,20 +112,19 @@
                 <span class="patch-direction">
                   <template v-for="(change, index) in section.summary" :key="change">
                     <span v-if="index" class="patch-direction-separator">{{ ' & ' }}</span>
-                    <span :data-change="change">{{ uiText(changeLabels[change]) }}</span>
+                    <span :data-change="change">{{ uiText(changeLabels[change]!) }}</span>
                   </template>
                 </span>
                 <NButton
                   text
+                  class="ma-text-hit"
                   :aria-expanded="expanded.has(section.key)"
                   :aria-controls="'patch-detail-' + section.key"
                   @click="toggleSection(section.key)"
-                  >{{
-                    uiText(
-                      expanded.has(section.key) ? 'patchNotesHideEntries' : 'patchNotesShowEntries',
-                      { count: section.entries.length }
-                    )
-                  }}</NButton
+                  ><NIcon :size="16" aria-hidden="true"
+                    ><ChevronDown20Regular v-if="expanded.has(section.key)" /><ChevronRight20Regular
+                      v-else /></NIcon
+                  ><span>{{ uiText('patchNotesShowEntries') }}</span></NButton
                 >
               </div>
               <ul
@@ -156,15 +158,11 @@
                         >{{ entry.before }}</span
                       >
                       <span aria-hidden="true" class="patch-arrow">→</span>
-                      <span
-                        class="patch-after"
-                        :data-change="patchChange(entry, section.category, section.section)"
+                      <span class="patch-after" :data-change="entry.indicator"
                         ><span class="sr-only">{{ uiText('patchNotesAfter') }} </span
                         >{{ entry.after }}
-                        <span class="patch-change">{{
-                          uiText(
-                            changeLabels[patchChange(entry, section.category, section.section)]
-                          )
+                        <span v-if="changeLabels[entry.indicator]" class="patch-change">{{
+                          uiText(changeLabels[entry.indicator]!)
                         }}</span></span
                       >
                     </div>
@@ -172,11 +170,10 @@
                   <p v-else class="patch-prose">
                     {{ entry.text }}
                     <span
-                      :data-change="patchChange(entry, section.category, section.section)"
+                      v-if="changeLabels[entry.indicator]"
+                      :data-change="entry.indicator"
                       class="patch-change"
-                      >{{
-                        uiText(changeLabels[patchChange(entry, section.category, section.section)])
-                      }}</span
+                      >{{ uiText(changeLabels[entry.indicator]!) }}</span
                     >
                   </p>
                 </li>
@@ -184,35 +181,42 @@
             </article>
           </div>
         </section>
-        <p v-if="notes.truncated" class="ma-data-note" role="status">
-          {{ uiText('patchNotesTruncated') }}
-        </p>
+        <MemberAnalysisAlert
+          v-if="notes.truncated"
+          type="neutral"
+          :title="uiText('patchNotesTruncated')"
+        />
       </template>
     </template>
   </section>
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { NButton, NSelect } from 'naive-ui'
+import { NButton, NIcon, NSelect } from 'naive-ui'
+import { ChevronDown20Regular, ChevronRight20Regular } from '@vicons/fluent'
 import { useInstance } from '@renderer-shared/shards'
 import { MemberAnalysisRenderer } from '@main-window/shards/member-analysis'
 import ChampionIcon from '@renderer-shared/components/widgets/ChampionIcon.vue'
 import LcuImage from '@renderer-shared/components/LcuImage.vue'
 import { useAkariResourceProvider } from '@renderer-shared/providers/akari-resource'
+import { modernChampionEntries } from '../modern-champion-resources'
 import { useLeagueClientStore } from '@renderer-shared/shards/league-client/store'
 import { useExtraAssetsStore } from '@renderer-shared/shards/extra-assets/store'
-import { uiText } from '../ui-text'
-import { i18next } from '@renderer-shared/i18n'
+import MemberAnalysisSegments from '../components/MemberAnalysisSegments.vue'
+import MemberAnalysisAlert from '../components/MemberAnalysisAlert.vue'
+import MemberAnalysisEmpty from '../components/MemberAnalysisEmpty.vue'
+import MemberAnalysisLoading from '../components/MemberAnalysisLoading.vue'
+import { uiLocale, uiText } from '../ui-text'
 import { resolvePatchAssetIdentity, type PatchAssetIdentity } from './patch-asset-identity'
 import { releasedPatchNotes, type PatchNotes } from '@shared/shards/member-analysis/patch-notes'
-import { patchChange, sectionChange, type PatchChange } from './patch-change'
-const changeLabels: Record<PatchChange, string> = {
+import { patchIndicator, summarizePatchIndicators, type PatchIndicator } from './patch-change'
+// An unknown or unclassified direction gets no label.
+const changeLabels: Partial<Record<PatchIndicator, string>> = {
   buff: 'patchNotesBuff',
   nerf: 'patchNotesNerf',
   adjusted: 'patchNotesChange',
   introduced: 'patchNotesIntroduced',
-  unchanged: 'patchNotesUnchanged',
-  unknown: 'patchNotesUnknown'
+  unchanged: 'patchNotesUnchanged'
 }
 const props = withDefaults(defineProps<{ selectedPatch?: string | null; active?: boolean }>(), {
   active: true
@@ -224,10 +228,10 @@ const extra = useExtraAssetsStore()
 const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9\p{L}]/gu, '')
 const championIds = computed(() => {
   const result = new Map<string, number>()
-  for (const hero of Object.values(extra.heroListMap)) {
+  for (const [, hero] of modernChampionEntries(extra.heroListMap)) {
     if (hero.alias) result.set(normalize(hero.alias), Number(hero.heroId))
   }
-  for (const hero of Object.values(league.gameData.champions)) {
+  for (const [, hero] of modernChampionEntries(league.gameData.champions)) {
     if (hero.alias) result.set(normalize(hero.alias), hero.id)
   }
   return result
@@ -242,18 +246,25 @@ const sections = computed(() =>
         identity = { kind: 'champion', id, name: resources.champions.name(id) }
     } else {
       identity = resolvePatchAssetIdentity(section, {
-        locale: resources.runtime?.locale ?? i18next.language,
+        locale: resources.runtime?.locale ?? uiLocale(),
         items: league.gameData.items,
         perks: league.gameData.perks ?? {},
         itemDisplay: (id) => resources.items.display(id),
         perkDisplay: (id) => resources.perks?.display(id) ?? null
       })
     }
+    const entries = section.entries.map((entry) => ({
+      ...entry,
+      indicator: patchIndicator(entry, section.category, section.section)
+    }))
     return {
       ...section,
       identity,
       key,
-      summary: sectionChange(section).split('-') as PatchChange[]
+      entries,
+      summary: summarizePatchIndicators(entries.map(({ indicator }) => indicator)).filter(
+        (change) => changeLabels[change]
+      )
     }
   })
 )
@@ -293,15 +304,18 @@ function selectPatch(value: string) {
   if (props.active) void load()
 }
 const category = ref('all')
-const categories = [
+const categories = computed(() => [
   { label: uiText('patchNotesAll'), value: 'all' },
   { label: uiText('patchNotesChampion'), value: 'champion' },
   { label: uiText('patchNotesItem'), value: 'item' },
   { label: uiText('patchNotesSystem'), value: 'system' }
-]
+])
+function selectCategory(value: string | number) {
+  if (categories.value.some((option) => option.value === value)) category.value = String(value)
+}
 const notes = ref<PatchNotes | null>(null),
   loading = ref(false),
-  error = ref<string | null>(null)
+  error = ref(false)
 
 let generation = 0
 const filtered = computed(() =>
@@ -330,7 +344,7 @@ async function load(refresh = false, cacheOnly = false) {
   const id = ++generation,
     selected = patch.value ?? releasedPatchNotes[0]
   loading.value = true
-  error.value = null
+  error.value = false
   try {
     const reply = await api.getPatchNotes({
       patch: selected,
@@ -350,9 +364,9 @@ async function load(refresh = false, cacheOnly = false) {
         ])
       ].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
       patch.value = reply.value.patch
-    } else error.value = uiText('patchNotesFailed')
+    } else error.value = true
   } catch {
-    if (id === generation) error.value = uiText('patchNotesFailed')
+    if (id === generation) error.value = true
   } finally {
     if (id === generation) loading.value = false
   }
@@ -401,9 +415,6 @@ onBeforeUnmount(() => {
   --patch-nerf: #ff929b;
   min-width: 0;
 }
-:global(.member-analysis-page .patch-notes) {
-  gap: 8px;
-}
 :global([data-theme='light'] .patch-notes) {
   --patch-buff: #21643e;
   --patch-nerf: #a42c3c;
@@ -412,19 +423,20 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 200px;
   max-width: 100%;
   min-width: 0;
 }
 .patch-control > span {
   flex: none;
 }
+/* The shared patch-picker width (member-analysis-visuals.css). */
 .patch-control :deep(.n-select) {
+  flex: 0 1 var(--ma-select-patch);
+  width: var(--ma-select-patch);
   min-width: 0;
-  flex: 1;
 }
 .patch-category {
-  width: 180px;
+  width: auto;
 }
 .patch-controls {
   display: flex;
@@ -432,21 +444,18 @@ onBeforeUnmount(() => {
   gap: 12px;
   align-items: center;
 }
+/* The source line heads the notes: 24 below the toolbar (panel gap), 12 above the cards. */
 .patch-source {
   display: flex;
   gap: 12px;
   flex-wrap: wrap;
   align-items: center;
+  margin-bottom: -12px;
 }
 .patch-group {
   min-width: 0;
 }
-.patch-group + .patch-group {
-  margin-top: 16px;
-}
 .patch-group-title {
-  font-size: 15px;
-  font-weight: 600;
   margin: 0 0 12px;
 }
 .patch-grid {
@@ -469,14 +478,12 @@ onBeforeUnmount(() => {
 }
 .patch-icon {
   flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 6px;
+  width: var(--ma-champion-size-tile);
+  height: var(--ma-champion-size-tile);
+  border-radius: var(--ma-champion-portrait-radius);
 }
 h3 {
-  font-size: 15px;
   margin: 0;
-  font-weight: 600;
 }
 .patch-hotfix {
   font-size: 12px;
@@ -489,6 +496,9 @@ h3 {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+.patch-object-actions :deep(.n-button__content) {
+  gap: 4px;
 }
 .patch-direction {
   font-size: 12px;
@@ -507,7 +517,7 @@ h3 {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ma-muted);
   margin-bottom: 4px;
 }
@@ -518,7 +528,7 @@ h3 {
   border-radius: 4px;
 }
 .patch-attribute {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ma-muted);
 }
 .patch-values {
@@ -549,12 +559,6 @@ h3 {
   margin: 0;
   font-size: 14px;
   line-height: 1.5;
-}
-.patch-feedback {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
 }
 .sr-only {
   position: absolute;

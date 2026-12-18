@@ -14,9 +14,6 @@
       <section v-for="(member, index) in stats.members" :key="member.player" class="hero-member">
         <header class="hero-heading">
           <h4>{{ member.player }}</h4>
-          <p>
-            {{ uiText('synergyHeroCoverage', { valid: member.available, total: stats.total }) }}
-          </p>
         </header>
         <div
           class="hero-table-wrap"
@@ -24,7 +21,7 @@
           role="region"
           :aria-label="uiText('synergyHeroMemberTable', { player: short(member.player) })"
         >
-          <table class="hero-table">
+          <table class="hero-table" data-pinned-header>
             <thead>
               <tr>
                 <th scope="col">{{ uiText('synergyHeroChampion') }}</th>
@@ -72,11 +69,11 @@
                   }}<small>{{ pct(row.share) }}</small>
                 </td>
                 <td>
-                  {{ uiText('synergyRecord', { wins: row.wins, losses: row.games - row.wins })
-                  }}<small v-if="row.games < minimum">{{ uiText('synergyHeroSmallSample') }}</small>
+                  {{ uiText('synergyRecord', { wins: row.wins, losses: row.games - row.wins }) }}
                 </td>
                 <td>
-                  {{ pct(row.winRate) }}<small>{{ interval(row) }}</small>
+                  <span :class="rateClass(row.winRate)">{{ pct(row.winRate) }}</span
+                  ><small>{{ interval(row) }}</small>
                 </td>
               </tr>
             </tbody>
@@ -94,12 +91,7 @@
     <section class="hero-combinations">
       <header class="hero-heading">
         <h4>{{ uiText('synergyHeroPairs', { count: stats.pairs.length }) }}</h4>
-        <p>
-          {{ short(stats.members[0].player) }} × {{ short(stats.members[1].player) }} ·
-          {{
-            uiText('synergyHeroPairCoverage', { valid: stats.pairsAvailable, total: stats.total })
-          }}
-        </p>
+        <p>{{ short(stats.members[0].player) }} × {{ short(stats.members[1].player) }}</p>
       </header>
       <div
         class="hero-table-wrap"
@@ -107,7 +99,7 @@
         role="region"
         :aria-label="uiText('synergyHeroPairTable')"
       >
-        <table class="hero-table hero-pair-table">
+        <table class="hero-table hero-pair-table" data-pinned-header>
           <thead>
             <tr>
               <th scope="col">{{ short(stats.members[0].player) }}</th>
@@ -158,11 +150,11 @@
                 }}<small>{{ pct(row.share) }}</small>
               </td>
               <td>
-                {{ uiText('synergyRecord', { wins: row.wins, losses: row.games - row.wins })
-                }}<small v-if="row.games < minimum">{{ uiText('synergyHeroSmallSample') }}</small>
+                {{ uiText('synergyRecord', { wins: row.wins, losses: row.games - row.wins }) }}
               </td>
               <td>
-                {{ pct(row.winRate) }}<small>{{ interval(row) }}</small>
+                <span :class="rateClass(row.winRate)">{{ pct(row.winRate) }}</span
+                ><small>{{ interval(row) }}</small>
               </td>
             </tr>
           </tbody>
@@ -183,10 +175,12 @@ import ChampionIcon from '@renderer-shared/components/widgets/ChampionIcon.vue'
 import PositionIcon from '@renderer-shared/components/icons/position-icons/PositionIcon.vue'
 import { useLeagueClientStore } from '@renderer-shared/shards/league-client/store'
 import { NPagination } from 'naive-ui'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { formatMetric } from './metric-defs'
 import type { SharedHeroStats, SharedHeroRow, SharedHeroPairRow } from './synergy-analysis'
+import { modernChampionEntries } from './modern-champion-resources'
 import { uiText } from './ui-text'
+import { winRateClass } from './visualization'
 const props = defineProps<{
   stats: SharedHeroStats
   minimum: number
@@ -196,13 +190,18 @@ const pages = ref([1, 1, 1]),
   lcs = useLeagueClientStore()
 const short = (s: string) => s.split('#')[0]
 const normalize = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
-const hero = (value: string) =>
-  Object.values(lcs.gameData.champions).find(
-    (c) => normalize(c.alias) === normalize(value) || normalize(c.name) === normalize(value)
-  )
+const modernChampions = computed(() =>
+  modernChampionEntries(lcs.gameData.champions).map(([, champion]) => champion)
+)
+const hero = (value: string) => {
+  const key = normalize(value)
+  return modernChampions.value.find((c) => normalize(c.alias) === key || normalize(c.name) === key)
+}
 const heroName = (value: string | null) =>
   value ? (hero(value)?.name ?? value) : uiText('synergyHeroUnavailable')
 const pct = (value: number) => formatMetric(value, 'pct')
+// 分路组合 colours win rates by the neutral band; 同队偏差 is never coloured (design-spec §3.2).
+const rateClass = (value: number) => (props.scope === 'role-pair' ? winRateClass(value) : '')
 const interval = (row: SharedHeroRow | SharedHeroPairRow) =>
   row.interval ? `${pct(row.interval.low)}–${pct(row.interval.high)}` : '—'
 const roleKeys = {
@@ -236,7 +235,7 @@ watch(
 .synergy-heroes {
   min-width: 0;
   border-top: 1px solid var(--ma-grid-strong);
-  padding-top: 16px;
+  padding-top: 12px;
 }
 .hero-heading {
   display: flex;
@@ -251,8 +250,6 @@ watch(
   max-width: 100%;
   overflow-wrap: anywhere;
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
 }
 .hero-heading p {
   min-width: 0;
@@ -263,16 +260,25 @@ watch(
   line-height: 1.6;
   margin: 0;
 }
+/* The tables take their content width (champion, usage, record, rate: about 640; the pair table
+   about 860) and leave the rest empty on their right; the two member tables sit 48 apart
+   (design-spec §5 数据表). */
+.synergy-heroes {
+  --hero-table-width: 640px;
+  --hero-pair-table-width: 860px;
+}
 .hero-member-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 24px;
+  grid-template-columns: repeat(2, minmax(0, var(--hero-table-width)));
+  justify-content: start;
+  gap: 24px var(--ma-table-pair-gap);
 }
 .hero-table-wrap {
   min-width: 0;
   max-width: 100%;
-  /* Reserve one five-row page even on short/last pages; keep the footer outside scrolling. */
-  height: 340px;
+  /* Reserve one five-row page even on short/last pages (header 40 + 5 × 48 + a scrollbar);
+     keep the footer outside scrolling. */
+  height: 292px;
   overflow: auto;
   scrollbar-gutter: stable;
 }
@@ -281,9 +287,12 @@ watch(
   outline-offset: 2px;
 }
 .hero-table {
-  border-collapse: collapse;
+  /* The pinned header moves (useStickyTableHeader); cells must own their borders. */
+  border-collapse: separate;
+  border-spacing: 0;
   width: 100%;
   min-width: 470px;
+  max-width: var(--hero-table-width);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
@@ -294,19 +303,29 @@ watch(
   border-bottom: 1px solid var(--ma-grid);
   vertical-align: middle;
 }
+/* Pinned under the page tabs, or at the top of a box that scrolls the table, until it ends
+   (the owning view's useStickyTableHeader). */
 .hero-table thead th {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 1;
+  transform: translateY(var(--ma-table-header-offset, 0px));
   background: var(--la-color-bg-primary);
-  font-size: 13px;
-  color: var(--ma-muted);
-  font-weight: 500;
   border-bottom: 1px solid var(--ma-grid-strong);
 }
 .hero-table th:first-child,
 .hero-table tbody th {
   text-align: left;
+}
+/* Header 40, rows 48 (design-spec §3.4). */
+.hero-table thead th {
+  box-sizing: border-box;
+  height: 40px;
+  padding-block: 0;
+}
+.hero-table tbody > tr > * {
+  box-sizing: border-box;
+  height: 48px;
+  padding-block: 0;
 }
 .hero-table tbody th {
   font-weight: 400;
@@ -326,7 +345,6 @@ watch(
   min-width: 140px;
 }
 .hero-identity b {
-  font-weight: 500;
   overflow-wrap: anywhere;
 }
 .hero-table .hero-role-counts {
@@ -344,10 +362,10 @@ watch(
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
+  width: var(--ma-lane-icon-size);
+  height: var(--ma-lane-icon-size);
   flex: none;
-  font-size: 14px;
+  font-size: var(--ma-lane-icon-size);
   line-height: 1;
 }
 .hero-role-icon :deep(svg) {
@@ -355,8 +373,8 @@ watch(
 }
 .hero-identity :deep(.champion-icon-container),
 .hero-missing {
-  width: 28px;
-  height: 28px;
+  width: var(--ma-champion-size-row);
+  height: var(--ma-champion-size-row);
   flex: none;
 }
 .hero-missing {
@@ -371,6 +389,7 @@ watch(
 }
 .hero-pair-table {
   min-width: 680px;
+  max-width: var(--hero-pair-table-width);
 }
 .hero-pair-table thead th:nth-child(2) {
   text-align: left;

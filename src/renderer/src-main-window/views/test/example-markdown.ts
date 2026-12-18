@@ -266,3 +266,41 @@ $$
 但只要推开那扇旧活动室的门，
 就会听见熟悉的声音、笑声，和“下一次企划”的开场白。
 `
+
+export const ENGLISH_MARKDOWN = `# Nanamori Amusement Club
+
+> Where every plan starts with tea and ends with a surprise.
+
+## This week's schedule
+
+| Day | Activity | Host |
+| --- | --- | --- |
+| Monday | Board games | Kyoko |
+| Wednesday | Tea and snacks | Yui |
+| Friday | Make a new poster | Akari |
+
+- [x] Find the clubroom.
+- [x] Bring **extra snacks**.
+- [ ] Decide what counts as a *serious* activity.[^plan]
+
+1. Set out cups.
+   - Check the cupboard first.
+2. Invite the student council.
+
+Use \`tea + snacks\` as a starting point. ~~The agenda is final.~~
+
+\`\`\`json
+{"club":"Amusement Club","members":["Akari","Kyoko","Yui","Chinatsu"]}
+\`\`\`
+
+---
+
+<details>
+<summary>Clubroom notes</summary>
+
+Try the [example link](https://example.com/nanamori) or test a formula: $a^2 + b^2 = c^2$.
+
+</details>
+
+[^plan]: Once the snacks arrive, all plans are subject to change.
+`

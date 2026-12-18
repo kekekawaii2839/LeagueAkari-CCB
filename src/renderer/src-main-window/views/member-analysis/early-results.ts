@@ -3,11 +3,11 @@ import type { MemberAnalysisGame } from '@shared/shards/member-analysis'
 import { aggregateEarlyBuckets, earlyGoldDiff } from './analytics'
 
 export type EarlyGroup = 'all' | 'behind' | 'neutral' | 'ahead'
-export const earlyGroups: { key: EarlyGroup; label: string; boundary: string }[] = [
-  { key: 'all', label: '全部', boundary: '' },
-  { key: 'behind', label: '落后', boundary: '< −500' },
-  { key: 'neutral', label: '接近持平', boundary: '−500 ≤ 差值 < +500' },
-  { key: 'ahead', label: '领先', boundary: '≥ +500' }
+export const earlyGroups: { key: EarlyGroup; label: string }[] = [
+  { key: 'all', label: '全部' },
+  { key: 'behind', label: '落后' },
+  { key: 'neutral', label: '接近持平' },
+  { key: 'ahead', label: '领先' }
 ]
 export const earlyGroupMatches = (diff: number, group: EarlyGroup) =>
   group === 'all' ||
@@ -24,5 +24,10 @@ export const earlyBucketMatches = (
 ) => aggregateEarlyBuckets([row]).some((bucket) => bucket.label === label && bucket.games > 0)
 
 // Only clarify existing inclusive/exclusive boundaries; the calculation and stored labels stay unchanged.
-export const earlyBucketLabel = (label: string) =>
-  label.includes(' ~ ') ? label.replace(' ~ ', ' ≤ 差值 < ') : label
+export function earlyBucketLabel(
+  label: string,
+  formatRange = (min: string, max: string) => `${min} ≤ 差值 < ${max}`
+) {
+  const [min, max] = label.split(' ~ ')
+  return max === undefined ? label : formatRange(min, max)
+}

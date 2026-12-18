@@ -266,7 +266,7 @@ test('identity and rank explanations open by focus or click and close by Escape,
       .join(' ')
     expect(detailText).toContain('灵活组排：黄金 II · 0 LP')
     expect(detailText).toContain('单双排：白银 II · 9 LP')
-    expect(detailText).toContain('local-game-player-rank-snapshot')
+    expect(detailText).not.toContain('local-game-player-rank-snapshot')
     active.value = false
     await nextTick()
     expect(tooltipCount()).toBe(0)

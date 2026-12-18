@@ -38,8 +38,11 @@ import {
   Trophy20Regular
 } from '@vicons/fluent'
 import { NIcon } from 'naive-ui'
-import { type DropdownMixedOption } from 'naive-ui/es/dropdown/src/interface'
-import { type Component } from 'vue'
+import {
+  type DropdownMenuProps,
+  type DropdownMixedOption
+} from 'naive-ui/es/dropdown/src/interface'
+import { type Component, type InjectionKey, inject, provide } from 'vue'
 
 import AndOr from './combinator-components/AndOr.vue'
 import AnyOrEvery from './combinator-components/AnyOrEvery.vue'
@@ -575,6 +578,43 @@ export const createCombinatorNode = (key: string, parentId: string): CombinatorN
   }
 
   return factory(parentId)
+}
+
+type EditorRegistry = {
+  component?: typeof getCombinatorComponent
+  create?: typeof createCombinatorNode
+  playerSelector?: Component
+  publishedPositions?: boolean
+  dropdownProps?: { scrollable?: boolean; menuProps?: DropdownMenuProps }
+  options?: (
+    scope: string,
+    t: (key: string) => string,
+    nativeOptions: DropdownMixedOption[]
+  ) => DropdownMixedOption[]
+}
+
+const editorRegistryKey: InjectionKey<EditorRegistry> = Symbol('MatchHistoryEditorRegistry')
+
+/** Share the native tree editor without making another data source use its predicates. */
+export function provideCombinatorEditorRegistry(registry: EditorRegistry) {
+  provide(editorRegistryKey, registry)
+}
+
+export function useCombinatorEditorRegistry() {
+  const registry = inject(editorRegistryKey, null)
+  return {
+    playerSelector: registry?.playerSelector,
+    publishedPositions: registry?.publishedPositions === true,
+    dropdownProps: registry?.dropdownProps,
+    getCombinatorComponent: (key: string) =>
+      registry?.component?.(key) ?? getCombinatorComponent(key),
+    createCombinatorNode: (key: string, parentId: string) =>
+      registry?.create?.(key, parentId) ?? createCombinatorNode(key, parentId),
+    createCombinatorDropdownOptions: (scope: string, t: (key: string) => string) => {
+      const nativeOptions = createCombinatorDropdownOptions(scope, t)
+      return registry?.options?.(scope, t, nativeOptions) ?? nativeOptions
+    }
+  }
 }
 
 const getDropdownCombinators = (scope: string) => {

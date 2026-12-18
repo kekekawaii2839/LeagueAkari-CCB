@@ -49,6 +49,44 @@ test('additive team observations preserve legacy absence, known zero, unknown ba
   ).toBe(false)
 })
 
+test('team objective ownership is additive and stands without a jungle record', () => {
+  const legacy = anonymousLegacyPayload.games[0]
+  const published = {
+    totalKills: 30,
+    firstDragonTime: 600,
+    firstTowerTime: 630,
+    dragons: 2,
+    barons: 0,
+    dragonSouls: 0,
+    elderDragons: 0,
+    goldDiffEnd: 1500
+  }
+  // Results published before the worker derived them stay readable, with the keys absent.
+  const old = MemberAnalysisGameSchema.parse({ ...legacy, teamMetrics: published })
+  expect(old.teamMetrics).not.toHaveProperty('voidgrubs')
+  // A game whose jungle was not a configured member still carries the team's own values.
+  const owned = { firstDragon: true, voidgrubs: 3, heralds: 1 }
+  const current = MemberAnalysisGameSchema.parse({
+    ...legacy,
+    jungle: null,
+    teamMetrics: { ...published, ...owned }
+  })
+  expect(current.jungle).toBeNull()
+  expect(current.teamMetrics).toMatchObject(owned)
+  const unknown = { firstDragon: null, voidgrubs: null, heralds: null }
+  expect(
+    MemberAnalysisGameSchema.parse({ ...legacy, teamMetrics: { ...published, ...unknown } })
+      .teamMetrics
+  ).toMatchObject(unknown)
+  for (const invalid of [{ voidgrubs: -1 }, { heralds: 0.5 }, { firstDragon: 1 }])
+    expect(
+      MemberAnalysisGameSchema.safeParse({
+        ...legacy,
+        teamMetrics: { ...published, ...owned, ...invalid }
+      }).success
+    ).toBe(false)
+})
+
 const anonymousLegacyPayload = {
   meta: {
     generatedAt: '2026-01-01T00:00:00.000Z',

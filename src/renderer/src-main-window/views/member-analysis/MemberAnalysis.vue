@@ -3,7 +3,8 @@
     ref="pageRoot"
     class="member-analysis-page"
     :class="{
-      'tier-fixed-frame': activeSection === 'champion-tier' && store.viewState === 'ready'
+      'tier-fixed-frame': activeSection === 'champion-tier' && store.viewState === 'ready',
+      'has-refresh-feedback': Boolean(refreshFeedback)
     }"
     :data-active-section="activeSection"
     aria-labelledby="member-analysis-title"
@@ -12,11 +13,8 @@
       :generated-at="store.overview?.generatedAt ?? null"
       :loading="store.loading || jobRunning"
       :refresh-reason="refreshReason"
-      :refresh-disabled="
-        !store.settings?.enabled ||
-        store.settings.members.length < 5 ||
-        !store.capabilities?.workerAvailable
-      "
+      :refresh-disabled="refreshUnavailable"
+      :sample-composition="sampleComposition"
       @refresh="memberAnalysis.startRefresh"
       @settings="openSettings"
     >
@@ -24,18 +22,19 @@
         <MemberAnalysisFilters
           v-if="store.settings?.enabled"
           :disabled="activeSection === 'prediction' || independentRouteSelected"
-          :promote-patch="activeSection === 'champion-tier'"
+          :scroll-folded="headerFoldedByScroll"
           embedded
+          @composition="sampleComposition = $event"
         />
       </template>
     </MemberAnalysisHeader>
 
-    <div ref="pageScrollOwner" class="member-analysis-scroll" @scroll="rememberPageScroll">
+    <div ref="pageScrollOwner" class="member-analysis-scroll" @scroll="onPageScroll">
       <nav
         v-if="renderAnalysisTabs"
         ref="navigationRoot"
         class="member-analysis-navigation"
-        aria-label="五排分析导航"
+        :aria-label="uiText('shellNavLabel')"
         @click.capture="primaryMotion.capture"
       >
         <NTabs
@@ -43,10 +42,10 @@
           :value="activeGroup"
           type="line"
           @update:value="selectAnalysisGroup"
-          aria-label="分析分类"
+          :aria-label="uiText('shellGroupsLabel')"
         >
           <NTab v-for="group in analysisGroups" :key="group.key" :name="group.key">{{
-            group.label
+            uiText(group.labelKey)
           }}</NTab>
         </NTabs>
         <NTabs
@@ -55,7 +54,7 @@
           :value="activeSection"
           type="line"
           @update:value="selectSecondarySection"
-          aria-label="分析页面"
+          :aria-label="uiText('shellPagesLabel')"
         >
           <NTab
             v-for="section in secondarySections"
@@ -66,16 +65,15 @@
           />
         </NTabs>
       </nav>
-      <p
-        v-if="
-          !independentRouteSelected &&
-          (hasLegacyUnknownMetrics || (store.overview && !audit && store.overview.gameCount > 0))
-        "
+      <MemberAnalysisAlert
+        v-if="needsRefreshNotice"
         class="member-analysis-notice"
-        role="status"
-      >
-        {{ uiText(hasLegacyUnknownMetrics ? 'legacyUnknownMetrics' : 'oldData') }}
-      </p>
+        type="neutral"
+        :title="uiText('dataNeedsRefresh')"
+        :retry-label="uiText('shellRefresh')"
+        :retry-disabled="refreshUnavailable"
+        @retry="memberAnalysis.startRefresh()"
+      />
 
       <div v-if="store.job && jobRunning" class="member-analysis-job">
         <NProgress
@@ -84,90 +82,81 @@
           :show-indicator="false"
         />
         <span>{{ jobProgressLabel }}</span>
-        <NButton size="tiny" @click="memberAnalysis.cancelRefresh">取消</NButton>
+        <NButton size="small" @click="memberAnalysis.cancelRefresh">{{
+          uiText('shellCancel')
+        }}</NButton>
       </div>
 
-      <NAlert
-        v-if="store.job?.status === 'failed' && !hasPublishedOverview"
+      <MemberAnalysisAlert
+        v-if="refreshFeedback"
         class="member-analysis-audit"
-        type="error"
-        :title="uiText('jobRefreshFailed')"
-      >
-        {{ friendlyJobError }}
-      </NAlert>
+        :type="refreshFeedback.type"
+        :title="refreshFeedback.title"
+        :detail="refreshFeedback.detail || undefined"
+        :retry-disabled="refreshFeedback.retry === 'refresh' && refreshUnavailable"
+        :on-retry="refreshFeedback.retry ? retryFeedback : undefined"
+      />
 
       <div class="member-analysis-content">
-        <p
-          v-if="hasPublishedOverview && store.loading"
-          class="member-analysis-notice"
-          role="status"
-        >
-          {{ uiText('overviewReloading') }}
-        </p>
         <template v-if="!independentPageSelected">
-          <div v-if="store.viewState === 'loading'" class="member-analysis-centered">
-            <NSpin size="large" description="正在初始化五排分析" />
-          </div>
+          <MemberAnalysisLoading v-if="store.viewState === 'loading'" page />
 
-          <NResult
+          <MemberAnalysisEmpty
             v-else-if="store.viewState === 'feature-disabled'"
-            status="info"
-            title="五排分析已关闭"
-            description="在设置中重新启用后，才能更新和查看五排分析。"
-          >
-            <template #footer>
-              <NButton type="primary" @click="openSettings()">打开设置</NButton>
-            </template>
-          </NResult>
-
-          <NResult
-            v-else-if="store.viewState === 'first-run'"
-            status="info"
-            title="尚未生成分析数据"
-            :description="uiText('firstRunHelp')"
-          >
-            <template #footer>
-              <NButton type="primary" @click="openSettings('members')">配置成员</NButton>
-            </template>
-          </NResult>
-
-          <NEmpty
-            v-else-if="store.viewState === 'empty'"
-            description="当前筛选范围内没有可显示的对局"
+            :text="uiText('shellDisabledTitle')"
+            :action="uiText('openSettings')"
+            @action="openSettings()"
           />
 
-          <NAlert v-else-if="store.viewState === 'error'" type="error" title="五排分析暂时不可用">
-            {{ unavailableMessage }}
-            <NButton secondary @click="memberAnalysis.reload()">{{ uiText('retry') }}</NButton>
-          </NAlert>
+          <MemberAnalysisEmpty
+            v-else-if="store.viewState === 'first-run' && !membersConfigured"
+            :text="uiText('shellFirstRun')"
+            :action="uiText('configureMembers')"
+            @action="openSettings('members')"
+          />
+
+          <MemberAnalysisEmpty
+            v-else-if="store.viewState === 'first-run'"
+            :text="uiText('dataNeedsRefresh')"
+            :action="uiText('shellRefresh')"
+            :action-disabled="refreshUnavailable || jobRunning"
+            @action="memberAnalysis.startRefresh()"
+          />
+
+          <MemberAnalysisEmpty
+            v-else-if="store.viewState === 'empty'"
+            :text="uiText('shellEmpty')"
+          />
+
+          <MemberAnalysisAlert
+            v-else-if="store.viewState === 'error'"
+            :title="uiText('errorUnavailable')"
+            :detail="failureCause || undefined"
+            @retry="memberAnalysis.reload()"
+          />
         </template>
 
-        <NEmpty
+        <MemberAnalysisEmpty
           v-if="lpPageSelected && store.settings?.experimentalLpTrendEnabled !== true"
-          :description="uiText('lpTrendClosed')"
-        >
-          <template #extra
-            ><NButton secondary @click="openSettings()">{{
-              uiText('openSettings')
-            }}</NButton></template
-          >
-        </NEmpty>
+          :text="uiText('lpTrendClosed')"
+          :action="uiText('openSettings')"
+          @action="openSettings()"
+        />
 
-        <NEmpty
+        <MemberAnalysisEmpty
           v-if="versionPageSelected && store.settings?.experimentalVersionTrendEnabled !== true"
-          :description="uiText('versionTrendClosed')"
-        >
-          <template #extra
-            ><NButton secondary @click="openSettings()">{{
-              uiText('openSettings')
-            }}</NButton></template
-          >
-        </NEmpty>
+          :text="uiText('versionTrendClosed')"
+          :action="uiText('openSettings')"
+          @action="openSettings()"
+        />
 
+        <!-- While the shell's own spinner fills the page, the (still empty) panels stay out of
+             the way instead of pushing the page into scrolling. -->
         <div
           v-if="renderAnalysisTabs"
           ref="primaryPanels"
           class="member-analysis-ready"
+          :class="{ 'is-waiting': !independentPageSelected && store.viewState === 'loading' }"
           @click.capture="primaryMotion.capture"
         >
           <NTabs
@@ -180,8 +169,7 @@
               v-for="section in sections"
               :key="section.key"
               :name="section.key"
-              :tab="section.label"
-              :style="section.key === 'champions' ? { paddingTop: '0' } : undefined"
+              :tab="uiText(section.labelKey)"
               display-directive="show:lazy"
             >
               <div
@@ -192,6 +180,16 @@
                 style="min-width: 0"
               >
                 <LpTrendView v-if="section.key === 'lp-trend'" :active="lpPageSelected" />
+                <MemberAnalysisEmpty
+                  v-else-if="
+                    (section.key === 'version-trend' || section.key === 'prediction') &&
+                    store.overview?.accountBindingsOutdated
+                  "
+                  :text="uiText('dataNeedsRefresh')"
+                  :action="uiText('shellRefresh')"
+                  :action-disabled="refreshUnavailable"
+                  @action="memberAnalysis.startRefresh"
+                />
                 <VersionTrendPanel
                   v-else-if="section.key === 'version-trend'"
                   :active="versionPageSelected"
@@ -200,12 +198,15 @@
                   <CombinationView
                     v-if="section.key === 'pairs'"
                     :view="combinationSection"
-                    :context-note="collectionStatus"
                     @update:view="activateCombination"
                   />
                   <MatchesView
                     v-else-if="section.key === 'matches'"
                     :active="primarySection === 'matches'"
+                  />
+                  <TeamfightPage
+                    v-else-if="section.key === 'teamfight'"
+                    :active="primarySection === 'teamfight'"
                   />
                   <WinPrediction
                     v-else-if="section.key === 'prediction'"
@@ -218,6 +219,10 @@
                   <ScatterView
                     v-else-if="section.key === 'scatter'"
                     :active="primarySection === 'scatter'"
+                  />
+                  <ConditionalMetricsView
+                    v-else-if="section.key === 'conditional-metrics'"
+                    :active="primarySection === 'conditional-metrics'"
                   />
                   <component v-else :is="section.component" />
                 </template>
@@ -233,18 +238,7 @@
 <script setup lang="ts">
 import { useInstance } from '@renderer-shared/shards'
 import { useMediaQuery } from '@vueuse/core'
-import {
-  NAlert,
-  NButton,
-  NEmpty,
-  NProgress,
-  NResult,
-  NSpin,
-  NTab,
-  NTabPane,
-  NTabs,
-  useMessage
-} from 'naive-ui'
+import { NButton, NProgress, NTab, NTabPane, NTabs, useMessage } from 'naive-ui'
 import {
   computed,
   nextTick,
@@ -258,6 +252,7 @@ import {
 import type { HTMLAttributes } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import { usePageFeatureIntro } from '@main-window/shards/feature-intro/usePageFeatureIntro'
 import { MemberAnalysisRenderer } from '@main-window/shards/member-analysis'
 import { useMemberAnalysisStore } from '@main-window/shards/member-analysis/store'
 import { selectMemberAnalysisSample } from './analytics'
@@ -265,8 +260,12 @@ import { useMemberAnalysisChampionMatch } from './useMemberAnalysisChampionMatch
 
 import MemberAnalysisFilters from './MemberAnalysisFilters.vue'
 import MemberAnalysisHeader from './MemberAnalysisHeader.vue'
+import MemberAnalysisAlert from './components/MemberAnalysisAlert.vue'
+import MemberAnalysisEmpty from './components/MemberAnalysisEmpty.vue'
+import MemberAnalysisLoading from './components/MemberAnalysisLoading.vue'
 import ChampionView from './ChampionView.vue'
 import TeamMetricsView from './TeamMetricsView.vue'
+import TeamfightPage from './teamfight/TeamfightPage.vue'
 import EarlyConversionView from './EarlyConversionView.vue'
 import JungleView from './JungleView.vue'
 import MatchesView from './MatchesView.vue'
@@ -274,6 +273,7 @@ import OpponentRanksView from './opponent-ranks/OpponentRanksView.vue'
 import MemberRoleView from './MemberRoleView.vue'
 import CombinationView from './CombinationView.vue'
 import ScatterView from './ScatterView.vue'
+import ConditionalMetricsView from './conditional-metrics/ConditionalMetricsView.vue'
 import { WinPrediction } from './prediction'
 import LpTrendView from './lp-trend/LpTrendView.vue'
 import VersionTrendPanel from './version-trend/VersionTrendPanel.vue'
@@ -284,37 +284,59 @@ import { observeTableScrollbarInsets } from './table-scrollbar-inset'
 import { uiText } from './ui-text'
 import { createPrimaryTabMotion } from './primary-tab-motion'
 import { observeNavigationScrollbarInset } from './navigation-scrollbar-inset'
-import BanStatisticsView from './BanStatisticsView.vue'
-import { analysisGroups, analysisGroupFor, analysisGroupDestination } from './analysis-navigation'
+import {
+  analysisGroups,
+  analysisGroupFor,
+  analysisGroupDestination,
+  resolveAnalysisSection
+} from './analysis-navigation'
 
 const allSections = [
-  { key: 'roles', label: '成员分路', description: '', component: MemberRoleView },
-  { key: 'champions', label: '英雄池', description: '', component: ChampionView },
-  { key: 'pairs', label: '分路组合', description: '', component: CombinationView },
-  { key: 'jungle', label: '打野分析', description: '', component: JungleView },
-  { key: 'team-metrics', label: '团队指标', description: '', component: TeamMetricsView },
-  { key: 'early', label: '前期与胜负', description: '', component: EarlyConversionView },
-  { key: 'scatter', label: '指标对比', description: '', component: ScatterView },
-  { key: 'prediction', label: '阵容胜率预测', description: '', component: WinPrediction },
+  { key: 'roles', labelKey: 'shellMemberRoles', description: '', component: MemberRoleView },
+  { key: 'champions', labelKey: 'shellChampionPools', description: '', component: ChampionView },
+  { key: 'pairs', labelKey: 'combinationRoles', description: '', component: CombinationView },
+  { key: 'jungle', labelKey: 'shellJungle', description: '', component: JungleView },
+  {
+    key: 'team-metrics',
+    labelKey: 'shellTeamMetrics',
+    description: '',
+    component: TeamMetricsView
+  },
+  { key: 'teamfight', labelKey: 'shellTeamfight', description: '', component: TeamfightPage },
+  { key: 'early', labelKey: 'shellEarlyOutcomes', description: '', component: EarlyConversionView },
+  { key: 'scatter', labelKey: 'shellMetricComparison', description: '', component: ScatterView },
+  {
+    key: 'conditional-metrics',
+    labelKey: 'conditionalTitle',
+    description: '',
+    component: ConditionalMetricsView
+  },
+  { key: 'prediction', labelKey: 'shellPrediction', description: '', component: WinPrediction },
   {
     key: 'version-trend',
-    label: uiText('versionTrendTab'),
+    labelKey: 'versionTrendTab',
     description: '',
     component: VersionTrendPanel
   },
-  { key: 'lp-trend', label: uiText('lpTrendTab'), description: '', component: LpTrendView },
+  { key: 'lp-trend', labelKey: 'lpTrendTab', description: '', component: LpTrendView },
   {
     key: 'opponent-ranks',
-    label: uiText('rankTabTitle'),
+    labelKey: 'rankTabTitle',
     description: '',
     component: OpponentRanksView
   },
-  { key: 'champion-tier', label: '英雄 Tier', description: '', component: ChampionTierView },
-  { key: 'matches', label: '对局列表', description: '', component: MatchesView },
-  { key: 'bans', label: '禁用统计', description: '', component: BanStatisticsView }
+  {
+    key: 'champion-tier',
+    labelKey: 'shellChampionTiers',
+    description: '',
+    component: ChampionTierView
+  },
+  { key: 'matches', labelKey: 'shellMatches', description: '', component: MatchesView }
 ] as const
 
 const store = useMemberAnalysisStore()
+// Reported by the filter bar; shown in the header's data information popover.
+const sampleComposition = ref<string | null>(null)
 const { matchChampion } = useMemberAnalysisChampionMatch()
 const message = useMessage()
 const availableSections = computed(() =>
@@ -328,7 +350,7 @@ const availableSections = computed(() =>
 const memberAnalysis = useInstance(MemberAnalysisRenderer)
 const route = useRoute()
 const router = useRouter()
-const requestedSection = String(route.params.section ?? '')
+const requestedSection = resolveAnalysisSection(String(route.params.section ?? ''))
 const isKnownSection = (section: string) =>
   section === 'synergy' ||
   section === 'lp-trend' ||
@@ -345,9 +367,9 @@ const availableRouteSections = computed(() => [
 const secondarySections = computed(() => {
   const group = analysisGroups.find((group) => group.key === activeGroup.value)!
   return (group.sections as readonly string[]).flatMap((key) => {
-    if (key === 'synergy') return [{ key, label: '成员同队偏差' }]
+    if (key === 'synergy') return [{ key, label: uiText('shellSynergy') }]
     const section = availableSections.value.find((section) => section.key === key)
-    return section ? [{ key: section.key as string, label: section.label }] : []
+    return section ? [{ key: section.key as string, label: uiText(section.labelKey) }] : []
   })
 })
 const rememberedGroupSections = new Map<string, string>()
@@ -428,7 +450,7 @@ watch(
   (navigation, _previous, onCleanup) => {
     const owner = pageScrollOwner.value
     if (!navigation || !owner || typeof ResizeObserver === 'undefined') return
-    onCleanup(observeNavigationScrollbarInset(owner, navigation))
+    onCleanup(observeNavigationScrollbarInset(owner, navigation, { anchoredAtTop: true }))
   },
   { flush: 'post' }
 )
@@ -450,16 +472,56 @@ function cancelPageScrollRestore() {
   restoreScrollAnchoring = null
   restoringPageScroll = false
 }
-function rememberPageScroll() {
-  if (!restoringPageScroll && pageScrollOwner.value)
-    pageScrollPositions.set(activeSection.value, pageScrollOwner.value.scrollTop)
+function rememberPageScroll(section = activeSection.value) {
+  const owner = pageScrollOwner.value
+  if (restoringPageScroll || !owner) return
+  pageScrollPositions.set(section, owner.scrollTop)
+}
+// Design-spec §5 吸顶区: once the page scrolls down, the header filters fold into chips; back at the
+// top they unfold. Hysteresis: fold only after scrolling past the header's own height, unfold only
+// within 4px of the top. Folding shortens the header above this scroll owner, so the scroll position
+// is reduced by the same amount and the content does not jump; the fold threshold keeps that
+// adjusted position away from the top, so it cannot unfold again by itself.
+const headerFoldedByScroll = ref(false)
+let headerFoldAdjusting = false
+function onPageScroll() {
+  rememberPageScroll()
+  updateHeaderFold()
+}
+function updateHeaderFold() {
+  const owner = pageScrollOwner.value
+  if (!owner || headerFoldAdjusting) return
+  if (headerFoldedByScroll.value) {
+    if (owner.scrollTop <= 4) headerFoldedByScroll.value = false
+    return
+  }
+  const root = pageRoot.value
+  const header =
+    typeof root?.querySelector === 'function'
+      ? root.querySelector<HTMLElement>('.member-analysis-header')
+      : null
+  const before = header?.offsetHeight ?? 0
+  if (owner.scrollTop <= before + 16) return
+  headerFoldedByScroll.value = true
+  void nextTick(() => {
+    const delta = before - (header?.offsetHeight ?? before)
+    if (delta <= 0) return
+    headerFoldAdjusting = true
+    owner.scrollTop = Math.max(0, owner.scrollTop - delta)
+    const release = () => {
+      headerFoldAdjusting = false
+      rememberPageScroll()
+    }
+    if (typeof requestAnimationFrame === 'undefined') release()
+    else requestAnimationFrame(() => requestAnimationFrame(release))
+  })
 }
 watch(
   activeSection,
   async (section, previous) => {
     const owner = pageScrollOwner.value
     if (!owner) return
-    if (!restoringPageScroll) pageScrollPositions.set(previous, owner.scrollTop)
+    rememberPageScroll(previous)
     cancelPageScrollRestore()
     restoringPageScroll = true
     const transition = scrollTransition
@@ -478,6 +540,7 @@ watch(
     scheduleScrollFrame(() => {
       scrollRestoreFrame = 0
       if (transition !== scrollTransition) return
+      owner.scrollLeft = 0
       if (!(section === 'matches' && store.matchNavigation))
         owner.scrollTop = pageScrollPositions.get(section) ?? 0
       // Keep intermediate programmatic scroll events out of the memory map
@@ -509,6 +572,16 @@ const renderAnalysisTabs = computed(
     (store.settings?.enabled === true &&
       (store.settings.experimentalLpTrendEnabled === true ||
         store.settings.experimentalVersionTrendEnabled === true))
+)
+// 功能介绍: each sub-page's card, the first time it is shown with data (design-spec §8).
+usePageFeatureIntro(
+  () => activeSection.value,
+  () =>
+    store.viewState === 'ready' &&
+    !(
+      (activeSection.value === 'version-trend' || activeSection.value === 'prediction') &&
+      store.overview?.accountBindingsOutdated
+    )
 )
 const reducedTabMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
 const primaryMotion = createPrimaryTabMotion({
@@ -564,7 +637,7 @@ watch(activeSection, (section) => {
 watch(
   [
     () => store.overview,
-    () => JSON.stringify([store.filters, store.sampleSize, store.analysisSide])
+    () => JSON.stringify([store.effectiveFilters, store.sampleSize, store.analysisSide])
   ],
   () => {
     if (!store.matchNavigation) return
@@ -572,7 +645,7 @@ watch(
     const overviewGames = store.overview?.games ?? []
     const sample = selectMemberAnalysisSample(
       overviewGames,
-      store.filters,
+      store.effectiveFilters,
       store.analysisSide,
       store.sampleSize,
       matchChampion
@@ -583,7 +656,7 @@ watch(
     )
       return
     store.cancelMatchNavigation()
-    store.matchNavigationFeedback = uiText('matchNavigationScopeChanged')
+    store.matchNavigationFeedback = 'matchNavigationScopeChanged'
   },
   { flush: 'sync' }
 )
@@ -597,32 +670,35 @@ const jobRunning = computed(() =>
   store.job ? !['completed', 'failed', 'cancelled'].includes(store.job.status) : false
 )
 const jobProgressLabel = computed(() => {
-  if (store.job?.status === 'collecting' && store.job.message.startsWith('opponent-ranks '))
-    return '正在获取对手当前段位'
+  if (
+    (store.job?.status === 'collecting' || store.job?.status === 'analyzing') &&
+    store.job.message.startsWith('opponent-ranks ')
+  )
+    return uiText('shellGettingOpponentRanks')
   const labels = {
-    starting: '正在准备刷新',
-    collecting: '正在读取对局历史',
-    indexing: '正在整理本地数据',
-    analyzing: '正在生成分析结果',
-    publishing: '正在保存分析结果',
-    completed: '刷新完成',
-    failed: '刷新失败',
-    cancelled: '刷新已取消',
-    idle: '等待刷新'
+    starting: 'shellJobStarting',
+    collecting: 'shellJobCollecting',
+    indexing: 'shellJobIndexing',
+    analyzing: 'shellJobAnalyzing',
+    publishing: 'shellJobPublishing',
+    completed: 'shellJobCompleted',
+    failed: 'shellJobFailed',
+    cancelled: 'shellJobCancelled',
+    idle: 'shellJobIdle'
   } as const
-  return store.job ? labels[store.job.status] : ''
+  return store.job ? uiText(labels[store.job.status]) : ''
 })
 const refreshReason = computed(() => {
   if (store.loading || jobRunning.value) return null
   if (!store.settings?.enabled)
-    return { kind: 'closed' as const, text: uiText('refreshDisabledClosed') }
+    return { kind: 'closed' as const, text: uiText('shellDisabledTitle') }
   if (store.settings.members.length < 5)
     return {
       kind: 'members' as const,
       text: uiText('refreshDisabledMembers', { count: store.settings.members.length })
     }
   if (!store.capabilities?.workerAvailable)
-    return { kind: 'service' as const, text: uiText('refreshDisabledService') }
+    return { kind: 'service' as const, text: uiText('errorAnalysisUnavailable') }
   return null
 })
 function openSettings(section: 'collection' | 'members' | null = null) {
@@ -633,40 +709,34 @@ const audit = computed(() => store.overview?.collectionAudit ?? null)
 const hasLegacyUnknownMetrics = computed(
   () => store.overview?.games.some((game) => game.metricSemantics === 'legacy-unknown') ?? false
 )
+const refreshUnavailable = computed(
+  () =>
+    !store.settings?.enabled ||
+    store.settings.members.length < 5 ||
+    !store.capabilities?.workerAvailable
+)
+// First use: without five members the page asks to configure them; with them, to refresh.
+const membersConfigured = computed(() => (store.settings?.members.length ?? 0) >= 5)
+// Legacy metrics, an old collection audit, changed account bindings and a missing same-team
+// scope all need the same action, so they share one notice.
+const needsRefreshNotice = computed(() => {
+  const overview = store.overview
+  // A disabled feature shows only 「组排分析已关闭 ［打开设置］」 (spec 4.6).
+  if (!overview || !store.settings?.enabled) return false
+  if (
+    !independentRouteSelected.value &&
+    (hasLegacyUnknownMetrics.value || (!audit.value && overview.gameCount > 0))
+  )
+    return true
+  if (refreshFeedback.value) return false
+  if (activeSection.value === 'prediction') return false
+  if (!independentRouteSelected.value && overview.accountBindingsOutdated) return true
+  return !lpRouteSelected.value && !overview.firstRun && !audit.value?.sameTeamScopeVersion
+})
 const hasPublishedOverview = computed(
   () => store.viewState === 'ready' || store.viewState === 'empty'
 )
-// Epochs distinguish a new attempt from repeated delivery of the same failure.
-const jobFailureEpoch = ref(0)
-watch(
-  [() => store.job?.jobId, () => store.job?.status],
-  ([id, status], previous) => {
-    if (status === 'failed' && (previous?.[1] !== 'failed' || id !== previous?.[0]))
-      jobFailureEpoch.value++
-  },
-  { flush: 'sync' }
-)
-const errorFailureEpoch = ref(0)
-watch(
-  () => store.error,
-  (error) => {
-    if (error) errorFailureEpoch.value++
-  },
-  { flush: 'sync' }
-)
-watch([jobFailureEpoch, errorFailureEpoch], ([jobEpoch, errorEpoch], previous) => {
-  if (jobEpoch !== previous[0] && store.job?.status === 'failed') {
-    message.error(`${uiText('jobRefreshFailed')}。${friendlyJobError.value}`, {
-      closable: true,
-      duration: 6000
-    })
-  } else if (errorEpoch !== previous[1] && store.error && hasPublishedOverview.value) {
-    message.error(`${uiText('overviewReloadFailed')}。${unavailableMessage.value}`, {
-      closable: true,
-      duration: 6000
-    })
-  }
-})
+// Failures stay in the in-page bar with its retry action; no transient notification.
 watch(
   () => store.overview,
   (overview, previous) => {
@@ -685,18 +755,10 @@ watch(
     }
   }
 )
-const collectionStatus = computed(() => {
-  if (!audit.value) return ''
-  const labels = {
-    'target-reached': '已达到目标样本',
-    'source-exhausted': '历史记录已读完',
-    'safety-limit': '已达到扫描上限'
-  } as const
-  return labels[audit.value.collectionStopReason]
-})
-const unavailableMessage = computed(() => {
+// The short cause behind a read failure; a generic failure has none (spec 4.6).
+const failureCause = computed(() => {
   const keys = {
-    FEATURE_DISABLED: 'errorDisabled',
+    FEATURE_DISABLED: 'shellDisabledTitle',
     NOT_INITIALIZED: 'errorInitializing',
     INVALID_ARGUMENT: 'errorSettings',
     WORKER_UNAVAILABLE: 'errorAnalysisUnavailable',
@@ -704,17 +766,18 @@ const unavailableMessage = computed(() => {
     JOB_ALREADY_RUNNING: 'errorJobRunning',
     JOB_NOT_FOUND: 'errorJobMissing',
     CANCELLED: 'errorCancelled',
-    INTERNAL_ERROR: 'errorUnavailable'
+    INTERNAL_ERROR: null
   } as const
-  return uiText(keys[store.error?.code ?? 'INTERNAL_ERROR'])
+  const key = store.error ? keys[store.error.code] : null
+  return key ? uiText(key) : ''
 })
 const friendlyJobError = computed(() => {
   const diagnostic = store.job?.error?.diagnostic
   const diagnosticKeys = {
     'collection-failed': 'jobDiagnosticCollectionFailed',
     'worker-failed': 'jobDiagnosticWorkerFailed',
-    'identity-worker-unavailable': 'jobDiagnosticIdentityWorkerUnavailable',
-    'identity-worker-failed': 'jobDiagnosticIdentityWorkerFailed',
+    'identity-worker-unavailable': 'jobDiagnosticWorkerFailed',
+    'identity-worker-failed': 'jobDiagnosticWorkerFailed',
     'identity-verification-failed': 'jobDiagnosticIdentityVerificationFailed',
     'publication-failed': 'jobDiagnosticPublicationFailed'
   } as const
@@ -725,13 +788,44 @@ const friendlyJobError = computed(() => {
     const unresolved = Number(
       /failed to resolve (\d+)/i.exec(store.job?.error?.message ?? '')?.[1] ?? 0
     )
-    return unresolved && unresolved > 0
-      ? `${unresolved} 名成员身份无法解析，请确认客户端已登录，并检查服务器与 Riot ID。`
-      : '刷新未能完成，请检查成员、服务器和网络状态后重试。'
+    if (unresolved > 0) return uiText('shellResolveCount', { count: unresolved })
   }
-  if (code === 'CANCELLED') return '刷新已取消，现有数据没有变化。'
-  return '刷新未能完成，请稍后重试；现有数据没有变化。'
+  if (code === 'CANCELLED') return uiText('errorCancelled')
+  // A generic failure shows only the title and the retry action.
+  return ''
 })
+
+// Keep a failed refresh or reload visible in the page until the next attempt (spec 4.6).
+const refreshFeedback = computed(() => {
+  if (!store.settings?.enabled || store.loading || jobRunning.value) return null
+  const overview = store.overview
+  const waitingForNewPublication = Boolean(
+    overview &&
+    !overview.firstRun &&
+    (overview.accountBindingsOutdated || !audit.value?.sameTeamScopeVersion)
+  )
+  if (store.error && (hasPublishedOverview.value || waitingForNewPublication))
+    return {
+      type: 'error' as const,
+      title: uiText('errorUnavailable'),
+      detail: failureCause.value,
+      retry: 'reload' as const
+    }
+  if (store.job?.status === 'failed')
+    return {
+      type: 'error' as const,
+      title: uiText('jobRefreshFailed'),
+      detail: friendlyJobError.value,
+      retry: 'refresh' as const
+    }
+  if (waitingForNewPublication && store.job?.status === 'cancelled')
+    return { type: 'neutral' as const, title: uiText('errorCancelled'), detail: '', retry: null }
+  return null
+})
+function retryFeedback() {
+  if (refreshFeedback.value?.retry === 'reload') void memberAnalysis.reload()
+  else void memberAnalysis.startRefresh()
+}
 
 watch(activeSection, (section) => {
   if (section === 'pairs' || section === 'synergy') combinationSection.value = section
@@ -747,7 +841,17 @@ watch(
   ([section]) => {
     // Wait for persisted settings before rejecting an opted-in prediction deep link.
     if (store.loading) return
-    const next = String(section ?? '')
+    const requested = String(section ?? '')
+    const next = resolveAnalysisSection(requested)
+    if (next !== requested) {
+      primaryMotion.cancel()
+      if (activeSection.value === next) {
+        void router.replace({ name: 'member-analysis', params: { section: next } })
+      } else {
+        activeSection.value = next
+      }
+      return
+    }
     if (next === 'prediction' && store.settings?.experimentalPredictionEnabled !== true) {
       primaryMotion.cancel()
       activeSection.value = 'roles'
@@ -860,18 +964,15 @@ watch(
 .member-analysis-scroll::-webkit-scrollbar-track:vertical {
   margin-top: var(--member-navigation-scrollbar-inset, 60px);
 }
+/* The shared notice bar in its neutral tone (design-spec §5 提示条).
+   16 below the sub-tab line; the page content follows 16 below it (pane padding). */
 .member-analysis-notice {
-  margin: 8px 20px;
-  padding: 8px 12px;
-  border-left: 3px solid var(--ma-series-3);
-  background: var(--ma-grid);
-  color: var(--la-color-text-primary);
-  font-size: 12px;
+  margin: 16px 24px 0;
 }
 .member-analysis-content {
   min-width: 0;
   flex: 1;
-  padding: 0 20px 24px;
+  padding: 0 24px 24px;
 }
 
 .member-analysis-job {
@@ -885,7 +986,11 @@ watch(
 }
 
 .member-analysis-audit {
-  margin: 10px 24px 0;
+  margin: 16px 24px 0;
+}
+/* The reloading notice sits inside the content's own 24px sides. */
+.member-analysis-content > .member-analysis-notice {
+  margin-inline: 0;
 }
 
 .member-analysis-context {
@@ -904,23 +1009,19 @@ watch(
   font-weight: 500;
 }
 
-.member-analysis-content > :deep(.n-result),
-.member-analysis-content > :deep(.n-empty),
-.member-analysis-content > :deep(.n-alert) {
-  max-width: 760px;
-  margin: 56px auto 0;
-}
-
-.member-analysis-centered {
-  display: grid;
-  min-height: 280px;
-  place-items: center;
+/* Page-level states sit where the content starts: 16 below the header or tabs (design-spec §3.4).
+   The shared state components carry no outer spacing of their own. */
+.member-analysis-content > :is(.ma-state-alert, .ma-state-empty, .ma-state-loading) {
+  margin-top: 16px;
 }
 
 .member-analysis-ready {
   min-width: 0;
   min-height: 360px;
   padding: 0;
+}
+.member-analysis-ready.is-waiting {
+  display: none;
 }
 
 .member-analysis-navigation {
@@ -929,7 +1030,7 @@ watch(
   z-index: 6;
   flex: none;
   min-width: 0;
-  padding: 0 20px;
+  padding: 0 24px;
   background: var(--la-color-bg-primary);
 }
 .member-analysis-navigation :deep(.n-tabs-nav) {
@@ -947,24 +1048,17 @@ watch(
 .member-analysis-ready > :deep(.analysis-pane-tabs > .n-tabs-nav) {
   display: none;
 }
+/* Design-spec §3.4: every sub-page starts 16 below the sub-tab line (or the notice under it);
+   views add no top padding of their own. */
+.member-analysis-ready > :deep(.analysis-pane-tabs > .n-tab-pane),
+.member-analysis-ready > :deep(.analysis-pane-tabs > .n-tabs-pane-wrapper > .n-tab-pane) {
+  padding-top: 16px;
+}
 
 /* Naive UI clips tab panes by default, which prevents view-local sticky controls
    from using member-analysis-content as their scroll container. */
 .member-analysis-ready :deep(.n-tabs-pane-wrapper) {
   overflow: visible;
-}
-
-@media (max-width: 760px) {
-  .member-analysis-content {
-    padding: 0 16px 16px;
-  }
-  .member-analysis-navigation {
-    padding: 0 16px;
-  }
-
-  .member-analysis-context {
-    padding: 8px 16px;
-  }
 }
 
 @media (max-height: 680px) {
@@ -976,15 +1070,11 @@ watch(
   .member-analysis-navigation :deep(.n-tabs-nav) {
     padding-top: 0;
   }
-  .member-analysis-content > :deep(.n-result),
-  .member-analysis-content > :deep(.n-empty),
-  .member-analysis-content > :deep(.n-alert) {
-    margin-top: 20px;
-  }
 }
 /* Tier keeps its version filter in the ordinary row. At narrow widths give
    those controls the full header width instead of stacking in the middle column. */
-@media (max-width: 1008px) {
+/* Short windows fold the header filters into chips (MemberAnalysisFilters), which fit beside the title. */
+@media (max-width: 1008px) and (min-height: 721px) {
   .tier-fixed-frame :deep(.member-analysis-header) {
     grid-template-columns: minmax(0, 1fr) auto;
   }
@@ -997,9 +1087,17 @@ watch(
     grid-row: 2;
   }
 }
+@media (max-height: 560px) {
+  /* A multiline diagnostic must not squeeze the results below their header. */
+  .tier-fixed-frame.has-refresh-feedback .member-analysis-scroll {
+    overflow-y: auto;
+  }
+  .tier-fixed-frame.has-refresh-feedback .member-analysis-content {
+    flex: 1 0 280px;
+  }
+}
 @media (max-width: 1008px) and (max-height: 560px) {
   .tier-fixed-frame :deep(.member-analysis-header) {
-    padding-block: 4px;
     row-gap: 4px;
   }
   .tier-fixed-frame .member-analysis-ready :deep(.n-tab-pane) {

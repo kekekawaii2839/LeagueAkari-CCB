@@ -13,6 +13,12 @@ describe('analysis navigation destinations', () => {
     expect(analysisGroupDestination('team', ['team-metrics', 'early'])).toBe('team-metrics')
     expect(analysisGroupDestination('team', ['team-metrics', 'early'], 'early')).toBe('early')
   })
+  test('finds the teamfight page in team analysis without changing the default destination', () => {
+    const available = ['team-metrics', 'teamfight', 'early']
+    expect(analysisGroupFor('teamfight')).toBe('team')
+    expect(analysisGroupDestination('team', available)).toBe('team-metrics')
+    expect(analysisGroupDestination('team', available, 'teamfight')).toBe('teamfight')
+  })
   test('removes patch notes from member groups and retains legacy leaf routes', () => {
     expect(analysisGroups.map((group) => group.key)).toEqual([
       'personal',

@@ -2,7 +2,8 @@ import type { QueueRank, RankValue } from '@shared/shards/member-analysis/oppone
 import { expect, test } from 'vitest'
 
 import {
-  observationAxisTimes,
+  collapseUnchangedRuns,
+  markerIndices,
   observationSeries,
   rankProgressCoordinate,
   rankProgressDomain,
@@ -62,15 +63,42 @@ test('uses actual observation time, preserves gaps, and determines a common all-
   expect(rankProgressDomain([])).toBeNull()
 })
 
-test('ordinal axis compresses unrecorded periods and shares member timestamps', () => {
-  const point = (fetchedAt: string) => ({ fetchedAt, rank: ranked('GOLD', 'IV', 50) })
-  const first = observationSeries([point('2026-01-01T00:00:00Z'), point('2026-10-01T00:00:00Z')])
-  const second = observationSeries([point('2026-10-01T00:00:00Z'), point('2026-10-02T00:00:00Z')])
-  expect(observationAxisTimes([second, first])).toEqual([
-    Date.parse('2026-01-01T00:00:00Z'),
-    Date.parse('2026-10-01T00:00:00Z'),
-    Date.parse('2026-10-02T00:00:00Z')
+test('repeated unchanged observations keep only run endpoints, never bridging a missing fact', () => {
+  const hour = (h: number) => `2026-10-13T${String(h).padStart(2, '0')}:00:00Z`
+  const points = observationSeries([
+    { fetchedAt: hour(1), rank: ranked('GOLD', 'IV', 20) },
+    { fetchedAt: hour(2), rank: ranked('GOLD', 'IV', 20) },
+    { fetchedAt: hour(3), rank: ranked('GOLD', 'IV', 20) },
+    { fetchedAt: hour(4), rank: ranked('GOLD', 'IV', 20) },
+    { fetchedAt: hour(5), rank: { status: 'missing', rank: null } as QueueRank },
+    { fetchedAt: hour(6), rank: ranked('GOLD', 'IV', 20) },
+    { fetchedAt: hour(7), rank: ranked('GOLD', 'IV', 40) },
+    { fetchedAt: hour(8), rank: ranked('MASTER', null, 40) },
+    { fetchedAt: hour(9), rank: ranked('GRANDMASTER', null, 40) },
+    { fetchedAt: hour(10), rank: ranked('GRANDMASTER', null, 40) },
+    { fetchedAt: hour(11), rank: ranked('GRANDMASTER', null, 40) }
   ])
-  expect(observationAxisTimes([])).toEqual([])
-  expect(first.map((point) => point.y)).toEqual([1250, 1250])
+  const kept = collapseUnchangedRuns(points)
+  expect(kept.map((point) => new Date(point.x).getUTCHours())).toEqual([1, 4, 5, 6, 7, 8, 9, 11])
+  expect(kept.map((point) => point.y)).toEqual([1220, 1220, null, 1220, 1240, 2840, 2840, 2840])
+  expect(kept[0].observation).toBe(points[0].observation)
+  expect(collapseUnchangedRuns([])).toEqual([])
+})
+
+test('markers keep the latest and unconnected points and never stack within the pixel gap', () => {
+  const project = (point: { x: number; y: number }) => [point.x, point.y] as const
+  const points = [
+    { x: 0, y: 0 },
+    { x: 4, y: 0 },
+    { x: 8, y: 3 },
+    { x: 40, y: 0 },
+    { x: 60, y: Number.NaN },
+    { x: 70, y: 5 },
+    { x: 80, y: Number.NaN },
+    { x: 90, y: 0 },
+    { x: 92, y: 1 }
+  ]
+  expect([...markerIndices(points, project, Infinity)].sort((a, b) => a - b)).toEqual([5, 8])
+  expect([...markerIndices(points, project, 18)].sort((a, b) => a - b)).toEqual([2, 3, 5, 8])
+  expect(markerIndices([{ x: 0, y: Number.NaN }], project, 18).size).toBe(0)
 })

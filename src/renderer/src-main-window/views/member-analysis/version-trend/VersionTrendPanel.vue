@@ -1,14 +1,14 @@
 <template>
-  <NEmpty
+  <MemberAnalysisEmpty
     v-if="!members.length || !store.overview || store.overview.firstRun"
-    :description="text('empty')"
+    :text="text('empty')"
   />
   <template v-else>
     <VersionTrendView
       :request="request"
       :result="result"
       :loading="loading"
-      :error="error"
+      :error="error ? uiText('versionTrendReadFailed') : null"
       :members="members"
       :roles="roles"
       :champions="champions"
@@ -17,16 +17,22 @@
       @update:request="request = $event"
     >
       <template #error-action>
-        <NButton secondary :loading="loading" :disabled="loading" @click="reloadSequence++">{{
-          uiText('retry')
-        }}</NButton>
+        <NButton
+          size="small"
+          secondary
+          :loading="loading"
+          :disabled="loading"
+          @click="reloadSequence++"
+          >{{ uiText('retry') }}</NButton
+        >
       </template>
     </VersionTrendView>
   </template>
 </template>
 <script setup lang="ts">
 import { computed, onActivated, onBeforeUnmount, onDeactivated, ref, toRaw, watch } from 'vue'
-import { NButton, NEmpty } from 'naive-ui'
+import { NButton } from 'naive-ui'
+import MemberAnalysisEmpty from '../components/MemberAnalysisEmpty.vue'
 import { useInstance } from '@renderer-shared/shards'
 import { MemberAnalysisRenderer } from '@main-window/shards/member-analysis'
 import { useMemberAnalysisStore } from '@main-window/shards/member-analysis/store'
@@ -34,6 +40,8 @@ import type { MemberAnalysisPublishedMemberIdentitiesPage } from '@shared/shards
 import { uiText } from '../ui-text'
 import {
   filterVersionTrendGames,
+  isSquadTrend,
+  trendNeedsIdentities,
   trendRequestKey,
   type TrendInput,
   type TrendRequest,
@@ -57,14 +65,17 @@ const members = computed(() =>
     label: `${member.gameName}#${member.tagLine}`
   }))
 )
-const roles = [
-  { label: uiText('versionTrendAllRoles'), value: 'all' },
-  { label: '上', value: 'TOP' },
-  { label: '野', value: 'JUNGLE' },
-  { label: '中', value: 'MIDDLE' },
-  { label: '下', value: 'BOTTOM' },
-  { label: '辅', value: 'UTILITY' }
-] satisfies { label: string; value: TrendRequest['role'] }[]
+const roles = computed(
+  () =>
+    [
+      { label: uiText('versionTrendAllRoles'), value: 'all' },
+      { label: uiText('tierTop'), value: 'TOP' },
+      { label: uiText('tierJungle'), value: 'JUNGLE' },
+      { label: uiText('tierMiddle'), value: 'MIDDLE' },
+      { label: uiText('tierBottom'), value: 'BOTTOM' },
+      { label: uiText('tierSupport'), value: 'UTILITY' }
+    ] satisfies { label: string; value: TrendRequest['role'] }[]
+)
 const championValues = ref<string[]>([])
 const champions = computed(() => championValues.value.map((value) => ({ value, label: value })))
 const request = ref<TrendRequest>({
@@ -88,7 +99,7 @@ const request = ref<TrendRequest>({
 })
 const result = ref<TrendResult | null>(null)
 const loading = ref(false)
-const error = ref<string | null>(null)
+const error = ref(false)
 const reloadSequence = ref(0)
 const configuration = computed(() => JSON.stringify(store.settings?.members ?? []))
 let sequence = 0
@@ -113,6 +124,7 @@ let resultScope: string | null = null
 const resultCache = new Map<string, TrendResult>()
 let observedReloadSequence = 0
 function syncChampions(input: TrendInput, selection: TrendRequest) {
+  if (isSquadTrend(selection.metric)) return true
   if (!input.configuredMemberIds.includes(selection.memberId)) {
     championValues.value = []
     return true
@@ -163,6 +175,7 @@ async function run() {
   const operationKey = JSON.stringify([
     store.overviewGeneration,
     store.overview?.publicationToken,
+    store.effectiveFilters.minimumSameTeam,
     configuration.value,
     trendRequestKey(request.value),
     reloadSequence.value
@@ -193,7 +206,10 @@ async function run() {
     result.value = null
     return
   }
-  if (!members.value.some((member) => member.value === request.value.memberId)) {
+  if (
+    !isSquadTrend(request.value.metric) &&
+    !members.value.some((member) => member.value === request.value.memberId)
+  ) {
     request.value = {
       ...request.value,
       memberId: members.value[0].value,
@@ -204,10 +220,14 @@ async function run() {
   }
   if (!token) {
     result.value = null
-    error.value = uiText('versionTrendReadFailed')
+    error.value = true
     return
   }
-  const dataScope = JSON.stringify([generation, token, scope])
+  const minimumSameTeam = store.effectiveFilters.minimumSameTeam
+  const scopedGames = overview.games.filter(
+    (game) => (game.sameTeamMemberCount ?? 5) >= minimumSameTeam
+  )
+  const dataScope = JSON.stringify([generation, token, scope, minimumSameTeam])
   if (resultScope !== dataScope) {
     invalidateData()
     resultScope = dataScope
@@ -219,7 +239,8 @@ async function run() {
     permitted() &&
     store.overviewGeneration === generation &&
     configuration.value === scope &&
-    store.overview?.publicationToken === token
+    store.overview?.publicationToken === token &&
+    store.effectiveFilters.minimumSameTeam === minimumSameTeam
   const selection = {
     ...toRaw(request.value),
     includeMemberIds: [...request.value.includeMemberIds],
@@ -228,7 +249,7 @@ async function run() {
   const key = trendRequestKey(selection)
   activeOperationKey = operationKey
   loading.value = true
-  error.value = null
+  error.value = false
   if (result.value?.generation !== generation) result.value = null
   try {
     if (cached && !syncChampions(cached.input, selection)) return
@@ -264,7 +285,7 @@ async function run() {
           rememberResult(key, reply.result)
         } else {
           result.value = null
-          error.value = uiText('versionTrendReadFailed')
+          error.value = true
         }
         instance.terminate()
         if (worker === instance) worker = null
@@ -276,7 +297,7 @@ async function run() {
         if (worker === instance) worker = null
         loading.value = false
         result.value = null
-        error.value = uiText('versionTrendReadFailed')
+        error.value = true
       }
       const post = (message: TrendWorkerMessage) => {
         if (current() && worker === instance && !aggregationFailed) instance.postMessage(message)
@@ -316,9 +337,20 @@ async function run() {
         }
       }
     }
-    const overviewIds = new Set(overview.games.map((game) => game.gameId))
+    // Team metrics read the published team observations directly unless the
+    // user explicitly asks to filter by verified lineup membership.
+    if (!trendNeedsIdentities(selection)) {
+      const { instance, post } = createAggregation([])
+      await uploadGames(instance, post, scopedGames)
+      if (current() && worker === instance) {
+        finishPosted = true
+        post({ type: 'finish', jobId: id })
+      }
+      return
+    }
+    const overviewIds = new Set(scopedGames.map((game) => game.gameId))
     // Ambiguous numeric IDs retain the established fully prepared producer.
-    let earlyDisabled = !overview.games.length || overviewIds.size !== overview.games.length
+    let earlyDisabled = !scopedGames.length || overviewIds.size !== scopedGames.length
     type EarlyAggregation = ReturnType<typeof createAggregation> & {
       uploaded: Promise<void>
       seen: Set<number>
@@ -350,11 +382,9 @@ async function run() {
           configuredIds: JSON.stringify(configuredMemberIds)
         }
         const started = earlyState.value
-        started.uploaded = uploadGames(started.instance, started.post, toRaw(overview.games)).catch(
-          () => {
-            if (earlyState.value === started) discardEarly()
-          }
-        )
+        started.uploaded = uploadGames(started.instance, started.post, scopedGames).catch(() => {
+          if (earlyState.value === started) discardEarly()
+        })
       }
       const stream = earlyState.value
       const relevant = identities.filter((identity) => overviewIds.has(identity.gameId))
@@ -446,7 +476,7 @@ async function run() {
               identitiesGeneration: generation,
               configuredMemberIds: progress.configuredMemberIds,
               identities: progress.identities,
-              games: toRaw(overview.games)
+              games: scopedGames
             }
           }
           if (!dataCurrent()) throw new Error('identity-load-cancelled')
@@ -515,7 +545,7 @@ async function run() {
     worker = null
     loading.value = false
     result.value = null
-    error.value = uiText('versionTrendReadFailed')
+    error.value = true
   }
 }
 watch(
@@ -526,6 +556,7 @@ watch(
     () => store.overviewGeneration,
     () => store.overview?.publicationToken,
     configuration,
+    () => store.effectiveFilters.minimumSameTeam,
     () => trendRequestKey(request.value),
     reloadSequence
   ],

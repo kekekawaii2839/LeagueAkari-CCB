@@ -179,6 +179,13 @@ const targetDefinitions = [
     searchable: false
   },
   {
+    id: 'app.main-window-ui.feature-intro',
+    route: { tab: 'basic' },
+    parentId: 'app.main-window-ui',
+    labelKey: 'settings.app.mainWindowUi.featureIntro.label',
+    descriptionKey: 'settings.app.mainWindowUi.featureIntro.description'
+  },
+  {
     id: 'app.lcu-connection',
     route: { tab: 'basic' },
     labelKey: 'settings.app.lcConnection.title',

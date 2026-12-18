@@ -133,7 +133,7 @@ describe('opponent rank descriptive grouping', () => {
         stats.unranked +
         stats.notLoaded
     ).toBe(20)
-    expect(queueRankText(stale.opponentRanks!.opponents[0].snapshot, 'flex')).toContain('旧快照')
+    expect(queueRankText(stale.opponentRanks!.opponents[0].snapshot, 'flex')).toContain('旧数据')
     expect(queueRankText(game(true).opponentRanks!.opponents[0].snapshot, 'flex')).toContain('0 LP')
   })
 })

@@ -2,14 +2,7 @@ import type { MemberAnalysisGame } from '@shared/shards/member-analysis'
 import { describe, expect, test } from 'vitest'
 
 import { aggregateJungle } from '../analytics'
-import {
-  campIds,
-  commonExtent,
-  evidenceKey,
-  jointRate,
-  jungleEvidence,
-  metricPopulation
-} from './analysis'
+import { campIds, evidenceKey, jointRate, jungleEvidence, metricPopulation } from './analysis'
 
 const fixture = (
   camp: (typeof campIds)[number] | null,
@@ -124,7 +117,7 @@ describe('joint first-camp evidence', () => {
     expect(aggregateJungle(games)).toEqual(before)
     expect(before[0]).toMatchObject({ gd15: 0, xpd15: null, cspm: 0 })
   })
-  test('excludes games without jungle and keeps distinct members and scales across sides', () => {
+  test('excludes games without jungle and keeps distinct members', () => {
     const game = fixture('red', true)
     const another = {
       ...fixture('blue', false, 'Red', -2000),
@@ -134,11 +127,6 @@ describe('joint first-camp evidence', () => {
     expect(jungleEvidence([{ ...game, jungle: null }, another]).has(evidenceKey('A', '总计'))).toBe(
       false
     )
-    const rows = aggregateJungle([
-      fixture('red', true, 'Blue', 2000),
-      fixture('blue', false, 'Red', -2000)
-    ])
-    expect(commonExtent(rows, ['gd15'], 500)).toBe(2100)
   })
 })
 export { fixture }

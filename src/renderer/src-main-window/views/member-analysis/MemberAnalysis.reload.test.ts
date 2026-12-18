@@ -16,6 +16,7 @@ import {
   ssrContextKey
 } from 'vue'
 import { useMemberAnalysisStore } from '@main-window/shards/member-analysis/store'
+import { i18next } from '@renderer-shared/i18n'
 import {
   MEMBER_ANALYSIS_CONTRACT_VERSION,
   MEMBER_ANALYSIS_DATA_VERSION
@@ -48,10 +49,61 @@ vi.mock('./MemberAnalysisFilters.vue', () => ({
   default: {
     props: { disabled: Boolean, embedded: Boolean },
     setup: (props: { disabled: boolean; embedded: boolean }) => () =>
-      h('global-analysis-filters', { disabled: props.disabled, embedded: props.embedded })
+      h('global-analysis-filters', {
+        disabled: props.disabled,
+        embedded: props.embedded
+      })
   }
 }))
 vi.mock('./MemberAnalysisSettingsDrawer.vue', () => ({ default: () => null }))
+// Shared state templates have their own tests; keep the shell probes this suite reads.
+vi.mock('./components/MemberAnalysisLoading.vue', () => ({
+  default: () => h('control', { kind: 'NSpin' })
+}))
+vi.mock('./components/MemberAnalysisEmpty.vue', () => ({
+  default: defineComponent({
+    props: { text: String, action: String, actionDisabled: Boolean },
+    emits: ['action'],
+    setup:
+      (props, { emit }) =>
+      () =>
+        // `title`/`description` keep the older NEmpty probes this suite reads.
+        h('control', { kind: 'NEmpty', title: props.text, description: props.text }, [
+          props.text,
+          props.action
+            ? h(
+                'control',
+                { kind: 'NButton', disabled: props.actionDisabled, onClick: () => emit('action') },
+                props.action
+              )
+            : null
+        ])
+  })
+}))
+vi.mock('./components/MemberAnalysisAlert.vue', () => ({
+  default: defineComponent({
+    props: {
+      title: String,
+      detail: String,
+      type: String,
+      retryLabel: String,
+      retryDisabled: Boolean,
+      onRetry: Function
+    },
+    setup: (props) => () =>
+      h('control', { kind: 'NAlert', title: props.title, type: props.type }, [
+        props.title,
+        props.detail,
+        props.onRetry
+          ? h(
+              'control',
+              { kind: 'NButton', disabled: props.retryDisabled, onClick: props.onRetry },
+              props.retryLabel ?? '重试'
+            )
+          : null
+      ])
+  })
+}))
 // This synthetic host has no DOM geometry/observers. The native rail observer
 // has its own focused lifecycle tests; keep this suite on shell reading state.
 vi.mock('./table-scrollbar-inset', () => ({
@@ -79,7 +131,6 @@ vi.mock('./MemberRoleView.vue', () => ({
     }
   }
 }))
-vi.mock('./BanStatisticsView.vue', () => ({ default: () => null }))
 vi.mock('./ChampionTierView.vue', () => ({ default: () => null }))
 vi.mock('./version-trend/PatchNotesPanel.vue', () => ({ default: () => h('patch-notes-probe') }))
 vi.mock('./ChampionView.vue', () => ({ default: () => null }))
@@ -90,7 +141,10 @@ vi.mock('./MatchesView.vue', () => ({ default: () => null }))
 vi.mock('./opponent-ranks/OpponentRanksView.vue', () => ({ default: () => null }))
 vi.mock('./CombinationView.vue', () => ({ default: () => null }))
 vi.mock('./ScatterView.vue', () => ({ default: () => null }))
-vi.mock('./prediction', () => ({ WinPrediction: () => null }))
+vi.mock('./conditional-metrics/ConditionalMetricsView.vue', () => ({ default: () => null }))
+vi.mock('./prediction', () => ({
+  WinPrediction: (props: { active: boolean }) => h('prediction-probe', { active: props.active })
+}))
 vi.mock('./version-trend/VersionTrendPanel.vue', () => ({
   default: (props: { active: boolean }) => h('version-trend-probe', { active: props.active })
 }))
@@ -194,9 +248,12 @@ function harness(
     section?: string
     lpEnabled?: boolean
     versionEnabled?: boolean
+    predictionEnabled?: boolean
     initialized?: boolean
     enabled?: boolean
     noOverview?: boolean
+    // A current publication: no "needs refresh" notice; failures still use the in-page bar.
+    currentScope?: boolean
   } = {}
 ) {
   setActivePinia(createPinia())
@@ -209,6 +266,7 @@ function harness(
           enabled: options.enabled ?? true,
           members: [],
           experimentalLpTrendEnabled: options.lpEnabled ?? false,
+          experimentalPredictionEnabled: options.predictionEnabled ?? false,
           experimentalVersionTrendEnabled: options.versionEnabled ?? false
         } as any)
   fixture.routeSection = options.section ?? 'roles'
@@ -221,7 +279,7 @@ function harness(
     firstRun: false,
     gameCount: count,
     playerCount: 5,
-    collectionAudit: null,
+    collectionAudit: options.currentScope ? ({ sameTeamScopeVersion: 1 } as any) : null,
     pagination: { nextCursor: null },
     games: count
       ? ([
@@ -285,6 +343,28 @@ function harness(
 const descendants = (n: HostNode): HostNode[] => [n, ...n.children.flatMap(descendants)]
 
 describe('published analysis background reload lifecycle', () => {
+  test('switching to English updates the current navigation without remounting its pane', async () => {
+    const host = harness()
+    const tabs = () => host.all().filter((n) => n.props.kind === 'NTab' && n.props.role === 'tab')
+    try {
+      await nextTick()
+      expect(tabs().find((n) => n.props.name === 'roles')?.props.tab).toBe('成员分路')
+      const mounts = fixture.mounts
+      const unmounts = fixture.unmounts
+      await i18next.changeLanguage('en')
+      await nextTick()
+      expect(tabs().find((n) => n.props.name === 'roles')?.props.tab).toBe('Member roles')
+      expect(tabs().find((n) => n.props.name === 'champions')?.props.tab).toBe('Champion pools')
+      expect(tabs().find((n) => n.props.name === 'roles')?.props['aria-selected']).toBe(true)
+      expect(fixture.routerReplace).not.toHaveBeenCalled()
+      expect(fixture.mounts).toBe(mounts)
+      expect(fixture.unmounts).toBe(unmounts)
+    } finally {
+      host.dispose()
+      await i18next.changeLanguage('zh-CN')
+    }
+  })
+
   test('analysis groups preserve leaf routes and remember the previous group selection', async () => {
     const host = harness()
     try {
@@ -462,7 +542,7 @@ describe('published analysis background reload lifecycle', () => {
       await nextTick()
       expect(host.all().find((n) => n.type === 'lp-trend-probe')?.props.active).toBe(true)
       expect(fixture.mounts).toBe(0)
-      expect(host.all().some((n) => n.props.title === '尚未生成分析数据')).toBe(false)
+      expect(host.all().some((n) => n.props.title === '尚未配置成员')).toBe(false)
       expect(fixture.routerReplace).not.toHaveBeenCalled()
     } finally {
       host.dispose()
@@ -472,7 +552,7 @@ describe('published analysis background reload lifecycle', () => {
   test('keeps legacy empty, loading and error states protected while the LP tab is enabled', async () => {
     const host = harness(0, { lpEnabled: true, noOverview: true })
     try {
-      expect(host.all().some((n) => n.props.title === '尚未生成分析数据')).toBe(true)
+      expect(host.all().some((n) => n.props.title === '尚未配置成员')).toBe(true)
       expect(fixture.mounts).toBe(0)
       host.store.loading = true
       await nextTick()
@@ -481,7 +561,7 @@ describe('published analysis background reload lifecycle', () => {
       host.store.loading = false
       host.store.error = { code: 'INTERNAL_ERROR', message: 'Synthetic', retryable: true }
       await nextTick()
-      expect(host.all().some((n) => n.props.title === '五排分析暂时不可用')).toBe(true)
+      expect(host.all().some((n) => n.props.title === '无法读取分析数据')).toBe(true)
       expect(fixture.mounts).toBe(0)
     } finally {
       host.dispose()
@@ -506,7 +586,7 @@ describe('published analysis background reload lifecycle', () => {
             .some((n) =>
               options.initialized === false
                 ? n.props.kind === 'NSpin'
-                : n.props.title === '五排分析已关闭'
+                : n.props.title === '组排分析已关闭'
             )
         ).toBe(true)
         expect(fixture.routerReplace).not.toHaveBeenCalled()
@@ -551,8 +631,27 @@ describe('published analysis background reload lifecycle', () => {
     }
   })
 
-  test('uses native transient messages without changing retained data or reading state', async () => {
-    const host = harness()
+  // Text inside the in-page failure bar (spec 4.6: failures stay in the page, no toast).
+  function failureBar(host: ReturnType<typeof harness>) {
+    // The neutral 「数据需要刷新」 reminder shares the notice component; skip it.
+    const alert = host.all().find((n) => n.props.kind === 'NAlert' && n.props.type !== 'neutral')
+    if (!alert) return null
+    const inside = (n: HostNode) => {
+      for (let at: HostNode | null = n; at; at = at.parent) if (at === alert) return true
+      return false
+    }
+    return {
+      title: alert.props.title as string,
+      text: host
+        .all()
+        .filter(inside)
+        .map((n) => n.text)
+        .join(' ')
+    }
+  }
+
+  test('a failure keeps retained data and reading state and shows only the in-page bar', async () => {
+    const host = harness(1, { currentScope: true })
     try {
       expect(fixture.success).not.toHaveBeenCalled()
       expect(fixture.error).not.toHaveBeenCalled()
@@ -566,54 +665,65 @@ describe('published analysis background reload lifecycle', () => {
       } as any
       host.store.error = { code: 'INTERNAL_ERROR', message: 'private error', retryable: true }
       await nextTick()
-      expect(fixture.error).toHaveBeenCalledTimes(1)
-      expect(fixture.error).toHaveBeenCalledWith(expect.stringContaining('刷新失败，本次未更新'), {
-        closable: true,
-        duration: 6000
-      })
-      expect(fixture.error.mock.calls[0][0]).not.toContain('private')
+      expect(fixture.error).not.toHaveBeenCalled()
+      const bar = failureBar(host)!
+      expect(bar.title).toBe('无法读取分析数据')
+      expect(bar.text).not.toContain('private')
       expect(host.store.overview).toBe(overview)
       expect(host.store.error?.code).toBe('INTERNAL_ERROR')
       expect(probe.text).toBe('sorted-selected-expanded')
-      expect(host.all().some((n) => n.props.role === 'status' && n.text.includes('刷新失败'))).toBe(
-        false
-      )
     } finally {
       host.dispose()
     }
   })
 
-  test('new job identities and failed entries notify, duplicate events do not', async () => {
-    const host = harness()
+  test('a generic refresh failure on current data shows only 刷新失败 and retry, never a toast', async () => {
+    const host = harness(1, { currentScope: true })
     try {
       const failed = { jobId: 'synthetic-1', status: 'failed', error: { code: 'PIPELINE_FAILED' } }
       host.store.job = failed as any
       await nextTick()
-      expect(fixture.error).toHaveBeenCalledTimes(1)
-      host.store.job = { ...failed } as any
-      await nextTick()
-      expect(fixture.error).toHaveBeenCalledTimes(1)
+      const bar = failureBar(host)!
+      expect(bar.title).toBe('刷新失败')
+      expect(bar.text.replace('刷新失败', '').replace('重试', '').trim()).toBe('')
       host.store.job = { ...failed, jobId: 'synthetic-2' } as any
       await nextTick()
-      expect(fixture.error).toHaveBeenCalledTimes(2)
-      host.store.job = { ...failed, status: 'starting' } as any
-      host.store.job = failed as any
-      await nextTick()
-      expect(fixture.error).toHaveBeenCalledTimes(3)
+      expect(failureBar(host)?.title).toBe('刷新失败')
+      expect(fixture.error).not.toHaveBeenCalled()
     } finally {
       host.dispose()
     }
   })
 
-  test('new overview failures notify even when the safe error message is unchanged', async () => {
+  test('the 数据需要刷新 reminder is the shared notice in its neutral tone with the 刷新 action', async () => {
     const host = harness()
     try {
-      const error = { code: 'INTERNAL_ERROR' as const, message: 'Synthetic', retryable: true }
+      await nextTick()
+      const notice = host
+        .all()
+        .find((n) => n.props.kind === 'NAlert' && n.props.title === '数据需要刷新')!
+      expect(notice.props.type).toBe('neutral')
+      const action = host.all().find((n) => n.props.kind === 'NButton' && n.parent === notice)!
+      expect(action.text).toBe('刷新')
+      // Fewer than five configured members: refresh is unavailable and the action says so.
+      expect(action.props.disabled).toBe(true)
+      expect(failureBar(host)).toBeNull()
+    } finally {
+      host.dispose()
+    }
+  })
+
+  test('an overview failure on current data shows the short cause in the bar', async () => {
+    const host = harness(1, { currentScope: true })
+    try {
+      const error = { code: 'CLIENT_UNAVAILABLE' as const, message: 'Synthetic', retryable: true }
       host.store.error = error
       await nextTick()
-      host.store.error = { ...error }
-      await nextTick()
-      expect(fixture.error).toHaveBeenCalledTimes(2)
+      const bar = failureBar(host)!
+      expect(bar.title).toBe('无法读取分析数据')
+      expect(bar.text).toContain('未连接英雄联盟客户端')
+      expect(bar.text).not.toContain('请')
+      expect(fixture.error).not.toHaveBeenCalled()
       expect(fixture.reload).not.toHaveBeenCalled()
       expect(fixture.startRefresh).not.toHaveBeenCalled()
     } finally {
@@ -647,7 +757,7 @@ describe('published analysis background reload lifecycle', () => {
   test.each(['success', 'failure'] as const)(
     'preserves the actual pane instance and its reading state: %s',
     async (outcome) => {
-      const host = harness()
+      const host = harness(1, { currentScope: true })
       try {
         const probe = host.all().find((n) => n.props['data-probe'])!
         const scroll = host.all().find((n) => n.props.class === 'member-analysis-scroll')!
@@ -669,7 +779,8 @@ describe('published analysis background reload lifecycle', () => {
         expect(scroll.scrollTop).toBe(350)
         expect(fixture.mounts).toBe(1)
         expect(fixture.unmounts).toBe(0)
-        expect(fixture.error.mock.calls.length > 0).toBe(outcome === 'failure')
+        expect(fixture.error).not.toHaveBeenCalled()
+        expect(failureBar(host) !== null).toBe(outcome === 'failure')
       } finally {
         host.dispose()
       }
@@ -677,7 +788,7 @@ describe('published analysis background reload lifecycle', () => {
   )
 
   test('keeps a published zero-result scope on background loading and failure', async () => {
-    const host = harness(0)
+    const host = harness(0, { currentScope: true })
     try {
       host.store.loading = true
       await nextTick()
@@ -687,7 +798,8 @@ describe('published analysis background reload lifecycle', () => {
       await nextTick()
       expect(host.store.viewState).toBe('empty')
       expect(host.all().some((n) => n.props.kind === 'NEmpty')).toBe(true)
-      expect(fixture.error).toHaveBeenCalledTimes(1)
+      expect(fixture.error).not.toHaveBeenCalled()
+      expect(failureBar(host)?.title).toBe('无法读取分析数据')
     } finally {
       host.dispose()
     }
@@ -701,31 +813,104 @@ describe('published analysis background reload lifecycle', () => {
         .map((n) => n.text)
         .join(' ')
     try {
-      expect(text()).not.toContain('旧推导的零值')
       host.store.overview!.games[0].metricSemantics = 'legacy-unknown'
       await nextTick()
-      expect(text()).toContain('旧推导的零值')
+      // Legacy data shares the one "needs refresh" notice; no derivation or cache wording.
+      expect(text()).toContain('数据需要刷新')
+      expect(text()).not.toContain('旧推导')
       host.store.job = {
         status: 'failed',
         error: { code: 'SUMMARY_STAT_UNAVAILABLE', message: 'private field diagnostic' }
       } as any
       await nextTick()
-      expect(fixture.error).toHaveBeenCalledWith(
-        expect.stringContaining('原始对局缺少必需统计，本次未更新'),
-        expect.any(Object)
-      )
-      expect(fixture.error.mock.calls[0][0]).not.toContain('private field diagnostic')
+      // The in-page failure bar carries this failure; no duplicate toast.
+      expect(text()).toContain('部分对局数据不完整')
+      expect(text()).not.toContain('private field diagnostic')
+      expect(fixture.error).not.toHaveBeenCalled()
       host.store.overview = null
       await nextTick()
       expect(text()).not.toContain('已保留上一版')
-      expect(text()).toContain('刷新失败，本次未更新')
+      expect(text()).toContain('刷新失败')
     } finally {
       host.dispose()
     }
   })
 
-  test('notifies only for changed publications and never for a failed refresh', async () => {
+  test('shows the safe failure while keeping the previous publication readable', async () => {
     const host = harness()
+    const text = () =>
+      host
+        .all()
+        .map((node) => node.text)
+        .join(' ')
+    try {
+      host.store.overview = { ...host.store.overview!, accountBindingsOutdated: true }
+      await nextTick()
+      // Changed bindings and a missing same-team scope share one notice.
+      expect(text().split('数据需要刷新').length - 1).toBe(1)
+      host.store.job = {
+        status: 'failed',
+        error: {
+          code: 'PIPELINE_FAILED',
+          diagnostic: 'identity-verification-failed',
+          message: 'private field diagnostic'
+        }
+      } as any
+      await nextTick()
+      expect(
+        host.all().some((node) => node.props.kind === 'NAlert' && node.props.title === '刷新失败')
+      ).toBe(true)
+      expect(text()).toContain('成员身份校验未通过')
+      expect(text()).not.toContain('private field diagnostic')
+      expect(text().split('数据需要刷新').length - 1).toBeLessThanOrEqual(1)
+      expect(host.store.viewState).toBe('ready')
+      host.store.job = { status: 'cancelled' } as any
+      await nextTick()
+      expect(host.all().some((node) => node.props.title === '刷新已取消')).toBe(true)
+      host.store.job = { status: 'collecting', progress: 0.05, message: 'collecting' } as any
+      await nextTick()
+      expect(text()).not.toContain('成员身份校验未通过')
+      expect(host.all().some((node) => node.props.title === '刷新已取消')).toBe(false)
+    } finally {
+      host.dispose()
+    }
+  })
+
+  test.each([
+    ['job', '刷新失败', 'startRefresh', false],
+    ['reload', '无法读取分析数据', 'reload', false],
+    ['job', '刷新失败', 'startRefresh', true],
+    ['reload', '无法读取分析数据', 'reload', true]
+  ] as const)(
+    'the in-page %s failure bar «%s» retries with %s and replaces the toast (current data: %s)',
+    async (kind, title, action, currentScope) => {
+      const host = harness(1, { currentScope })
+      try {
+        if (kind === 'job')
+          host.store.job = {
+            jobId: 'synthetic-bar',
+            status: 'failed',
+            error: { code: 'PIPELINE_FAILED' }
+          } as any
+        else host.store.error = { code: 'INTERNAL_ERROR', message: 'Synthetic', retryable: true }
+        await nextTick()
+        const alert = host
+          .all()
+          .find((n) => n.props.kind === 'NAlert' && n.props.type !== 'neutral')!
+        expect(alert.props.title).toBe(title)
+        expect(fixture.error).not.toHaveBeenCalled()
+        const retry = host.all().find((n) => n.props.kind === 'NButton' && n.parent === alert)!
+        retry.props.onClick()
+        expect(fixture[action]).toHaveBeenCalledTimes(1)
+        expect(fixture[action === 'reload' ? 'startRefresh' : 'reload']).not.toHaveBeenCalled()
+      } finally {
+        host.dispose()
+      }
+    }
+  )
+
+  test('notifies only for changed publications and never for a failed refresh', async () => {
+    const host = harness(1, { currentScope: true })
     try {
       host.store.overview = { ...host.store.overview! }
       await nextTick()
@@ -749,7 +934,8 @@ describe('published analysis background reload lifecycle', () => {
       host.store.overview = { ...host.store.overview!, playerCount: 7 }
       await nextTick()
       expect(fixture.success).toHaveBeenCalledTimes(2)
-      expect(fixture.error).toHaveBeenCalledTimes(1)
+      expect(fixture.error).not.toHaveBeenCalled()
+      expect(failureBar(host)?.title).toBe('无法读取分析数据')
       expect(
         host
           .all()
@@ -839,6 +1025,42 @@ test('version experiment has its own empty-state entry and closing does not navi
     host.dispose()
   }
 })
+
+test.each([
+  ['prediction', 'prediction-probe'],
+  ['version-trend', 'version-trend-probe']
+])(
+  'the %s pane returns when refreshed data matches the merged account settings',
+  async (section, probe) => {
+    const host = harness(1, { section, versionEnabled: true, predictionEnabled: true })
+    try {
+      host.store.settings!.members = [
+        {
+          serverId: 'TEST',
+          gameName: 'Primary',
+          tagLine: 'TEST',
+          alternateAccounts: [{ gameName: 'Alternate', tagLine: 'TEST' }]
+        }
+      ]
+      const old = host.store.overview!
+      host.store.overview = { ...old, accountBindingsOutdated: true }
+      await nextTick()
+      expect(host.all().some((n) => n.type === probe)).toBe(false)
+      expect(host.all().some((n) => n.props.description === '数据需要刷新')).toBe(true)
+
+      host.store.overview = {
+        ...old,
+        collectionAudit: { accountBindingFingerprint: 'a'.repeat(64) } as NonNullable<
+          typeof old.collectionAudit
+        >
+      }
+      await nextTick()
+      expect(host.all().some((n) => n.type === probe)).toBe(true)
+    } finally {
+      host.dispose()
+    }
+  }
+)
 test.each([{ initialized: false }, { enabled: false }])(
   'version deep link respects initial/disabled boundary %j',
   async (options) => {
@@ -858,14 +1080,15 @@ test.each([{ initialized: false }, { enabled: false }])(
 )
 
 test.each(['lp-trend', 'version-trend'])(
-  'independent trends preserve global match controls but truly disable them: %s',
+  'independent trends keep the shared filters mounted but disabled: %s',
   async (section) => {
     const host = harness(0, { section, lpEnabled: true, versionEnabled: true, noOverview: true })
     try {
       await nextTick()
-      expect(host.all().find((n) => n.type === 'global-analysis-filters')?.props.disabled).toBe(
-        true
-      )
+      expect(host.all().find((n) => n.type === 'global-analysis-filters')?.props).toMatchObject({
+        disabled: true,
+        embedded: true
+      })
       expect(fixture.routerReplace).not.toHaveBeenCalled()
     } finally {
       host.dispose()
@@ -943,6 +1166,7 @@ test('renders only the active group leaves, direct combination destinations, and
     expect(destinations()[0]).toBe('team-metrics')
     expect(host.all().some((n) => n.type === 'team-metrics-probe')).toBe(true)
     expect(destinations()).toContain('champion-tier')
+    expect(destinations()).not.toContain('bans')
     expect(destinations()).not.toContain('synergy')
     groups().props['onUpdate:value']('combination')
     await nextTick()
@@ -961,13 +1185,27 @@ test('renders only the active group leaves, direct combination destinations, and
   }
 })
 
+test('redirects an old ban statistics deep link to team metrics', async () => {
+  const host = harness(10, { section: 'bans' })
+  try {
+    await nextTick()
+    expect(host.all().some((n) => n.type === 'team-metrics-probe')).toBe(true)
+    expect(fixture.routerReplace).toHaveBeenCalledWith({
+      name: 'member-analysis',
+      params: { section: 'team-metrics' }
+    })
+  } finally {
+    host.dispose()
+  }
+})
+
 test.each([
-  ['collection-failed', '对局采集阶段失败'],
-  ['worker-failed', '请重启开发版 Akari'],
-  ['identity-worker-unavailable', '身份校验线程不可用'],
-  ['identity-worker-failed', '身份校验线程执行失败'],
+  ['collection-failed', '读取对局失败'],
+  ['worker-failed', '分析出错'],
+  ['identity-worker-unavailable', '分析出错'],
+  ['identity-worker-failed', '分析出错'],
   ['identity-verification-failed', '成员身份校验未通过'],
-  ['publication-failed', '分析结果保存阶段失败']
+  ['publication-failed', '保存分析结果失败']
 ])(
   'job diagnostic %s shows a stable recovery stage without raw messages',
   async (diagnostic, message) => {
@@ -979,13 +1217,22 @@ test.each([
         error: { code: 'PIPELINE_FAILED', diagnostic, message: 'SYNTHETIC_PRIVATE_DETAILS' }
       } as any
       await nextTick()
-      const labels = fixture.error.mock.calls.map(([content]) => content).join(' ')
+      const alert = host.all().find((n) => n.props.kind === 'NAlert' && n.props.type !== 'neutral')!
+      const labels = host
+        .all()
+        .filter((n) => {
+          for (let at: typeof n | null = n; at; at = at.parent) if (at === alert) return true
+          return false
+        })
+        .map((n) => n.text)
+        .join(' ')
+      expect(fixture.error).not.toHaveBeenCalled()
       expect(labels).toContain(message)
       expect(labels).not.toContain('SYNTHETIC_PRIVATE_DETAILS')
-      if (diagnostic === 'identity-worker-unavailable') {
-        expect(labels).toContain('同版主进程与线程')
-        expect(labels).toContain('无需清理本地数据')
-      }
+      // Player-facing wording only: no worker, process or cache details.
+      expect(labels).not.toMatch(/线程|主进程|开发版|清理/)
+      // Spec 4.6: the short cause phrase only; the retry button carries the action.
+      expect(labels).not.toMatch(/请|后重试/)
     } finally {
       host.dispose()
     }

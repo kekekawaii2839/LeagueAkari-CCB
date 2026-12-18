@@ -1,3 +1,5 @@
+import { app } from 'electron'
+
 import type { AkariAuxWindow } from './aux-window/window'
 import { isSystemBackgroundMaterialSupported } from './background-material-resolver'
 import type { AkariCdTimerWindow } from './cd-timer-window/windows'
@@ -49,6 +51,13 @@ export class WindowManagerLifecycleController {
 
     this._windows.mainWindow.on('main-window-close', () => {
       this._context.shared.global.quit()
+    })
+
+    // GPU process loss can leave windows blank without any renderer crash being reported.
+    app.on('child-process-gone', (_event, details) => {
+      if (details.reason !== 'clean-exit') {
+        this._context.logger.warn('Child process gone', details)
+      }
     })
 
     await this._windows.mainWindow.onInit()

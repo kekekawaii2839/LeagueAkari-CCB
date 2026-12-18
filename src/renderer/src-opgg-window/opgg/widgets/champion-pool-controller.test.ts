@@ -1,5 +1,5 @@
-import type { PoolPreferences, PoolResult } from '@shared/shards/champion-pool/coverage'
-import { CHAMPION_POOL_NAMESPACE } from '@shared/shards/champion-pool/coverage'
+import type { PoolPreferences, PoolResult } from '@shared/shards/champion-pool/preferences'
+import { CHAMPION_POOL_NAMESPACE } from '@shared/shards/champion-pool/preferences'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
 

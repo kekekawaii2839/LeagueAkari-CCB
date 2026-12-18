@@ -21,13 +21,16 @@ export function useScatterPopulation(games: Ref<MemberAnalysisGame[]>, active: R
     JSON.stringify([
       store.overviewGeneration,
       store.overview?.publicationToken,
+      store.overview?.accountBindingsOutdated,
       store.settings?.members
     ])
   )
+  // Bumped by retry() so a failed identity read can run again in the same scope.
+  const attempt = ref(0)
   let loadedScope = '',
     sequence = 0
   watch(
-    [scope, active, enabled],
+    [scope, active, enabled, attempt],
     async () => {
       const id = ++sequence
       loading.value = false
@@ -35,6 +38,7 @@ export function useScatterPopulation(games: Ref<MemberAnalysisGame[]>, active: R
       if (!active.value || !enabled.value) return
       if (loadedScope === scope.value && input.value) return
       input.value = null
+      if (store.overview?.accountBindingsOutdated) return
       const token = store.overview?.publicationToken
       const generation = store.overviewGeneration
       const currentScope = scope.value
@@ -104,6 +108,8 @@ export function useScatterPopulation(games: Ref<MemberAnalysisGame[]>, active: R
   })
   const selection = computed(() => {
     if (!enabled.value) return { games: games.value, error: '', unresolved: 0 }
+    if (store.overview?.accountBindingsOutdated)
+      return { games: [], error: uiText('accountBindingAnalysisRefreshRequired'), unresolved: 0 }
     if (readError.value) return { games: [], error: uiText('scatterIdentityFailed'), unresolved: 0 }
     if (!input.value || loadedScope !== scope.value) return { games: [], error: '', unresolved: 0 }
     try {
@@ -119,5 +125,9 @@ export function useScatterPopulation(games: Ref<MemberAnalysisGame[]>, active: R
       return { games: [], error: uiText('scatterInvalidFilters'), unresolved: 0 }
     }
   })
-  return { enabled, selection, loading }
+  function retry() {
+    loadedScope = ''
+    attempt.value++
+  }
+  return { enabled, selection, loading, failed: computed(() => readError.value), retry }
 }

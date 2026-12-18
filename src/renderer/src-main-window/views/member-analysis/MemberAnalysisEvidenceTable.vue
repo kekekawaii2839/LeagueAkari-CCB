@@ -11,6 +11,7 @@
       :bordered="false"
       size="small"
       class="member-analysis-metric-table"
+      :data-pinned-header="bounded ? undefined : ''"
       @update:page="changePage"
     />
   </div>
@@ -19,6 +20,8 @@
 import type { MemberAnalysisGame } from '@shared/shards/member-analysis'
 import { NButton, NDataTable, type DataTableColumns, type DataTableSortOrder } from 'naive-ui'
 import { computed, h, ref, watch } from 'vue'
+
+import { uiText } from './ui-text'
 
 const props = withDefaults(
   defineProps<{
@@ -59,26 +62,29 @@ const renderNavigationButton = (game: MemberAnalysisGame) =>
     {
       size: 'small',
       quaternary: true,
-      'aria-label': `查看对局 ${game.gameId}`,
+      'aria-label': uiText('evidenceOpenMatchNamed', { match: game.date }),
       onClick: (event: MouseEvent) => {
         if (bounded.value) event.stopPropagation()
         return props.navigateToMatch(game)
       }
     },
-    { default: () => '查看对局' }
+    { default: () => uiText('evidenceOpenMatch') }
   )
 const tableColumns = computed<DataTableColumns<MemberAnalysisGame>>(() => [
-  { title: '对局', key: 'gameId', width: 120 },
-  { title: '日期', key: 'date', width: 125 },
+  { title: uiText('evidenceDate'), key: 'date', width: 125, className: 'ma-row-name' },
   {
-    title: '结果 / 阵营',
+    title: uiText('evidenceOutcomeSide'),
     key: 'result',
     width: 130,
-    render: (game) => `${game.win ? '胜利' : '失败'} · ${game.side === 'Blue' ? '蓝方' : '红方'}`
+    render: (game) =>
+      uiText('evidenceResultLine', {
+        outcome: uiText(game.win ? 'versionTrendWin' : 'versionTrendLoss'),
+        side: uiText(game.side === 'Blue' ? 'evidenceBlue' : 'evidenceRed')
+      })
   },
   ...props.columns.map((column) => {
     if (!('sorter' in column) || !column.sorter || column.renderSorter) return column
-    const label = typeof column.title === 'string' ? column.title : '指标'
+    const label = typeof column.title === 'string' ? column.title : uiText('versionTrendMetric')
     return {
       ...column,
       // Keep Naive's comparator, order cycle and header click handling. A native
@@ -90,7 +96,14 @@ const tableColumns = computed<DataTableColumns<MemberAnalysisGame>>(() => [
           {
             type: 'button',
             class: ['evidence-sort-button', { 'is-sorted': !!order }],
-            'aria-label': `${label}：${order === 'ascend' ? '升序' : order === 'descend' ? '降序' : '未排序'}`
+            'aria-label': uiText(
+              order === 'ascend'
+                ? 'evidenceSortAscending'
+                : order === 'descend'
+                  ? 'evidenceSortDescending'
+                  : 'evidenceUnsorted',
+              { label }
+            )
           },
           h(
             'span',
@@ -116,16 +129,29 @@ const tableColumns = computed<DataTableColumns<MemberAnalysisGame>>(() => [
   border-top: 1px solid var(--ma-grid-strong);
   --n-td-color: transparent !important;
   --n-th-color: transparent !important;
-  --n-td-color-hover: var(--ma-hover) !important;
+  --n-td-color-hover: var(--ma-hover-solid) !important;
 }
 .member-analysis-metric-table :deep(.n-data-table-th),
 .member-analysis-metric-table :deep(.n-data-table-td) {
+  box-sizing: border-box;
+  padding-block: 0;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
+/* Header 40, rows 48 (design-spec §3.4). */
 .member-analysis-metric-table :deep(.n-data-table-th) {
-  color: var(--ma-muted);
-  font-weight: 500;
+  height: 40px;
+}
+.member-analysis-metric-table :deep(.n-data-table-td) {
+  height: 48px;
+}
+/* Without its own height the list scrolls with the page: the header stays below the sticky
+   tabs until the list ends (the owning view's useStickyTableHeader), on the page colour. */
+.member-analysis-metric-table[data-pinned-header] :deep(.n-data-table-thead .n-data-table-th) {
+  position: relative;
+  z-index: 1;
+  transform: translateY(var(--ma-table-header-offset, 0px));
+  background: var(--la-color-bg-primary);
 }
 .member-analysis-metric-table :deep(.evidence-sort-button) {
   display: inline-flex;
@@ -138,7 +164,7 @@ const tableColumns = computed<DataTableColumns<MemberAnalysisGame>>(() => [
   padding: 0 4px;
   box-sizing: border-box;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--ma-radius-control);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -153,6 +179,10 @@ const tableColumns = computed<DataTableColumns<MemberAnalysisGame>>(() => [
   line-height: 21px;
   text-align: center;
   white-space: nowrap;
+  /* One sort-mark style in every table. */
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ma-muted);
 }
 .member-analysis-metric-table :deep(.evidence-sort-button:hover),
 .member-analysis-metric-table :deep(.evidence-sort-button.is-sorted) {

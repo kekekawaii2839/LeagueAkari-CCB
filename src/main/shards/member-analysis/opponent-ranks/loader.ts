@@ -1,5 +1,6 @@
 import type { SgpMain } from '@main/shards/sgp'
 import { EMPTY_PUUID } from '@shared/constants/common'
+import { MAX_MEMBER_ANALYSIS_RANK_ACCOUNTS } from '@shared/shards/member-analysis/current-rank-refresh'
 import {
   type OpponentRanks,
   type PlayerRankSnapshot,
@@ -34,6 +35,20 @@ type RankLoadLimits = {
   retryDelay?: number
 }
 
+// Deferred entries must not repeatedly take the budget before players who
+// have never had a request. Skipping a request must not reset its place in line.
+function lastPlayerAttempt(snapshot: PlayerRankSnapshot | null | undefined): number {
+  if (
+    snapshot &&
+    (snapshot.status === 'ok' ||
+      snapshot.reason === 'network-error' ||
+      snapshot.reason === 'invalid-response' ||
+      snapshot.reason === 'not-found')
+  )
+    return Date.parse(snapshot.attemptedAt)
+  return -1
+}
+
 /** One refresh, bounded and cancellable. Identity and authenticated IO stay in main. */
 export class OpponentRankLoader {
   constructor(
@@ -53,7 +68,8 @@ export class OpponentRankLoader {
         players.map((player) => [JSON.stringify([player.serverId, player.puuid]), player])
       ).values()
     ]
-    if (unique.length > 20) throw new Error('Current rank roster exceeds configured limit')
+    if (unique.length > MAX_MEMBER_ANALYSIS_RANK_ACCOUNTS)
+      throw new Error('Current rank roster exceeds configured limit')
     const circuit = new Map<string, RankFailure>()
     for (const [index, player] of unique.entries()) {
       signal.throwIfAborted()
@@ -122,7 +138,8 @@ export class OpponentRankLoader {
       puuid: string,
       previous: PlayerRankSnapshot | null,
       retryAllowance = limits.retries ?? 2,
-      deferredRetry = false
+      deferredRetry = false,
+      onAttempt?: () => void
     ): Promise<PlayerRankSnapshot> => {
       const serverKey = serverId.toUpperCase()
       const retryCount = Math.min(2, Math.max(0, retryAllowance))
@@ -131,7 +148,10 @@ export class OpponentRankLoader {
       for (let attempt = 0; attempt <= retryCount; attempt++) {
         signal.throwIfAborted()
         const unavailable = this._availability(serverId) ?? circuit.get(serverKey)
-        if (unavailable) return this._fallback(previous, unavailable)
+        if (unavailable) {
+          if (!attempted) return this._fallback(previous, unavailable)
+          break
+        }
         const pause =
           (requests > 0 ? limits.spacing : 0) +
           (attempt > 0 || deferredRetry
@@ -145,11 +165,15 @@ export class OpponentRankLoader {
         if (pause > 0) await delay(pause, undefined, { signal })
         signal.throwIfAborted()
         const availabilityAfterPause = this._availability(serverId)
-        if (availabilityAfterPause) return this._fallback(previous, availabilityAfterPause)
+        if (availabilityAfterPause) {
+          if (!attempted) return this._fallback(previous, availabilityAfterPause)
+          break
+        }
         const timeout = Math.min(limits.timeout, limits.milliseconds - (Date.now() - started))
         if (timeout < Math.min(1000, limits.timeout)) break
         requests++
         attempted = true
+        onAttempt?.()
         try {
           const response = await this._sgp.api.leaguesLedge.getRankedStatsByPuuid(puuid, {
             __sgpServerId: serverId,
@@ -161,7 +185,6 @@ export class OpponentRankLoader {
           networkFailures.set(serverKey, 0)
           if (snapshot.status !== 'ok') {
             snapshot = this._fallback(previous, 'invalid-response')
-            circuit.set(serverKey, 'invalid-response')
           }
           break
         } catch (error) {
@@ -206,28 +229,47 @@ export class OpponentRankLoader {
     const result: GameRankSnapshot[] = []
     if (games.length) onProgress(0, games.length, 'loading-opponent-ranks')
     // Successful per-match observations are fixed at their original query time.
-    // Uncovered matches go first, so old history cannot starve behind new arrivals.
+    // Uncovered players who haven't had a request go first. Within the same
+    // coverage/attempt priority, keep the original oldest-first backfill.
     const usable = (snapshot: PlayerRankSnapshot | undefined) =>
       snapshot?.status === 'ok' &&
       (snapshot.solo.status !== 'missing' || snapshot.flex.status !== 'missing')
-    const pending = games.map((game, index) => {
+    const pending: {
+      game: RankGameTarget
+      index: number
+      saved: OpponentRanks | null | undefined
+      covered: number
+      nextAttempt: number
+    }[] = []
+    for (const [index, game] of games.entries()) {
+      signal.throwIfAborted()
       const saved = limits.fresh ? undefined : this._repository.readGame(game.serverId, game.gameId)
+      const identities = game.participants?.flatMap((p) => (p.puuid ? [p.puuid] : [])) ?? []
+      const savedPlayers =
+        !limits.fresh && identities.length > 0 && identities.length <= 10
+          ? this._repository.readGamePlayers(game.serverId, game.gameId, identities)
+          : undefined
+      const unresolvedAttempts = game.participants?.flatMap((player) => {
+        const snapshot = player.puuid ? savedPlayers?.get(player.puuid)?.snapshot : null
+        return usable(snapshot ?? undefined) ? [] : [lastPlayerAttempt(snapshot)]
+      })
       const covered =
         !limits.fresh &&
         (game.participants !== undefined
-          ? game.participants.length === 10 &&
-            game.participants.every(
-              (player) =>
-                player.puuid &&
-                usable(
-                  this._repository.readGamePlayer(game.serverId, game.gameId, player.puuid) ??
-                    undefined
-                )
-            )
+          ? game.participants.length === 10 && unresolvedAttempts?.length === 0
           : saved?.opponents.every(({ snapshot }) => usable(snapshot)))
-      return { game, index, saved, covered: Number(Boolean(covered)) }
-    })
-    pending.sort((a, b) => a.covered - b.covered || b.index - a.index)
+      pending.push({
+        game,
+        index,
+        saved,
+        covered: Number(Boolean(covered)),
+        nextAttempt: unresolvedAttempts?.length ? Math.min(...unresolvedAttempts) : -1
+      })
+      if ((index + 1) % 25 === 0) await delay(0, undefined, { signal })
+    }
+    pending.sort(
+      (a, b) => a.covered - b.covered || a.nextAttempt - b.nextAttempt || b.index - a.index
+    )
     for (const { game, saved } of pending) {
       signal.throwIfAborted()
       if (game.participants !== undefined) {
@@ -249,38 +291,66 @@ export class OpponentRankLoader {
             (p) => p.puuid && participants.some((member) => member.puuid === p.puuid)
           )
         const snapshots = new Map<string, PlayerRankSnapshot>()
-        const existing = new Map<string, PlayerRankSnapshot | null>()
         const queried = new Set<string>()
-        const keyFor = (puuid: string) => `${game.serverId}:${puuid}`
+        const capturedLivePlayers = new Set<string>()
+        const keyFor = (puuid: string) => `${game.serverId.toUpperCase()}:${puuid}`
         if (valid) {
+          const existing = this._repository.readGamePlayers(
+            game.serverId,
+            game.gameId,
+            participants.map((player) => player.puuid!)
+          )
+          const priorFor = (puuid: string) => existing.get(puuid)?.snapshot ?? null
+          const keepPriorIfSkipped = (
+            prior: PlayerRankSnapshot | null,
+            outcome: PlayerRankSnapshot
+          ) =>
+            !limits.fresh &&
+            prior &&
+            lastPlayerAttempt(outcome) < 0 &&
+            lastPlayerAttempt(prior) >= 0
+              ? prior
+              : outcome
+          const ordered = limits.fresh
+            ? participants
+            : [...participants].sort(
+                (a, b) =>
+                  lastPlayerAttempt(priorFor(a.puuid!)) - lastPlayerAttempt(priorFor(b.puuid!))
+              )
           // One attempt per unresolved identity before spending the remaining
           // budget on retries. Authentication/circuit/deadline guards still apply.
-          for (const player of participants) {
+          for (const player of ordered) {
             signal.throwIfAborted()
             const puuid = player.puuid!
-            const prior = this._repository.readGamePlayer(game.serverId, game.gameId, puuid)
-            existing.set(puuid, prior)
-            const capturedLive = this._repository.wasGamePlayerCapturedLive(
-              game.serverId,
-              game.gameId,
-              puuid
-            )
+            const prior = priorFor(puuid)
+            const capturedLive = existing.get(puuid)?.capturedDuringGame === true
             const remembered = freshSeen.get(keyFor(puuid))
             let snapshot: PlayerRankSnapshot
-            if (usable(prior ?? undefined) && (!limits.fresh || capturedLive)) snapshot = prior!
-            else if (remembered)
+            if (usable(prior ?? undefined) && (!limits.fresh || capturedLive)) {
+              snapshot = prior!
+              if (capturedLive) capturedLivePlayers.add(puuid)
+            } else if (remembered)
               snapshot =
                 remembered.status === 'ok'
                   ? remembered
-                  : this._fallback(prior, remembered.reason ?? 'network-error')
+                  : keepPriorIfSkipped(
+                      prior,
+                      this._fallback(
+                        prior,
+                        remembered.reason ?? 'network-error',
+                        remembered.attemptedAt
+                      )
+                    )
             else {
-              snapshot = await query(game.serverId, puuid, prior, 0)
-              queried.add(puuid)
+              const outcome = await query(game.serverId, puuid, prior, 0, false, () =>
+                queried.add(puuid)
+              )
+              snapshot = queried.has(puuid) ? outcome : keepPriorIfSkipped(prior, outcome)
               freshSeen.set(
                 keyFor(puuid),
-                snapshot.status === 'ok'
-                  ? snapshot
-                  : unavailableRank(snapshot.reason!, snapshot.attemptedAt)
+                outcome.status === 'ok'
+                  ? outcome
+                  : unavailableRank(outcome.reason!, outcome.attemptedAt)
               )
             }
             snapshots.set(puuid, snapshot)
@@ -289,13 +359,16 @@ export class OpponentRankLoader {
             for (const puuid of queried) {
               const first = snapshots.get(puuid)!
               if (first.reason !== 'network-error') continue
+              let attemptedRetry = false
               const snapshot = await query(
                 game.serverId,
                 puuid,
-                existing.get(puuid) ?? null,
+                priorFor(puuid),
                 Math.min(2, limits.retries ?? 2) - 1,
-                true
+                true,
+                () => (attemptedRetry = true)
               )
+              if (!attemptedRetry) continue
               snapshots.set(puuid, snapshot)
               freshSeen.set(
                 keyFor(puuid),
@@ -309,13 +382,10 @@ export class OpponentRankLoader {
         const playerSnapshots = valid
           ? participants.map((player) => {
               const puuid = player.puuid!
-              const prior = existing.get(puuid)
               return {
                 puuid,
                 snapshot: snapshots.get(puuid)!,
-                capturedDuringGame:
-                  usable(prior ?? undefined) &&
-                  this._repository.wasGamePlayerCapturedLive(game.serverId, game.gameId, puuid)
+                capturedDuringGame: capturedLivePlayers.has(puuid)
               }
             })
           : undefined
@@ -455,9 +525,9 @@ export class OpponentRankLoader {
   }
   private _fallback(
     previous: PlayerRankSnapshot | null | undefined,
-    reason: RankFailure
+    reason: RankFailure,
+    attemptedAt = new Date().toISOString()
   ): PlayerRankSnapshot {
-    const attemptedAt = new Date().toISOString()
     return previous?.fetchedAt
       ? { ...previous, status: 'stale', reason, attemptedAt }
       : unavailableRank(reason, attemptedAt)

@@ -34,6 +34,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay, setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { gunzipSync, gzipSync } from 'node:zlib'
+import { z } from 'zod'
 
 import { matchDetailRanks } from './match-detail-ranks'
 import { executeRankPublication } from './opponent-ranks/rank-publication-executor'
@@ -48,6 +49,10 @@ export type CatalogItem = {
   checksum: string
   summaryPath: string
   detailsPath: string
+}
+
+export type AnalysisManifestItem = CatalogItem & {
+  accountAliases?: Record<string, string>
 }
 
 const CATALOG_SCHEMA = `
@@ -79,8 +84,18 @@ PRAGMA user_version=2;`
 
 const GIB = 1024 ** 3
 const ANALYSIS_SCHEMA_VERSION = 2
-const DERIVATION_VERSION = '5'
-const COMPATIBLE_DERIVATION_VERSIONS = new Set(['2', '3', '4', DERIVATION_VERSION])
+const CURRENT_METRIC_DERIVATIONS = new Set(['5', '6'])
+const COMPATIBLE_DERIVATION_VERSIONS = new Set(['2', '3', '4', ...CURRENT_METRIC_DERIVATIONS])
+const accountBindingsMetadataSchema = MemberAnalysisCollectionAuditSchema.pick({
+  accountBindingFingerprint: true,
+  accountConflicts: true
+}).required()
+function readAccountBindingsMetadata(database: DatabaseSync) {
+  const row = database
+    .prepare("SELECT value FROM metadata WHERE key='account_bindings_v1'")
+    .get() as { value: string } | undefined
+  return row ? accountBindingsMetadataSchema.parse(JSON.parse(row.value)) : null
+}
 const DEFAULT_FILTERS: MemberAnalysisFilters = {
   outcome: 'all',
   patch: 'all',
@@ -259,6 +274,11 @@ export class MemberAnalysisRepository {
       for (const item of catalog) {
         const source = this.readPredictionSource(item.game_id)
         const raw = (source.summary as { json: Record<string, unknown> }).json
+        // Fixed-roster prediction does not use partial-team publications.
+        const tracked = (raw.participants as { _target?: boolean }[]).filter(
+          (actor) => actor?._target === true
+        ).length
+        if (tracked === 3 || tracked === 4) continue
         const start = raw.gameStartTimestamp || raw.gameCreation
         if (!Number.isSafeInteger(start)) throw new Error('Missing future source start')
         if (Number(start) < studyCreatedAtMs || Number(start) >= cutoffMs) continue
@@ -292,13 +312,17 @@ export class MemberAnalysisRepository {
     return overview
   }
 
-  readMatchDetails(gameId: number): MemberAnalysisMatchDetails | null {
-    return this._readCachedMatch(gameId, true)
+  readMatchDetails(
+    gameId: number,
+    { includeParticipantRanks = true }: { includeParticipantRanks?: boolean } = {}
+  ): MemberAnalysisMatchDetails | null {
+    return this._readCachedMatch(gameId, true, includeParticipantRanks)
   }
 
   private _readCachedMatch(
     gameId: number,
-    includeDetails: boolean
+    includeDetails: boolean,
+    includeParticipantRanks = true
   ): MemberAnalysisMatchDetails | null {
     this._assertPublishedReadable()
     if (!existsSync(this.currentAnalysisPath)) return null
@@ -352,10 +376,12 @@ export class MemberAnalysisRepository {
     if (details && (details.json?.gameId !== gameId || !Array.isArray(details.json?.frames)))
       throw new Error('Invalid cached match timeline')
     let participantRanks: MemberAnalysisMatchDetails['participantRanks']
-    try {
-      participantRanks = matchDetailRanks(serverId, gameId, summary.json, this.opponentRanks)
-    } catch {
-      // Optional local rank enrichment must not hide an otherwise readable match.
+    if (includeParticipantRanks) {
+      try {
+        participantRanks = matchDetailRanks(serverId, gameId, summary.json, this.opponentRanks)
+      } catch {
+        // Optional local rank enrichment must not hide an otherwise readable match.
+      }
     }
     return {
       serverId,
@@ -367,7 +393,23 @@ export class MemberAnalysisRepository {
 
   updateRawSummary(item: CatalogItem, summary: unknown) {
     const summaryPath = this.safePath(item.summaryPath)
-    this._atomicWrite(summaryPath, gzipSync(JSON.stringify(summary)))
+    const bytes = Buffer.from(JSON.stringify(summary))
+    try {
+      const stat = lstatSync(summaryPath)
+      if (stat.isFile() && stat.size <= bytes.length + 64 * 1024) {
+        const actual = realpathSync(summaryPath)
+        if (
+          actual.startsWith(`${realpathSync(this.rawRoot)}${sep}`) &&
+          gunzipSync(readFileSync(actual), { maxOutputLength: Math.max(1, bytes.length) }).equals(
+            bytes
+          )
+        )
+          return
+      }
+    } catch {
+      // Missing or unreadable cached summaries are still repaired from the live summary.
+    }
+    this._atomicWrite(summaryPath, gzipSync(bytes))
   }
 
   storeRaw(
@@ -496,7 +538,11 @@ export class MemberAnalysisRepository {
       .run(serverId, gameName, tagLine, puuid, error, new Date().toISOString())
   }
 
-  writeJobManifest(jobId: string, items: CatalogItem[], audit: MemberAnalysisCollectionAudit) {
+  writeJobManifest(
+    jobId: string,
+    items: AnalysisManifestItem[],
+    audit: MemberAnalysisCollectionAudit
+  ) {
     const jobRoot = this.safePath(join('jobs', this.safeSegment(jobId)))
     mkdirSync(jobRoot, { recursive: true })
     const path = join(jobRoot, 'manifest.json')
@@ -924,11 +970,23 @@ export class MemberAnalysisRepository {
     }
   }
 
-  readPublishedIdentityRows(cursor: string | null, pageSize: number) {
+  readPublishedIdentityRows(
+    cursor: string | null,
+    pageSize: number,
+    expectedBindingFingerprint?: string | null
+  ) {
     this._assertPublishedReadable()
     const previous = this._decodeCursor(cursor)
     const database = new DatabaseSync(this.currentAnalysisPath, { readOnly: true })
     try {
+      // Don't project a changed roster onto a previous publication. An omitted
+      // slot would then look like a verified absence to teammate filters.
+      if (
+        expectedBindingFingerprint !== undefined &&
+        (readAccountBindingsMetadata(database)?.accountBindingFingerprint ?? null) !==
+          expectedBindingFingerprint
+      )
+        throw new Error('Stale published identities request')
       const rows = database
         .prepare(
           `SELECT server_id, game_id, checksum, payload_json,
@@ -1083,18 +1141,36 @@ export class MemberAnalysisRepository {
       const auditRow = database
         .prepare("SELECT value FROM metadata WHERE key='collection_audit'")
         .get() as { value: string } | undefined
+      const bindings = readAccountBindingsMetadata(database)
+      const accountMetadata = bindings
+        ? database.prepare('SELECT value FROM metadata WHERE key=?')
+        : null
       const collectionAudit = auditRow
-        ? MemberAnalysisCollectionAuditSchema.parse(JSON.parse(auditRow.value))
+        ? MemberAnalysisCollectionAuditSchema.parse({
+            ...JSON.parse(auditRow.value),
+            ...bindings
+          })
         : null
       return {
         generatedAt: generatedAt?.value ?? null,
         publicationToken: this.publicationToken(),
         source: source?.value?.trim() || '来源未知',
         games: rows.slice(0, pageSize).map((row) => {
-          const game =
-            derivation.value === DERIVATION_VERSION
-              ? MemberAnalysisGameSchema.parse(JSON.parse(row.payload_json))
-              : normalizeLegacyMemberAnalysisGame(JSON.parse(row.payload_json))
+          const game = CURRENT_METRIC_DERIVATIONS.has(derivation.value)
+            ? MemberAnalysisGameSchema.parse(JSON.parse(row.payload_json))
+            : normalizeLegacyMemberAnalysisGame(JSON.parse(row.payload_json))
+          const metadata = accountMetadata?.get(
+            `account_aliases_v1:${row.server_id}:${row.game_id}`
+          ) as { value: string } | undefined
+          if (metadata) {
+            const aliases = z
+              .record(z.string().regex(/^(?:[1-9]|10)$/), z.string().trim().min(1).max(129))
+              .parse(JSON.parse(metadata.value))
+            for (const player of game.players) {
+              const accountRiotId = aliases[String(player.participantId)]
+              if (accountRiotId) player.accountRiotId = accountRiotId
+            }
+          }
           const ranks = this.opponentRanks.readGame(row.server_id, row.game_id)
           return ranks ? { ...game, opponentRanks: ranks } : game
         }),
@@ -1345,6 +1421,11 @@ export class MemberAnalysisRepository {
     }
     // Fixed eligibility is independent of user filters and precedes pagination/counts.
     add("json_extract(payload_json,'$.duration') >= ?", MEMBER_ANALYSIS_MIN_DURATION_SEC)
+    if (filters.minimumSameTeam !== undefined)
+      add(
+        "COALESCE(json_extract(payload_json,'$.sameTeamMemberCount'),5) >= ?",
+        filters.minimumSameTeam
+      )
     if (filters.outcome !== 'all')
       add("json_extract(payload_json,'$.win') = ?", filters.outcome === 'win' ? 1 : 0)
     if (filters.patch !== 'all') add("json_extract(payload_json,'$.patch') = ?", filters.patch)

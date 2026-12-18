@@ -2,34 +2,13 @@
   <div ref="root" class="ma-panel ma-workspace synergy-view">
     <section v-if="sameRoster" class="synergy-unavailable" role="status" tabindex="-1">
       <h3>{{ uiText('sameRoster') }}</h3>
-      <p>{{ uiText('sameRosterDetail') }}</p>
-      <div
-        class="synergy-table-wrap"
-        tabindex="0"
-        role="region"
-        :aria-label="uiText('synergyPopulation')"
-      >
-        <table class="population-table">
-          <thead>
-            <tr>
-              <th scope="col">{{ uiText('synergyMember') }}</th>
-              <th scope="col">{{ uiText('synergyPersonalGames') }}</th>
-              <th scope="col">{{ uiText('synergyPersonalRate') }}</th>
-              <th scope="col">{{ uiText('synergyIdenticalGames') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="member in appearances" :key="member.player">
-              <th scope="row">{{ short(member.player) }}</th>
-              <td>{{ uiText('synergyGames', { count: member.games }) }}</td>
-              <td>{{ pct(member.winRate) }}</td>
-              <td>{{ uiText('synergyGames', { count: member.games }) }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
     </section>
-    <p v-else-if="!synergy.length" class="ma-empty" role="status">{{ uiText('noData') }}</p>
+    <MemberAnalysisEmpty
+      v-else-if="!synergy.length"
+      :text="uiText('noData')"
+      :action="uiText('resetFilterConditions')"
+      @action="store.resetFilters()"
+    />
     <template v-else>
       <div class="ma-view-toolbar synergy-toolbar">
         <strong>{{ uiText('synergyComparison', { count: rows.length }) }}</strong>
@@ -47,14 +26,6 @@
           @update:value="selectSort"
         />
       </div>
-      <div class="synergy-legend combination-legend">
-        <span>{{ uiText('synergyLegendRate') }}</span
-        ><span>{{ uiText('synergyLegendBaseline') }}</span
-        ><span>{{ uiText('synergyLegendInterval') }}</span>
-      </div>
-      <p v-if="selectionUnavailable" class="synergy-note" role="status">
-        {{ uiText('synergySelectionUnavailable') }}
-      </p>
       <div class="combination-comparison-grid">
         <div
           class="synergy-table-wrap combination-comparison-list"
@@ -62,12 +33,12 @@
           role="region"
           :aria-label="uiText('synergyComparisonTable')"
         >
-          <table class="synergy-comparison">
+          <table class="synergy-comparison" data-pinned-header>
             <colgroup>
-              <col style="width: 150px" />
-              <col style="width: 150px" />
+              <col style="width: 168px" />
+              <col style="width: 168px" />
               <col style="width: 130px" />
-              <col style="width: calc(100% - 746px)" />
+              <col style="width: calc(100% - 782px)" />
               <col style="width: 144px" />
               <col style="width: 172px" />
             </colgroup>
@@ -123,6 +94,11 @@
                   <div class="combination-column-heading">
                     <div class="combination-heading-primary">
                       {{ uiText('synergyRateAndBaseline') }}
+                      <MetricHelp
+                        :label="uiText('synergyRateAndBaseline')"
+                        :definition="uiText('synergyRateHelp')"
+                        icon-only
+                      />
                     </div>
                     <div class="rate-axis combination-heading-scale" aria-hidden="true">
                       <span v-for="tick in [0, 25, 50, 75, 100]" :key="tick">{{ tick }}%</span>
@@ -145,12 +121,12 @@
                         "
                         @click="toggleMemberSort('observedAbsolute')"
                       >
-                        {{ uiText('synergyObserved')
+                        {{ metricName('synergyObservedDifference')
                         }}<span aria-hidden="true">{{ sortMark('observedAbsolute') }}</span>
                       </button>
                       <MetricHelp
-                        :label="uiText('synergyObserved')"
-                        :definition="uiText('synergyPoints')"
+                        :label="metricName('synergyObservedDifference')"
+                        :definition="metricHelp('synergyObservedDifference')"
                         icon-only
                       />
                     </div>
@@ -205,13 +181,11 @@
                     :aria-label="pairAction(edge)"
                     @click.stop="selectEdge(edge.key, $event)"
                   >
-                    <span class="pair-name" :title="edge.playerA">{{ short(edge.playerA) }}</span>
+                    <MemberTableIdentity :player="edge.playerA" />
                   </button>
                 </th>
                 <td class="pair-member-cell">
-                  <span class="pair-name" :title="edge.playerB" :aria-label="edge.playerB">{{
-                    short(edge.playerB)
-                  }}</span>
+                  <MemberTableIdentity :player="edge.playerB" />
                 </td>
                 <td class="sample-cell">
                   <div class="sample-count">
@@ -233,7 +207,9 @@
                     <strong>{{ pct(edge.winRate) }}</strong>
                   </div>
                 </td>
-                <td>{{ difference(edge.observedDifference) }}</td>
+                <td>
+                  {{ formatMetricValue('synergyObservedDifference', edge.observedDifference) }}
+                </td>
                 <td>
                   <div class="difference-cell">
                     <div class="difference-track" aria-hidden="true">
@@ -261,9 +237,7 @@
         >
           <header class="evidence-heading">
             <h3>{{ selected.playerA }} × {{ selected.playerB }}</h3>
-            <NButton size="small" quaternary @click="clearEdge">{{
-              uiText('synergyClose')
-            }}</NButton>
+            <MemberAnalysisDetailClose @click="clearEdge" />
           </header>
           <NButton
             size="small"
@@ -278,7 +252,6 @@
                 losses: selected.games - selected.wins
               })
             }}
-            · {{ reliabilityLabel(selected.games, minimum) }}
           </p>
           <p class="synergy-note synergy-role-pair">
             <TranslationComponent
@@ -315,7 +288,7 @@
           </p>
           <section>
             <h4>{{ uiText('synergyBaselineSource') }}</h4>
-            <table class="baseline-table">
+            <table class="baseline-table" data-pinned-header>
               <thead>
                 <tr>
                   <th scope="col">{{ uiText('synergyMember') }}</th>
@@ -326,7 +299,7 @@
               </thead>
               <tbody>
                 <tr v-for="member in selectedAppearances" :key="member.player">
-                  <th scope="row">{{ short(member.player) }}</th>
+                  <th scope="row"><MemberTableIdentity :player="member.player" /></th>
                   <td>{{ member.games }}</td>
                   <td>{{ pct(member.winRate) }}</td>
                   <td>{{ member.games - selected.games }}</td>
@@ -334,17 +307,8 @@
               </tbody>
             </table>
             <dl>
-              <dt>{{ uiText('synergyBaselineMean') }}</dt>
-              <dd>{{ pct(selected.baseline) }}</dd>
-            </dl>
-            <h4>{{ uiText('synergyShrinkageHeading') }}</h4>
-            <dl>
-              <dt>{{ uiText('synergyObserved') }}</dt>
-              <dd>{{ points(selected.observedDifference) }}</dd>
-              <dt>{{ uiText('synergyWeight') }}</dt>
-              <dd>{{ pct(selected.shrinkageWeight) }}</dd>
-              <dt>{{ uiText('synergyAdjusted') }}</dt>
-              <dd>{{ points(selected.adjustedDifference) }}</dd>
+              <dt>{{ metricName('synergyBaseline') }}</dt>
+              <dd>{{ formatMetricValue('synergyBaseline', selected.baseline) }}</dd>
             </dl>
           </section>
           <section class="coverage-section">
@@ -361,10 +325,7 @@
             </div>
             <dl class="coverage-facts">
               <div>
-                <dt>
-                  {{ uiText('synergyInterval')
-                  }}<small>{{ uiText('synergyConfidenceMethod') }}</small>
-                </dt>
+                <dt>{{ uiText('synergyInterval') }}</dt>
                 <dd>{{ intervalText(selected) }}</dd>
               </div>
               <div>
@@ -387,7 +348,6 @@
           :aria-label="uiText('combinationEvidencePlaceholder')"
         >
           <h3>{{ uiText('combinationEvidencePlaceholder') }}</h3>
-          <p>{{ uiText('combinationSelectMembers') }}</p>
         </aside>
       </div>
       <SynergyHeroStats v-if="heroStats" :key="selectedKey" :stats="heroStats" :minimum="minimum" />
@@ -408,9 +368,7 @@
             :aria-expanded="showAll"
             :aria-controls="jointTableId"
             @click="toggleAll"
-            >{{
-              uiText(showAll ? 'synergyShowRecent' : 'synergyShowAll', { count: selected.games })
-            }}</NButton
+            >{{ uiText(showAll ? 'synergyShowRecent' : 'synergyShowAll') }}</NButton
           >
         </header>
         <div
@@ -421,7 +379,7 @@
           role="region"
           :aria-label="uiText('synergyJointTable')"
         >
-          <table class="joint-table">
+          <table class="joint-table" data-pinned-header>
             <thead>
               <tr>
                 <th scope="col">{{ uiText('synergyDate') }}</th>
@@ -431,13 +389,12 @@
                 <th scope="col">{{ short(selected.playerB) }}</th>
                 <th scope="col">{{ uiText('synergyDuration') }}</th>
                 <th scope="col">{{ uiText('synergyPatch') }}</th>
-                <th scope="col">{{ uiText('synergyGameId') }}</th>
                 <th scope="col">{{ uiText('synergyMatchDetails') }}</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="game in jointGames" :key="game.gameId">
-                <td>{{ game.date || '—' }}</td>
+                <td class="ma-row-name">{{ game.date || '—' }}</td>
                 <td>{{ uiText(game.win ? 'synergyWin' : 'synergyLoss') }}</td>
                 <td>{{ uiText(game.side === 'Blue' ? 'synergyBlue' : 'synergyRed') }}</td>
                 <td v-for="member in [selected.playerA, selected.playerB]" :key="member">
@@ -462,14 +419,13 @@
                 </td>
                 <td>{{ formatMetric(game.duration, 'time') }}</td>
                 <td>{{ game.patch || '—' }}</td>
-                <td>{{ game.gameId }}</td>
                 <td>
                   <NButton
                     size="small"
                     quaternary
                     :aria-expanded="selectedGameId === game.gameId"
                     :aria-controls="matchDetailId"
-                    :aria-label="uiText('synergyMatchAction', { id: game.gameId })"
+                    :aria-label="uiText('evidenceOpenMatchNamed', { match: game.date || '—' })"
                     @click="toggleMatch(game.gameId, $event)"
                     >{{
                       uiText(
@@ -496,11 +452,11 @@
         ref="matchDetail"
         tabindex="-1"
         class="synergy-match-detail"
-        :aria-label="uiText('synergyMatchAction', { id: selectedGameId })"
+        :aria-label="selectedMatchHeading"
         @keydown.esc.stop.prevent="closeMatch"
       >
         <header class="joint-heading">
-          <h3>{{ uiText('synergyMatchHeading', { id: selectedGameId }) }}</h3>
+          <h3>{{ selectedMatchHeading }}</h3>
           <NButton size="small" secondary @click="closeMatch">{{
             uiText('synergyHideMatch')
           }}</NButton>
@@ -523,10 +479,14 @@ import { TranslationComponent } from 'i18next-vue'
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import type { SynergyAggregate } from './analytics'
 import MatchNativeDetails from './MatchNativeDetails.vue'
+import MemberAnalysisEmpty from './components/MemberAnalysisEmpty.vue'
+import MemberAnalysisDetailClose from './components/MemberAnalysisDetailClose.vue'
 import WinRateInterval from './WinRateInterval.vue'
 import MetricHelp from './MetricHelp.vue'
+import MemberTableIdentity from './MemberTableIdentity.vue'
 import SynergyHeroStats from './SynergyHeroStats.vue'
 import { formatMetric } from './metric-defs'
+import { formatMetricValue, metricHelp, metricName } from './metrics'
 import {
   memberAppearances,
   presentSynergy,
@@ -537,11 +497,13 @@ import {
   type SynergyPresentation,
   type SynergySort
 } from './synergy-analysis'
+import { modernChampionEntries } from './modern-champion-resources'
 import { uiText } from './ui-text'
 import { useMemberAnalysisData } from './useMemberAnalysisData'
-import { identicalRosters, reliabilityLabel } from './visualization'
+import { identicalRosters } from './visualization'
 import './combination-comparison.css'
 import { relatedSynergy, type CombinationMembers } from './combination-navigation'
+import { useStickyTableHeader } from './useStickyTableHeader'
 import { nextRoleTableSort, sortAnalysisTableRows, type RoleTableSort } from './role-table-sort'
 const emit = defineEmits<{ 'open-role-pairs': [members: CombinationMembers] }>()
 const themeVars = useThemeVars()
@@ -555,11 +517,11 @@ const root = ref<HTMLElement | null>(null),
 useResizeObserver(root, ([entry]) => {
   wide.value = entry.contentRect.width >= 1560
 })
+useStickyTableHeader(root)
 const focus = ref<string | null>(null),
   sort = ref('sample'),
   baseSort = ref<SynergySort>('sample'),
   selectedKey = ref(''),
-  selectionUnavailable = ref(false),
   showAll = ref(false),
   page = ref(1),
   selectedGameId = ref<number | null>(null)
@@ -570,7 +532,10 @@ let edgeTrigger: HTMLElement | null = null,
   matchTrigger: HTMLElement | null = null
 const sameRoster = computed(() => identicalRosters(games.value))
 const appearances = computed(() => memberAppearances(games.value))
-const minimum = computed(() => (store.sampleSize === 20 ? 2 : store.sampleSize === 50 ? 3 : 5))
+const minimum = computed(() => {
+  const size = store.sampleSize
+  return size === 'all' || size > 50 ? 5 : size > 20 ? 3 : 2
+})
 const short = (s: string) => s.split('#')[0]
 const memberOptions = computed(() =>
   [...new Set(synergy.value.flatMap((e) => [e.playerA, e.playerB]))].map((value) => ({
@@ -663,9 +628,13 @@ const jointGames = computed(
       showAll.value ? page.value * 10 : 5
     ) ?? []
 )
+const selectedMatchHeading = computed(() =>
+  uiText('synergyMatchHeading', {
+    date: selected.value?.recentGames.find((g) => g.gameId === selectedGameId.value)?.date || '—'
+  })
+)
 const pct = (v: number) => formatMetric(v, 'pct'),
   difference = formatSynergyDifference
-const points = (v: number) => uiText('synergyDifferenceValue', { value: difference(v) })
 const intervalText = (edge: SynergyPresentation) =>
   edge.interval ? `${pct(edge.interval.low)}–${pct(edge.interval.high)}` : '—'
 const roleKeys = {
@@ -699,7 +668,7 @@ const playerIn = (game: MemberAnalysisGame, player: string) =>
 const normalize = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 const champions = computed(() => {
   const map = new Map<string, (typeof lcs.gameData.champions)[number]>()
-  for (const c of Object.values(lcs.gameData.champions)) {
+  for (const [, c] of modernChampionEntries(lcs.gameData.champions)) {
     map.set(normalize(c.alias), c)
     map.set(normalize(c.name), c)
   }
@@ -722,7 +691,6 @@ async function selectEdge(key: string, event: Event) {
       .filter((element): element is HTMLElement => !!element)
       .map((element) => ({ element, top: element.scrollTop, left: element.scrollLeft }))
     selectedKey.value = ''
-    selectionUnavailable.value = false
     await nextTick()
     root.value?.getBoundingClientRect()
     for (const { element, top, left } of scrolls) {
@@ -733,14 +701,12 @@ async function selectEdge(key: string, event: Event) {
     return
   }
   selectedKey.value = key
-  selectionUnavailable.value = false
   await nextTick()
   if (!wide.value) edgeDetail.value?.scrollIntoView({ block: 'start' })
   edgeDetail.value?.focus({ preventScroll: true })
 }
 async function clearEdge() {
   selectedKey.value = ''
-  selectionUnavailable.value = false
   await nextTick()
   if (edgeTrigger?.isConnected) {
     edgeTrigger.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -755,7 +721,6 @@ async function selectMembers(members: CombinationMembers) {
   )
   if (!edge || sameRoster.value) {
     selectedKey.value = ''
-    selectionUnavailable.value = !edge
     await nextTick()
     const status = root.value?.querySelector<HTMLElement>('.synergy-unavailable')
     status?.scrollIntoView({ block: 'center' })
@@ -763,7 +728,6 @@ async function selectMembers(members: CombinationMembers) {
     return
   }
   selectedKey.value = edge.key
-  selectionUnavailable.value = false
   await nextTick()
   edgeTrigger =
     [...(root.value?.querySelectorAll<HTMLElement>('.pair-select') ?? [])].find(
@@ -801,7 +765,6 @@ watch(selectedKey, () => {
 watch([rows, sameRoster], () => {
   if (selectedKey.value && !selected.value) {
     selectedKey.value = ''
-    selectionUnavailable.value = true
   }
   if (
     selectedGameId.value !== null &&
@@ -826,21 +789,11 @@ watch([rows, sameRoster], () => {
   flex-wrap: wrap;
   gap: 8px 12px;
 }
-.synergy-toolbar :deep(.n-select) {
-  width: 190px;
-}
+/* Dropdown widths come from combination-comparison.css (one width per kind). */
 .synergy-toolbar > strong {
   font-size: 14px;
   font-weight: 600;
   margin-right: 8px;
-}
-.synergy-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--ma-muted);
 }
 .synergy-table-wrap {
   min-width: 0;
@@ -858,15 +811,28 @@ watch([rows, sameRoster], () => {
 }
 .synergy-comparison,
 .baseline-table,
-.population-table,
 .joint-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
+/* Detail tables keep their header under the page tabs, or at the top of a box that scrolls
+   them, until they end (useStickyTableHeader). The moving cells own their borders and fill. */
+.baseline-table,
+.joint-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.baseline-table thead th,
+.joint-table thead th {
+  position: relative;
+  z-index: 1;
+  transform: translateY(var(--ma-table-header-offset, 0px));
+  background: var(--la-color-bg-primary);
+}
 .synergy-comparison {
-  min-width: 1080px;
+  min-width: 1116px;
   table-layout: fixed;
 }
 .synergy-comparison th,
@@ -877,15 +843,12 @@ watch([rows, sameRoster], () => {
   vertical-align: middle;
 }
 .synergy-comparison thead th {
-  font-size: 13px;
-  font-weight: 500;
   border-top: 1px solid var(--ma-grid-strong);
   border-bottom: 1px solid var(--ma-grid-strong);
   padding: 10px 12px;
-  color: var(--ma-muted);
 }
 .synergy-comparison th.combination-member-column {
-  width: 150px;
+  width: 168px;
   text-align: left;
 }
 .synergy-comparison th.combination-sample-column {
@@ -894,8 +857,9 @@ watch([rows, sameRoster], () => {
 .synergy-comparison .pair-member-cell {
   text-align: left;
 }
+/* Rows 48; the header with its scales 72 (design-spec §3.4). */
 .synergy-comparison tbody tr {
-  height: 64px;
+  height: 48px;
 }
 .synergy-comparison thead tr {
   height: 72px;
@@ -910,11 +874,11 @@ watch([rows, sameRoster], () => {
   gap: 4px;
   white-space: nowrap;
 }
-.synergy-comparison tbody tr.selected {
-  background: color-mix(in srgb, var(--la-color-link) 7%, transparent);
-}
 .synergy-comparison tbody tr:hover {
   background: var(--ma-hover);
+}
+.synergy-comparison tbody tr.selected {
+  background: var(--ma-selected);
 }
 .pair-select {
   width: 100%;
@@ -951,11 +915,6 @@ watch([rows, sameRoster], () => {
   gap: 4px;
   white-space: nowrap;
 }
-.sample-count :deep(.metric-help) {
-  min-height: 24px;
-  min-width: 24px;
-  padding: 0;
-}
 .rate-heading {
   text-align: left !important;
 }
@@ -988,18 +947,15 @@ watch([rows, sameRoster], () => {
   position: relative;
   flex: 1;
   height: 18px;
-  background: linear-gradient(
-    to right,
-    transparent calc(50% - 0.5px),
-    var(--ma-muted) calc(50% - 0.5px),
-    var(--ma-muted) calc(50% + 0.5px),
-    transparent calc(50% + 0.5px)
-  );
+  /* Zero line 1px dashed; bars 8 high, radius 2 (design-spec §3.4 尺寸表, §6). */
+  background: repeating-linear-gradient(to bottom, var(--ma-muted) 0 3px, transparent 3px 6px)
+    center / 1px 100% no-repeat;
 }
 .difference-track i {
   position: absolute;
   top: 5px;
   height: 8px;
+  border-radius: 2px;
   background: var(--ma-positive);
 }
 .difference-track i.negative {
@@ -1018,7 +974,7 @@ watch([rows, sameRoster], () => {
 }
 .synergy-evidence {
   min-width: 0;
-  padding: 16px 0 0;
+  padding: 12px 0 0;
   border-top: 1px solid var(--ma-grid-strong);
   scroll-margin-top: 64px;
   display: grid;
@@ -1038,8 +994,6 @@ watch([rows, sameRoster], () => {
 }
 .evidence-heading h3 {
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
   overflow-wrap: anywhere;
 }
 .evidence-heading :deep(.n-button) {
@@ -1047,8 +1001,6 @@ watch([rows, sameRoster], () => {
 }
 .synergy-evidence h4 {
   margin: 16px 0 8px;
-  font-size: 14px;
-  font-weight: 600;
 }
 .synergy-note {
   font-size: 12px;
@@ -1063,17 +1015,23 @@ watch([rows, sameRoster], () => {
   text-align: right;
   overflow-wrap: anywhere;
 }
-.baseline-table thead th {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--ma-muted);
-}
 .baseline-table th:first-child {
+  /* Member column 168 (design-spec §3.4). */
+  width: 168px;
   text-align: left;
-  font-weight: 400;
 }
-.baseline-table tbody th {
-  max-width: 140px;
+/* Header 40, rows 48 (design-spec §3.4). */
+.baseline-table thead th,
+.joint-table thead th {
+  box-sizing: border-box;
+  height: 40px;
+  padding-block: 0;
+}
+.baseline-table tbody > tr > *,
+.joint-table tbody > tr > * {
+  box-sizing: border-box;
+  height: 48px;
+  padding-block: 0;
 }
 .synergy-evidence dl {
   display: grid;
@@ -1108,9 +1066,8 @@ watch([rows, sameRoster], () => {
 
 .joint-section {
   min-width: 0;
-  margin-top: 8px;
   border-top: 1px solid var(--ma-grid-strong);
-  padding-top: 16px;
+  padding-top: 12px;
 }
 .joint-heading {
   display: flex;
@@ -1120,8 +1077,6 @@ watch([rows, sameRoster], () => {
   margin-bottom: 12px;
 }
 .joint-heading h3 {
-  font-size: 15px;
-  font-weight: 600;
   margin: 0;
 }
 .joint-heading .synergy-note {
@@ -1129,6 +1084,11 @@ watch([rows, sameRoster], () => {
 }
 .joint-heading :deep(.n-button) {
   margin-left: auto;
+}
+/* Content width at every size; its heading and button end with it (design-spec §5 数据表). */
+.joint-table,
+.joint-heading {
+  max-width: 1060px;
 }
 .joint-table {
   min-width: 1060px;
@@ -1139,12 +1099,6 @@ watch([rows, sameRoster], () => {
   overflow: auto;
   scrollbar-gutter: stable;
 }
-.joint-table-paged thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--la-color-bg-primary);
-}
 .joint-table th,
 .joint-table td {
   padding: 10px 12px;
@@ -1152,10 +1106,11 @@ watch([rows, sameRoster], () => {
   text-align: left;
 }
 .joint-table thead th {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--ma-muted);
   border-bottom: 1px solid var(--ma-grid-strong);
+}
+/* Duration is a quantity; date and version stay left as identifiers. */
+.joint-table :is(th, td):nth-child(6) {
+  text-align: right;
 }
 .joint-player {
   display: flex;
@@ -1164,8 +1119,8 @@ watch([rows, sameRoster], () => {
   min-width: 160px;
 }
 .joint-player :deep(.champion-icon-container) {
-  width: 28px;
-  height: 28px;
+  width: var(--ma-champion-size-row);
+  height: var(--ma-champion-size-row);
   flex: none;
 }
 .joint-player-copy {
@@ -1186,7 +1141,7 @@ watch([rows, sameRoster], () => {
 }
 .joint-role-icon {
   flex: none;
-  font-size: 14px;
+  font-size: var(--ma-lane-icon-size);
 }
 .synergy-role-pair-role {
   display: inline-flex;
@@ -1206,35 +1161,11 @@ watch([rows, sameRoster], () => {
 .synergy-match-detail {
   scroll-margin-top: 64px;
   border-top: 1px solid var(--ma-grid-strong);
-  padding-top: 16px;
+  padding-top: 12px;
   min-width: 0;
 }
 .synergy-unavailable h3 {
   margin: 0;
-  font-size: 16px;
-}
-.synergy-unavailable p {
-  margin: 8px 0 20px;
-  color: var(--ma-muted);
-}
-.population-table {
-  max-width: 900px;
-  min-width: 560px;
-}
-.population-table th,
-.population-table td {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--ma-grid);
-  text-align: left;
-}
-.population-table thead th {
-  font-size: 13px;
-  color: var(--ma-muted);
-  font-weight: 400;
-}
-.population-table tbody th {
-  font-weight: 400;
-  overflow-wrap: anywhere;
 }
 @container (min-width:1560px) {
   .synergy-evidence {
@@ -1257,18 +1188,12 @@ watch([rows, sameRoster], () => {
   .synergy-evidence > .synergy-note {
     grid-column: auto;
   }
-  .synergy-legend {
-    margin-left: 0;
-  }
   .synergy-evidence dd {
     max-width: 190px;
   }
   .baseline-table th,
   .baseline-table td {
     padding: 6px 2px;
-  }
-  .synergy-toolbar :deep(.n-select) {
-    width: 180px;
   }
 }
 @media (max-height: 600px) {
@@ -1277,9 +1202,6 @@ watch([rows, sameRoster], () => {
   }
   .synergy-toolbar > strong {
     margin-right: 0;
-  }
-  .synergy-toolbar :deep(.n-select) {
-    width: 140px;
   }
   .synergy-comparison thead th {
     padding-top: 6px;
@@ -1295,7 +1217,7 @@ watch([rows, sameRoster], () => {
 
 <style scoped>
 .synergy-evidence dt {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   line-height: 1.6;
 }
@@ -1315,12 +1237,6 @@ watch([rows, sameRoster], () => {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px 16px;
   align-items: start;
-}
-.coverage-facts dt small {
-  display: block;
-  font-size: 12px;
-  font-weight: 400;
-  margin-top: 2px;
 }
 .coverage-dates {
   display: grid;

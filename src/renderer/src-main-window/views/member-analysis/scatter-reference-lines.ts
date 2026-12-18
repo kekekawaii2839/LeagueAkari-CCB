@@ -1,20 +1,10 @@
-import type { ScatterMetric } from './scatter-analysis'
+import { metricSigned } from './metrics/format'
+import { type ScatterMetric, scatterMetricKeys } from './scatter-analysis'
 import type { ScatterRange, ScatterViewport } from './scatter-viewport'
 
-// Explicit Scatter policy derived from metric-defs descriptions and the native
-// difference source mappings, not a pre-existing registry flag or label match.
-// `counter` is not a selectable Scatter metric and is deliberately absent.
-export const scatterDifferenceMetrics = [
-  'gd10',
-  'gd15',
-  'csd15',
-  'xpd15',
-  'damageDiff15',
-  'soloDiff15',
-  'dragon15',
-  'grub15',
-  'objectiveFight15'
-] as const satisfies readonly ScatterMetric[]
+// The differences of the metric catalog (own minus enemy, centred on zero) take zero as parity.
+export const scatterDifferenceMetrics: readonly ScatterMetric[] =
+  scatterMetricKeys.filter(metricSigned)
 const differences: ReadonlySet<ScatterMetric> = new Set(scatterDifferenceMetrics)
 const containsZero = (range: ScatterRange) =>
   Number.isFinite(range.min) &&

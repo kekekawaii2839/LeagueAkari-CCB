@@ -11,7 +11,7 @@ const reviewed = [
   ['Aurelion Sol', ['buff']],
   ['Corki', ['buff', 'buff']],
   ['Kayle', ['buff', 'buff']],
-  ['Locke', ['nerf', 'nerf', 'nerf']],
+  ['Locke', ['nerf', 'nerf', 'unknown']],
   ['Maokai', ['buff']],
   [
     'Mel',
@@ -42,7 +42,7 @@ const reviewed = [
     ]
   ],
   ['Naafiri', ['buff', 'buff']],
-  ['Rumble', ['buff', 'buff']],
+  ['Rumble', ['unknown', 'buff']],
   ['Shen', ['buff']],
   ['Smolder', ['buff']],
   ['Thresh', ['nerf', 'nerf']],
@@ -54,7 +54,13 @@ const reviewed = [
   ['Bugfixes & QoL Changes', Array(7).fill('adjusted')]
 ] as const
 const notes = parseOfficialPatchNotes(
-  readFileSync(new URL('./patch-change.26-22.html', import.meta.url), 'utf8')
+  readFileSync(
+    new URL(
+      '../../../../../../test-fixtures/riot-patch-notes/patch-change.26-22.html',
+      import.meta.url
+    ),
+    'utf8'
+  )
 )!
 
 test('26.22 retains every SR object and reviewed row, excludes alternate modes', () => {

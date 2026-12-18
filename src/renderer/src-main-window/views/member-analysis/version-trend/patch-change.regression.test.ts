@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 
-import { patchChange } from './patch-change'
+import { assessPatchChange, patchChange } from './patch-change'
 
 test.each([
   ['AR', '+4/Level', '+5/Level', 'Base Stats', 'buff'],
@@ -79,7 +79,9 @@ test.each([
   ['100', '100 (+20% AP / 40 AD)'],
   ['100 (+20% AP)', '100 (+20% AD)'],
   ['100', '100 against monsters'],
-  ['100 (+20% AP)', '100 (+20% AP) (+0% AD)']
+  ['100 (+20% AP)', '100 (+20% AP) (+0% AD)'],
+  ['100 (+20% AP)', '110 (+20% AD) (+10% bonus Health)'],
+  ['10% of his Max HP', "12% of target's missing health"]
 ])('rejects unsupported/zero added terms %s -> %s', (before, after) => {
   expect(patchChange({ text: '', label: 'Damage', ability: null, before, after }, 'champion')).toBe(
     'unknown'
@@ -147,4 +149,175 @@ test('bugfix display policy precedes numeric comparison and reviewed directional
     'adjusted'
   )
   expect(patchChange({ ...entry, text: 'Damage: 10 ⇒ 20' }, 'champion', 'Champions')).toBe('buff')
+})
+
+test.each([
+  ['Shielding', '45 + .5/lvl', '45 + .8 / Level', 'buff'],
+  ['Armor Growth', '5.4 per level', '5.1 / lvl', 'nerf'],
+  ['Armor and MR', '20', '25', 'buff'],
+  ['Per-target Cooldown', '4s', '6 seconds', 'nerf'],
+  ['Base Magic Damage', '10 (+20% AP)', '15 (+20% AP)', 'buff'],
+  ['Pet Vision Range', '550', '600', 'buff'],
+  ['Damage', '20 / 30 (+20 / 25 / 30% AP)', '21 / 31 (+21 / 26 / 31% AP)', 'unknown'],
+  ['Damage', '40 (+20% AP) (+10% bonus AD)', '45 + 10% bonus AD + 20% AP', 'buff'],
+  ['Shield', '80 + 30% AP', '70 (+30% AP) (+8% bonus Health)', 'adjusted'],
+  ['Damage', '20 / 30 (+20% AP)', '25 / 35 (+15 / 30% AP)', 'adjusted'],
+  [
+    'Damage',
+    '20 (+20% AP) x (1 + .4 per 100% bonus AS)',
+    '30 (+20% AP) × (1 + 0.4 per 100% bonus AS)',
+    'buff'
+  ],
+  [
+    'Damage',
+    '20 (+20% AP) × (1 + .4 per 100% bonus AS)',
+    '30 (+20% AP) × (1 + .4 per 50% bonus AS)',
+    'unknown'
+  ],
+  ['Cooldown', '160 - 120 seconds', '150 - 100 seconds', 'buff'],
+  ['Damage', '20 (+20% AP)', '25 (+20% bonus AP)', 'unknown']
+])('a new ability with %s compares %s -> %s as %s', (label, before, after, expected) => {
+  expect(
+    patchChange({ text: '', ability: 'Q - Synthetic', label, before, after }, 'champion')
+  ).toBe(expected)
+})
+
+test('missing comparison and unsupported comparison have distinct diagnostic reasons', () => {
+  const entry = { text: 'Damage change', ability: null, label: 'Damage', before: '50 (+30% AP)' }
+  expect(assessPatchChange({ ...entry, after: null }, 'champion').reason).toBe('missing-baseline')
+  expect(assessPatchChange({ ...entry, after: '(+70% AP)' }, 'champion').reason).toBe(
+    'missing-baseline'
+  )
+  expect(assessPatchChange({ ...entry, after: '50 (+70% AD)' }, 'champion').reason).toBe(
+    'unsupported-comparison'
+  )
+})
+
+test.each([
+  ['AP ratio', '30% AP', '35% AP', 'buff'],
+  ['Healing Effectiveness against Monsters', '70%', '60%', 'nerf'],
+  ['Summoned Construct HP', '55% of Melee Minion', '80% of Melee Minion', 'buff'],
+  ['Summoned Construct HP', '55% of Melee Minion', '80% of Ranged Minion', 'unknown'],
+  ['Armor and MR', '25 (+90% bonus)', '45 (+70% bonus)', 'adjusted'],
+  [
+    'Flat Cooldown',
+    '8s when used on champions and 4 when used on non-champions',
+    '5s at all points',
+    'adjusted'
+  ],
+  [
+    'Flat Cooldown',
+    '8s when used on champions and 4 when used on champions',
+    '5s at all points',
+    'unknown'
+  ],
+  [
+    'Physical Damage',
+    '25 / 50 (40% bonus AD) + 5 / 15 (+10% bonus AD) per summon',
+    '40 / 70 (40% bonus AD) + 4 / 10 ( +10% bonus AD) per summon',
+    'adjusted'
+  ],
+  [
+    'Physical Damage',
+    '25 / 50 (40% bonus AD) + 5 / 15 (+10% bonus AD) per summon',
+    '40 / 70 (40% bonus AD) + 7 / 16 (+10% bonus AD) per turret',
+    'unknown'
+  ],
+  [
+    'On-hit/Burn per tick scaling',
+    '(+15% bonus AD/+20% AP)',
+    '(+20% bonus AD/+15% AP)',
+    'adjusted'
+  ],
+  [
+    'Omnivamp per Stack',
+    '1% per kill, up to 3 stacks max',
+    '.75% per kill, up to 5 stacks max',
+    'adjusted'
+  ],
+  [
+    'Omnivamp per Stack',
+    '1% per kill, up to 3 stacks max',
+    '.75% per hit, up to 4 stacks max',
+    'unknown'
+  ],
+  [
+    'Move Speed',
+    '[35% Melee | 40% Ranged] for 3 seconds',
+    '[42% Ranged | 38% Melee] for 4 seconds',
+    'buff'
+  ],
+  [
+    'Move Speed',
+    '[35% Melee | 40% Ranged] for 3 seconds',
+    '[42% Ranged | 38% Ranged] for 4 seconds',
+    'unknown'
+  ],
+  [
+    'Stat Effect',
+    'On ulting, 35% bonus AS and 20% bonus MS for 8 seconds',
+    'Melee: 25% bonus AS and 15% bonus MS for 8 seconds (unchanged for ranged)',
+    'nerf'
+  ],
+  [
+    'Stat Effect',
+    'On ulting, 35% bonus AS and 20% bonus MS for 8 seconds',
+    'Melee: 25% bonus AS and 15% bonus MS for 8 seconds (unchanged for melee)',
+    'unknown'
+  ],
+  [
+    'Bonus Physical Damage on W',
+    '15% of stacks',
+    '10% * (1 + (Crit Chance * .6 * (1 + Bonus Crit Damage))) of stacks',
+    'adjusted'
+  ],
+  [
+    'Bonus Physical Damage on W',
+    '25% of stacks',
+    '10% * (1 + (Crit Chance * .6 * (1 + Bonus Crit Damage))) of stacks',
+    'unknown'
+  ]
+])(
+  'compares reusable metric and formula shapes: %s, %s -> %s',
+  (label, before, after, expected) => {
+    expect(
+      patchChange({ text: '', ability: 'W - Synthetic', label, before, after }, 'champion')
+    ).toBe(expected)
+  }
+)
+
+test.each([
+  ['NEW Bonus Monster Damage: 25', 'buff'],
+  ['NEW Health Cost: 25', 'unknown'],
+  ['NEW Total Damage: Now scales with 15% bonus armor', 'buff'],
+  ['NEW Total Damage: Now scales with 15% bonus armor instead of AP', 'unknown'],
+  [
+    'NEW Follow-through: The target will continue to fly, knock up, and do damage even if killed mid-flight',
+    'buff'
+  ],
+  ['Bounces now prioritize targets in range', 'adjusted']
+])(
+  'distinguishes a new benefit, a targeting adjustment, and an incomparable change: %s',
+  (text, expected) => {
+    expect(
+      patchChange(
+        { text, ability: 'W - Synthetic', label: null, before: null, after: null },
+        'champion'
+      )
+    ).toBe(expected)
+  }
+)
+
+test('ignores a dash attached to an arrow, not subtraction inside a formula', () => {
+  const entry = {
+    text: 'Damage: 30 -⇒ 25',
+    ability: null,
+    label: 'Damage',
+    before: '30 -',
+    after: '25'
+  }
+  expect(patchChange(entry, 'champion')).toBe('nerf')
+  expect(
+    patchChange({ ...entry, text: 'Damage: 30 - 5 ⇒ 25', before: '30 - 5% AP' }, 'champion')
+  ).toBe('unknown')
 })

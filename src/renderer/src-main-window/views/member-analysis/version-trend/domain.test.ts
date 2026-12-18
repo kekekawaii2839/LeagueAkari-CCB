@@ -2,6 +2,7 @@ import type { MemberAnalysisGame, MemberAnalysisPlayerGame } from '@shared/shard
 import { describe, expect, test } from 'vitest'
 
 import { aggregateRoles } from '../analytics'
+import { isWinRateKey } from '../visualization'
 import {
   type TrendInput,
   type TrendRequest,
@@ -100,6 +101,24 @@ function input(games: MemberAnalysisGame[]): TrendInput {
     }))
   }
 }
+
+test('signal trends exclude unrecorded games and preserve all-missing version gaps', () => {
+  const games = [game(1), game(2), game(3), game(4, '15.16')]
+  games[0].players[0].pings = 0
+  games[1].players[0].pings = 11
+  games[0].players[0].signalCounts = { allInPings: 0 }
+  games[2].players[0].signalCounts = { allInPings: 5 }
+  const result = buildVersionTrend(input(games), request({ metric: 'player:pingsPG' }))
+  expect(result.points).toMatchObject([
+    { value: 5.5, games: 3, validGames: 2, numerator: 11, denominator: 2, validGameIds: [1, 2] },
+    { value: null, games: 1, validGames: 0, numerator: null, denominator: null }
+  ])
+  const typeResult = buildVersionTrend(input(games), request({ metric: 'player:allInPings' }))
+  expect(typeResult.points).toMatchObject([
+    { value: 2.5, games: 3, validGames: 2, numerator: 5, denominator: 2, validGameIds: [1, 3] },
+    { value: null, games: 1, validGames: 0 }
+  ])
+})
 function request(change: Partial<TrendRequest> = {}): TrendRequest {
   return {
     axis: 'patch',
@@ -124,6 +143,93 @@ function request(change: Partial<TrendRequest> = {}): TrendRequest {
 }
 
 describe('version trend source populations', () => {
+  test('reference semantics follow metric definitions, not the observed sign or percentage unit', () => {
+    const settings = new Map(trendMetrics.map(({ key, referenceValue }) => [key, referenceValue]))
+    for (const key of [
+      'squad:gold20',
+      'squad:tower20Diff',
+      'jungle:gd15',
+      'player:counter',
+      'squad:tradeDelaySec'
+    ])
+      expect(settings.get(key)).toBe(0)
+    for (const key of [
+      'player:winRate',
+      'jungle:winRate',
+      'squad:winRate',
+      'squad:objectiveFightWinRate'
+    ])
+      expect(settings.get(key)).toBe(0.5)
+    for (const key of [
+      'squad:killConversionRate',
+      'jungle:firstDragonRate',
+      'squad:gameDuration'
+    ]) {
+      expect(settings.has(key)).toBe(true)
+      expect(settings.get(key)).toBeUndefined()
+    }
+  })
+  test('exactly the game and 资源团 win rates take the win-rate colour, under every scope', () => {
+    expect(trendMetrics.filter(({ key }) => isWinRateKey(key)).map(({ key }) => key)).toEqual([
+      'player:winRate',
+      'jungle:winRate',
+      'team:objectiveFightWinRate',
+      'squad:winRate',
+      'squad:objectiveFightWinRate'
+    ])
+  })
+  test('whole-team patch and time trends count each match once without a selected member', () => {
+    const games = [
+      game(1, '15.15', { timestamp: Date.UTC(2026, 0, 1), players: [] }),
+      game(2, '15.16', { timestamp: Date.UTC(2026, 0, 1), players: [player('Other')] }),
+      game(3, '15.16', { timestamp: Date.UTC(2026, 0, 2), side: 'Red' })
+    ]
+    const data = { ...input(games), identities: [], identitiesGeneration: 0 }
+    const selection = { memberId: 'unavailable', role: 'TOP', champion: 'Unplayed' } as const
+    const patch = buildVersionTrend(data, request({ ...selection, metric: 'squad:winRate' }))
+    expect(patch.unresolvedIdentityGames).toBe(0)
+    expect(patch.points).toMatchObject([
+      { value: 1, games: 1, interval: { high: 1 } },
+      { value: 0.5, games: 2, numerator: 1, denominator: 2 }
+    ])
+    const time = buildVersionTrend(
+      data,
+      request({ ...selection, metric: 'squad:games', axis: 'time', side: 'Blue' })
+    )
+    expect(time.points).toMatchObject([
+      { bucketKey: '2026-01-01', value: 2, gameIds: [1, 2], denominator: null }
+    ])
+  })
+
+  test('team lineup filters can exclude the selected member but not infer unresolved absence', () => {
+    const data = input([
+      game(1),
+      game(2, '15.15', { players: [{ ...player('Other'), role: 'TOP' }] }),
+      game(3)
+    ])
+    data.identities[1].members[0].memberId = 'b'
+    data.identities.pop()
+    const result = buildVersionTrend(
+      data,
+      request({ metric: 'squad:games', includeMemberIds: ['b'], excludeMemberIds: ['a'] })
+    )
+    expect(result.unresolvedIdentityGames).toBe(1)
+    expect(result.points).toMatchObject([{ value: 1, gameIds: [2] }])
+  })
+
+  test('team differences preserve full team values, timing cutoffs, zero and missingness', () => {
+    const data = input([
+      game(1, '15.15', { gold20Diff: -200 }),
+      game(2, '15.15', { duration: 1199, gold20Diff: 1000 }),
+      game(3, '15.15', { gold20Diff: 0, players: [] }),
+      game(4, '15.16', { gold20Diff: null })
+    ])
+    const result = buildVersionTrend(data, request({ metric: 'squad:gold20' }))
+    expect(result.points).toMatchObject([
+      { value: -100, games: 3, validGameIds: [1, 3], denominator: 2 },
+      { value: null, games: 1, validGames: 0, denominator: null, connectPrevious: false }
+    ])
+  })
   test('time bins use true millisecond timestamps, UTC days, Monday weeks and calendar months', () => {
     expect(utcTimeBucket(Date.parse('2026-03-01T23:59:59.999Z'), 'day')).toEqual({
       key: '2026-03-01',
@@ -140,6 +246,25 @@ describe('version trend source populations', () => {
     expect(utcTimeBucket(0, 'day')).toBeNull()
     expect(utcTimeBucket(Number.NaN, 'day')).toBeNull()
   })
+  test('omits a partial team from a member trend when that member did not play', () => {
+    const partial = game(2, '15.15', {
+      sameTeamMemberCount: 3,
+      players: [
+        { ...player('Member B'), role: 'TOP' },
+        { ...player('Member C'), role: 'MIDDLE' },
+        { ...player('Member D'), role: 'JUNGLE' }
+      ]
+    })
+    const data = input([game(1), partial])
+    data.identities[1].members = partial.players.map((row, index) => ({
+      player: row.player,
+      memberId: ['b', 'c', 'd'][index]
+    }))
+    const result = buildVersionTrend(data, request())
+    expect(result.selectedGames).toBe(1)
+    expect(result.points.flatMap((point) => point.gameIds)).toEqual([1])
+  })
+
   test('axis switching preserves eligibility, filters, weighted formulas and exact support subsets', () => {
     const games = [game(1, '15.15'), game(2, '15.16'), game(3, '15.17')]
     games[0].timestamp = Date.parse('2026-03-01T10:00:00Z')
@@ -450,6 +575,15 @@ describe('version trend source populations', () => {
     expect(
       buildVersionTrend(data, request({ metric: 'team:objectiveFightWinRate' })).points[0].value
     ).toBeNull()
+    expect(
+      buildVersionTrend(data, request({ metric: 'squad:killConversionRate' })).points[0]
+    ).toMatchObject({ value: 0.2, games: 3, validGames: 2, numerator: 2, denominator: 10 })
+    expect(
+      buildVersionTrend(data, request({ metric: 'squad:objectiveFightWinRate' })).points[0]
+    ).toMatchObject({ value: null, validGames: 2, denominator: 0 })
+    expect(
+      buildVersionTrend(data, request({ metric: 'squad:killEpisodes' })).points[0]
+    ).toMatchObject({ value: 10, validGames: 2, denominator: null })
   })
 })
 

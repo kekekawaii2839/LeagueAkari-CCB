@@ -10,7 +10,10 @@ import { useMemberAnalysisStore } from '@main-window/shards/member-analysis/stor
 vi.mock('@renderer-shared/shards/league-client/store', () => ({
   useLeagueClientStore: () => ({
     gameData: {
-      champions: { 103: { id: 103, alias: 'Ahri', name: '阿狸' } },
+      champions: {
+        103: { id: 103, alias: 'Ahri', name: '阿狸' },
+        60103: { id: 60103, alias: 'Jade_Ahri', name: '阿狸' }
+      },
       championName: () => '阿狸'
     }
   })
@@ -31,9 +34,10 @@ beforeEach(() => setActivePinia(createPinia()))
 const captured = vi.hoisted(() => ({ props: null as any }))
 vi.mock('naive-ui', () => ({
   NButton: (props: any, { slots }: any) => h('button', props, slots.default?.()),
-  NDataTable: (props: any) => {
+  NSpin: () => h('span', { 'data-spinner': '' }),
+  NDataTable: (props: any, { slots }: any) => {
     captured.props = props
-    return h('table')
+    return h('table', props.data.length ? [] : slots.empty?.())
   }
 }))
 test.each([0, 5, 100])(
@@ -55,12 +59,37 @@ test.each([0, 5, 100])(
     expect(captured.props['flex-height']).toBe(true)
     expect(captured.props['theme-overrides']).toEqual({ emptyPadding: '12px 0' })
     expect(captured.props['virtual-scroll']).toBe(count > 25)
-    expect(captured.props.style).toEqual({ height: '172px' })
+    // Bounded height; never wider than its columns, so a wide page leaves the rest empty on the
+    // right instead of stretching the value columns (design-spec §5 数据表).
+    expect(captured.props.style).toEqual({ height: '172px', maxWidth: '650px' })
     expect(captured.props.data).toHaveLength(count)
     expect(captured.props.pagination).toEqual(count > 25 ? { page: 1, pageSize: 25 } : false)
     expect(captured.props['row-key'](rows[0] ?? { id: 0 })).toBe('0')
   }
 )
+
+test('an empty table shows the shared spinner while games load and a dash after', async () => {
+  const render = (loading: boolean) =>
+    renderToString(
+      createSSRApp(ScatterExactTable, {
+        rows: [],
+        columns: [{ title: '合成值', key: 'id' }],
+        rowKey: () => 'synthetic',
+        rowClassName: () => '',
+        viewportHeight: 172,
+        contextKey: 'synthetic',
+        scrollX: 650,
+        loading
+      })
+    )
+  const loading = await render(true)
+  expect(loading).toContain('data-spinner')
+  expect(loading).toContain('正在加载')
+  expect(loading).not.toContain('—')
+  const settled = await render(false)
+  expect(settled).not.toContain('data-spinner')
+  expect(settled).toContain('—')
+})
 
 async function cells(row: Record<string, unknown>, keys: string[]) {
   const metric = {
@@ -100,23 +129,17 @@ test('match identity cells use client assets and plain full IDs while retaining 
     result: '胜',
     x: 123.45
   }
-  const { html, cols, metric } = await cells(row, [
-    'player',
-    'champion',
-    'gameId',
-    'date',
-    'result'
-  ])
+  const { html, cols, metric } = await cells(row, ['player', 'champion', 'date', 'result'])
   expect(html).toContain('匿名长成员')
-  expect(html).toContain('#LONG_TAG')
   expect(html).toContain('title="匿名长成员#LONG_TAG"')
-  expect(html).toContain('data-avatar-size="24"')
+  expect(html).toContain('data-avatar-size="28"')
   expect(html).toContain('data-champion-id="103"')
   expect(html).toContain('阿狸')
   expect(html).toContain('2026-01-01')
   expect(html).toContain('123.45 金币/分钟')
   expect(html.match(/<button/g) ?? []).toHaveLength(1)
-  expect(html).toContain('aria-label="查看对局 90001"')
+  expect(html).toContain('aria-label="查看对局 2026-01-01"')
+  expect(html).not.toContain('90001')
   expect(html).not.toContain('<a ')
   expect(cols.find((c: any) => c.key === 'x')).toBe(metric)
   expect(metric.render({ x: null })).toBe('—')
@@ -126,13 +149,17 @@ test.each([
   ['短名#SYNTHETIC_LONG_TAG_ONLY', '短名', '#SYNTHETIC_LONG_TAG_ONLY'],
   ['匿名完整长成员名称#A', '匿名完整长成员名称', '#A'],
   ['匿名无标签成员', '匿名无标签成员', '']
-])('retains complete identity text and accessible full identity: %s', async (player, name, tag) => {
-  const { html } = await cells({ player, x: null }, ['player'])
-  expect(html).toContain(`title="${player}"`)
-  expect(html).toContain(name)
-  if (tag) expect(html).toContain(tag)
-  expect(html).toContain('data-avatar-size="24"')
-})
+])(
+  'shows the name with a row avatar; the full Riot ID stays in the title: %s',
+  async (player, name, tag) => {
+    const { html } = await cells({ player, x: null }, ['player'])
+    expect(html).toContain(`title="${player}"`)
+    expect(html).toContain(name)
+    // Tables show no #tag (design-spec §5): only the title carries it.
+    if (tag) expect(html.replaceAll(`title="${player}"`, '')).not.toContain(tag)
+    expect(html).toContain('data-avatar-size="28"')
+  }
+)
 
 test.each(['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'])(
   'a genuine canonical role %s uses its native icon and retains row text in either row grain',
@@ -166,6 +193,11 @@ test.each(['Ahri', '阿狸'])(
     expect(html).toContain('阿狸')
   }
 )
+
+test('a match row with an explicit Classic ID keeps its original portrait', async () => {
+  const { html } = await cells({ champion: '60103', x: null }, ['champion'])
+  expect(html).toContain('data-champion-id="60103"')
+})
 test('summary rows do not acquire fictional match metadata, and unknown champions remain truthful text', async () => {
   const summary = await cells({ player: '匿名#TAG', games: 0, x: null }, ['player', 'games'])
   expect(summary.cols.map((c: any) => c.key)).toEqual(['player', 'games', 'x'])
@@ -175,7 +207,6 @@ test('summary rows do not acquire fictional match metadata, and unknown champion
   const unknown = await cells({ champion: 'Unknown synthetic', x: null }, [
     'champion',
     'date',
-    'gameId',
     'result'
   ])
   expect(unknown.html).toContain('Unknown synthetic')
@@ -212,10 +243,7 @@ test.each([26, 51])(
 test('only a real single-match row exposes a native action, which stops bubbling and reuses precise match navigation', async () => {
   const store = useMemberAnalysisStore()
   const navigate = vi.spyOn(store, 'navigateToMatch')
-  const { cols } = await cells({ gameId: 9800123, player: '匿名#TAG', x: null }, [
-    'player',
-    'gameId'
-  ])
+  const { cols } = await cells({ gameId: 9800123, player: '匿名#TAG', x: null }, ['player', 'date'])
   const action = cols.find((column: any) => column.key === 'match-action')
   const button = action.render({ gameId: 9800123 })
   const stopPropagation = vi.fn()

@@ -62,7 +62,10 @@ vi.mock('naive-ui', () => ({
     slots.default?.()
   ],
   NButton: (props: Record<string, unknown>, { slots }: { slots: Record<string, Function> }) =>
-    h('button', props, [slots.default?.(), slots.icon?.()])
+    h('button', props, [slots.default?.(), slots.icon?.()]),
+  NSpin: () => null,
+  NAlert: (_: unknown, { slots }: { slots: Record<string, Function> }) =>
+    h('div', { role: 'alert' }, slots.default?.())
 }))
 function raw(): MemberMatchOverviewInput {
   return {
@@ -106,12 +109,12 @@ const game = MemberAnalysisGameSchema.parse({
   eventDecision: null,
   players: []
 })
-const render = (side = game.side) =>
+const render = (side = game.side, players = game.players) =>
   renderToString(
     createSSRApp({
       render: () =>
         h(MemberMatchOverview, {
-          game: { ...game, side },
+          game: { ...game, side, players },
           active: true,
           expanded: false,
           timeLabel: '2026-10-13 12:00',
@@ -124,6 +127,24 @@ const visibleRanks = (html: string) =>
     .map((match) => match[1])
     .join(' ')
 describe('native ten-player match summary', () => {
+  test('identifies an alternate even without the cached match summary and masks both IDs in streamer mode', async () => {
+    const players = [
+      {
+        player: 'Synthetic Member#TEST_ONLY',
+        accountRiotId: 'Synthetic Alternate#TEST_ONLY'
+      }
+    ] as typeof game.players
+    fixture.match = null
+    try {
+      const html = await render(game.side, players)
+      expect(html).toContain('Synthetic Member#TEST_ONLY 使用 Synthetic Alternate#TEST_ONLY 出场')
+      fixture.streamerMode = true
+      const masked = await render(game.side, players)
+      expect(masked).not.toContain('TEST_ONLY')
+    } finally {
+      fixture.streamerMode = false
+    }
+  })
   test('only canonical real roles receive decorative native icons and unknown keeps its honest label', async () => {
     fixture.match = raw()
     const html = await render()
@@ -189,18 +210,21 @@ describe('native ten-player match summary', () => {
     expect(html.match(/data-champion=/g)?.length).toBe(10)
     expect(html).toContain('Synthetic 9#TEST_ONLY')
     expect(html).toContain('分路未知')
-    expect(html).toContain('未采集')
+    expect(html).toContain('段位未知')
     expect(html).not.toContain('段位：灵活组排')
     expect(html).not.toContain('段位来源、查询时态与缺失说明')
     expect(html).toContain('2026-10-13 12:00')
     expect(html).toContain('版本 26.1')
-    expect(html).toContain('#1')
+    // No game ID on screen.
+    expect(html).not.toContain('#1<')
     expect(html).toContain('aria-expanded="false"')
     expect(html).toContain('aria-controls="match-detail-1"')
     expect(html).toContain('role="group" aria-label="蓝方"')
     expect(html).toContain('role="group" aria-label="红方"')
     expect(html.indexOf('aria-label="蓝方"')).toBeLessThan(html.indexOf('aria-label="红方"'))
-    expect(html.match(/>胜利<\/strong>/g)?.length).toBe(1)
+    // The result is shown by the row color; the word stays for screen readers only.
+    expect(html.match(/<span class="sr-only"[^>]*>胜利<\/span>/g)?.length).toBe(1)
+    expect(html).not.toContain('>胜利</strong>')
     expect(html).not.toContain('>我方<')
     expect(html).not.toContain('>对手<')
   })
@@ -356,18 +380,18 @@ describe('native ten-player match summary', () => {
     }
     fixture.match = value
     const html = await render()
-    expect(html).toContain('时间未知')
-    expect(html).toContain('旧快照')
-    expect(html).toContain('网络或服务超时失败')
+    expect(html).not.toContain('时间未知')
+    expect(html).not.toContain('快照')
+    expect(html).toContain('查询失败')
   })
   test('keeps loading, unavailable raw cache and failed reads distinct', async () => {
     fixture.match = null
     fixture.loading = true
-    expect(await render()).toContain('正在读取本地十人摘要')
+    expect(await render()).toContain('正在加载')
     fixture.loading = false
-    expect(await render()).toContain('本局十人摘要不可用')
+    expect(await render()).toContain('无法加载本局玩家')
     fixture.error = true
-    expect(await render()).toContain('本地十人摘要读取失败')
+    expect(await render()).toContain('无法读取对局')
     fixture.error = false
   })
   test('distinguishes collected but unusable ranks from no capture', async () => {

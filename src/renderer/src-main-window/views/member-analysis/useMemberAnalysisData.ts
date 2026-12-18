@@ -32,7 +32,7 @@ function createData(store: ReturnType<typeof useMemberAnalysisStore>) {
     // must not subscribe to every property of thousands of reactive rows.
     const current = selectMemberAnalysisSample(
       toRaw(overview?.games ?? []),
-      store.filters,
+      store.effectiveFilters,
       store.analysisSide,
       store.sampleSize,
       matchChampion
@@ -40,7 +40,7 @@ function createData(store: ReturnType<typeof useMemberAnalysisStore>) {
     if (
       previousOverview === overview &&
       previousSelection &&
-      sameGames(previousSelection.globallyFiltered, current.globallyFiltered) &&
+      previousSelection.availableSampleCount === current.availableSampleCount &&
       sameGames(previousSelection.sample, current.sample)
     )
       return previousSelection

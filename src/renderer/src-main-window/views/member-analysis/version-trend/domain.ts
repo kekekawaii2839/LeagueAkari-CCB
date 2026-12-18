@@ -10,13 +10,16 @@ import {
 import { aggregateConversion, aggregateJungle, aggregateRoles } from '../analytics'
 import { eventSections } from '../event-results'
 import { memberRoleEvidenceGames } from '../evidence-selection'
+import { type MetricFormat, jungleGroups, roleMetricGroups } from '../metric-defs'
+import { type MetricSources, metricBySource } from '../metrics/catalog'
+import { isSignalMetric, signalMetricKeys, signalValue } from '../signal-metrics'
 import {
-  type MetricFormat,
-  jungleGroups,
-  jungleMeta,
-  roleMetricGroups,
-  roleMetricMeta
-} from '../metric-defs'
+  aggregateTeamMetric,
+  teamMetricByKey,
+  teamMetricDefinitions,
+  teamMetricKnown,
+  teamObjectiveMetrics
+} from '../team-metric-domain'
 import { wilsonInterval } from '../visualization'
 
 type Role = MemberAnalysisPlayerGame['role']
@@ -25,40 +28,52 @@ type Jungle = NonNullable<MemberAnalysisGame['jungle']>
 type Event = NonNullable<MemberAnalysisGame['eventDecision']>
 export type TrendMetric = {
   key: string
-  scope: 'player' | 'jungle' | 'team' | 'native'
+  /** `teamOf`: a whole-team value over the matches the chosen member played. */
+  scope: 'player' | 'jungle' | 'team' | 'native' | 'squad' | 'teamOf'
   teamContext: boolean
-  label: string
-  unit: string
+  /** The catalog metric's format; its name, i and unit come from the catalog too. */
   format: MetricFormat
+  referenceValue?: 0 | 0.5
 }
+/** The one format of a computation key (design-spec §4.7); `fallback` for keys outside it. */
+const formatOf = (family: keyof MetricSources, key: string, fallback: MetricFormat = 'num') =>
+  metricBySource(family, key)?.format ?? fallback
+const memberDifferenceKeys = new Set([
+  'gd10',
+  'gd15',
+  'csd15',
+  'xpd15',
+  'damageDiff15',
+  'soloDiff15',
+  'counter',
+  'dragon15',
+  'grub15',
+  'objectiveFight15'
+])
+const memberReference = (key: string): TrendMetric['referenceValue'] =>
+  key === 'winRate' ? 0.5 : memberDifferenceKeys.has(key) ? 0 : undefined
+
 export const trendMetrics: TrendMetric[] = [
   ...nativeMetricKeys.map((key) => ({
     key: `native:${key}`,
     scope: 'native' as const,
     teamContext: key !== 'damageTakenPerDeath',
-    label: nativeMetricDefinitions[key].label,
-    unit: nativeMetricDefinitions[key].unit,
-    format: nativeMetricDefinitions[key].fmt
+    format: formatOf('native', key, nativeMetricDefinitions[key].fmt)
+  })),
+  ...signalMetricKeys.map((key) => ({
+    key: `player:${key}`,
+    scope: 'player' as const,
+    teamContext: false,
+    format: formatOf('role', key)
   })),
   ...[...new Set(Object.values(roleMetricGroups).flatMap((group) => [...group.columns]))]
-    .filter((key) => !nativeMetricKeys.includes(key as NativeMetric))
+    .filter((key) => !nativeMetricKeys.includes(key as NativeMetric) && !isSignalMetric(key))
     .map((key) => ({
       key: `player:${key}`,
       scope: 'player' as const,
       teamContext: ['dragon15', 'grub15', 'objectiveFight15'].includes(key),
-      label: roleMetricMeta[key].label,
-      unit:
-        roleMetricMeta[key].unit ??
-        (roleMetricMeta[key].fmt === 'pct'
-          ? '%'
-          : key === 'kda'
-            ? 'ratio'
-            : key === 'games' || key.includes('Games')
-              ? 'games'
-              : key.endsWith('PG')
-                ? 'count/game'
-                : 'count'),
-      format: roleMetricMeta[key].fmt
+      format: formatOf('role', key),
+      referenceValue: memberReference(key)
     })),
   ...[...new Set(Object.values(jungleGroups).flatMap((group) => [...group.columns]))]
     .filter((key) => key !== 'startDistribution')
@@ -66,28 +81,39 @@ export const trendMetrics: TrendMetric[] = [
       key: `jungle:${key}`,
       scope: 'jungle' as const,
       teamContext: ['dragon15', 'grub15', 'objectiveFight15'].includes(key),
-      label: jungleMeta[key].label,
-      unit:
-        jungleMeta[key].unit ??
-        (jungleMeta[key].fmt === 'pct'
-          ? '%'
-          : key === 'games'
-            ? 'games'
-            : key === 'firstDragonTime'
-              ? 'seconds'
-              : 'count/game'),
-      format: jungleMeta[key].fmt
+      format: formatOf('jungle', key),
+      referenceValue: memberReference(key)
     })),
   ...eventSections
     .flatMap((section) => [...section.metrics, ...section.extra])
-    .map((metric) => ({
+    .map((metric): TrendMetric => ({
       key: `team:${metric.key}`,
       scope: 'team' as const,
       teamContext: true,
-      label: metric.label,
-      unit: metric.unit ?? '%',
-      format: metric.format ?? 'num'
-    }))
+      format: formatOf('event', metric.key, metric.format ?? 'num'),
+      referenceValue: metric.key === 'objectiveFightWinRate' ? 0.5 : metric.signed ? 0 : undefined
+    })),
+  ...teamMetricDefinitions
+    .filter((metric) => metric.kind === 'difference')
+    .map((metric): TrendMetric => ({
+      key: `teamOf:${metric.key}`,
+      scope: 'teamOf' as const,
+      teamContext: true,
+      format: formatOf('team', metric.key, metric.format),
+      referenceValue: 0
+    })),
+  ...[...teamMetricDefinitions, ...teamObjectiveMetrics].map((metric): TrendMetric => ({
+    key: `squad:${metric.key}`,
+    scope: 'squad' as const,
+    teamContext: true,
+    format: formatOf('team', metric.key, metric.format),
+    referenceValue:
+      metric.key === 'winRate' || metric.key === 'objectiveFightWinRate'
+        ? 0.5
+        : metric.kind === 'difference' || (metric.kind === 'event' && metric.event.signed)
+          ? 0
+          : undefined
+  }))
 ]
 
 export type TrendRequest = {
@@ -109,6 +135,12 @@ export type TrendRequest = {
   excludeMemberIds: string[]
   completeness: 'all' | 'metric-known'
 }
+
+export const isSquadTrend = (metric: string) => metric.startsWith('squad:')
+export const trendNeedsIdentities = (request: TrendRequest) =>
+  !isSquadTrend(request.metric) ||
+  request.includeMemberIds.length > 0 ||
+  request.excludeMemberIds.length > 0
 /** Main supplies associations from server-scoped PUUID + teamId, not UI names,
  * roster strings, champions or role guesses. Associations and games must belong
  * to the same published generation. A historical renamed label stays per-game. */
@@ -247,6 +279,14 @@ const camps: Record<string, string> = {
 
 function metricKnown(game: MemberAnalysisGame, request: TrendRequest, player: string) {
   const [scope, key] = request.metric.split(':')
+  if (scope === 'squad' || scope === 'teamOf')
+    return teamMetricKnown(game, teamMetricByKey.get(key)!)
+  if (scope === 'player' && isSignalMetric(key)) {
+    const row = game.players.find(
+      (entry) => entry.player === player && (request.role === 'all' || entry.role === request.role)
+    )
+    return !!row && signalValue(row, key) !== null
+  }
   if (scope === 'native') {
     const row = game.players.find((entry) => entry.player === player)
     return !!row && nativeGameMetrics(game, row)[key as NativeMetric] !== null
@@ -290,15 +330,14 @@ function metricKnown(game: MemberAnalysisGame, request: TrendRequest, player: st
 
 /** Reuses the existing aggregate value. This only records its support/exposure;
  * it never replaces weighted aggregate ratios with mean single-game vectors. */
-function aggregatePoint(
+function aggregateMemberMetric(
   games: MemberAnalysisGame[],
   request: TrendRequest,
-  bucketKey: string
-): TrendPoint {
+  valid: MemberAnalysisGame[]
+): Pick<TrendPoint, 'value' | 'numerator' | 'denominator' | 'denominatorUnit'> {
   const [scope, key] = request.metric.split(':')
   // Identity labels were normalized only within this private, immutable subset.
   const player = request.memberId
-  const valid = games.filter((game) => metricKnown(game, request, player))
   const rows = valid.map((game) =>
     game.players.find(
       (row) => row.player === player && (request.role === 'all' || row.role === request.role)
@@ -308,39 +347,47 @@ function aggregatePoint(
     scope === 'native'
       ? aggregateNativeMetric(games, key as NativeMetric, player, request.role)
       : null
+  const signalTotal =
+    scope === 'player' && isSignalMetric(key)
+      ? total(rows.map((row) => signalValue(row, key)!))
+      : null
   const aggregate =
-    scope === 'native'
-      ? { [key]: native!.value }
-      : scope === 'team'
-        ? aggregateConversion(games)[0]
-        : scope === 'jungle'
-          ? aggregateJungle(games, 'all', player)[0]
-          : aggregateRoles(
-              request.role === 'all'
-                ? (key.startsWith('laneGank') ? valid : games).map((game) => ({
-                    ...game,
-                    players: game.players.map((row) => ({ ...row, role: 'TOP' as const })),
-                    laneGankDeaths:
-                      game.laneGankDeaths?.status === 'available'
-                        ? {
-                            ...game.laneGankDeaths,
-                            events: game.laneGankDeaths.events.map((event) => ({
-                              ...event,
-                              victimRole: 'TOP' as const
-                            }))
-                          }
-                        : game.laneGankDeaths
-                  }))
-                : games,
-              request.role === 'all' ? 'TOP' : request.role,
-              player
-            )[0]
+    signalTotal !== null
+      ? { [key]: valid.length ? signalTotal / valid.length : null }
+      : scope === 'native'
+        ? { [key]: native!.value }
+        : scope === 'team'
+          ? aggregateConversion(games)[0]
+          : scope === 'jungle'
+            ? aggregateJungle(games, 'all', player)[0]
+            : aggregateRoles(
+                request.role === 'all'
+                  ? (key.startsWith('laneGank') ? valid : games).map((game) => ({
+                      ...game,
+                      players: game.players.map((row) => ({ ...row, role: 'TOP' as const })),
+                      laneGankDeaths:
+                        game.laneGankDeaths?.status === 'available'
+                          ? {
+                              ...game.laneGankDeaths,
+                              events: game.laneGankDeaths.events.map((event) => ({
+                                ...event,
+                                victimRole: 'TOP' as const
+                              }))
+                            }
+                          : game.laneGankDeaths
+                    }))
+                  : games,
+                request.role === 'all' ? 'TOP' : request.role,
+                player
+              )[0]
   const raw = aggregate ? (aggregate as unknown as Record<string, unknown>)[key] : null
   const value = number(raw) && valid.length > 0 ? raw : null
   let denominator: number | null = valid.length || null
   let denominatorUnit: TrendPoint['denominatorUnit'] = 'games'
   let numerator: number | null = value === null || denominator === null ? null : value * denominator
-  if (key in playerExposure && scope !== 'team') {
+  if (signalTotal !== null) {
+    numerator = valid.length ? signalTotal : null
+  } else if (key in playerExposure && scope !== 'team') {
     denominator = total(rows.map((row) => row.minutes))
     denominatorUnit = 'minutes'
     numerator = total(rows.map((row) => row[playerExposure[key]] as number))
@@ -400,6 +447,21 @@ function aggregatePoint(
     numerator = value
     denominator = null
   }
+  return { value, numerator, denominator, denominatorUnit }
+}
+
+function aggregatePoint(
+  games: MemberAnalysisGame[],
+  request: TrendRequest,
+  bucketKey: string
+): TrendPoint {
+  const [scope, key] = request.metric.split(':')
+  const valid = games.filter((game) => metricKnown(game, request, request.memberId))
+  // Whole-team values take one observation per match, for the squad or the member's matches.
+  const { value, numerator, denominator, denominatorUnit } =
+    scope === 'squad' || scope === 'teamOf'
+      ? aggregateTeamMetric(valid, teamMetricByKey.get(key)!)
+      : aggregateMemberMetric(games, request, valid)
   const wins = games.filter((game) => game.win).length
   const bucket =
     request.axis === 'time' ? utcTimeBucket(games[0].timestamp, request.timeBucket) : null
@@ -439,12 +501,16 @@ function aggregatePoint(
 
 export function filterVersionTrendGames(input: TrendInput, request: TrendRequest) {
   const metric = trendMetrics.find((entry) => entry.key === request.metric)
+  const squad = isSquadTrend(request.metric)
+  const needsIdentities = trendNeedsIdentities(request)
   const configured = new Set(input.configuredMemberIds)
-  const included = new Set([request.memberId, ...request.includeMemberIds])
+  const included = new Set(
+    squad ? request.includeMemberIds : [request.memberId, ...request.includeMemberIds]
+  )
   const excluded = new Set(request.excludeMemberIds)
   if (
     !metric ||
-    !configured.has(request.memberId) ||
+    (!squad && !configured.has(request.memberId)) ||
     !['all', 'TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'].includes(request.role) ||
     [...included, ...excluded].some((id) => !configured.has(id)) ||
     [...included].some((id) => excluded.has(id))
@@ -461,7 +527,8 @@ export function filterVersionTrendGames(input: TrendInput, request: TrendRequest
     !['day', 'week', 'month'].includes(request.timeBucket)
   )
     throw new Error('invalid-axis')
-  if (input.generation !== input.identitiesGeneration) throw new Error('stale-identities')
+  if (needsIdentities && input.generation !== input.identitiesGeneration)
+    throw new Error('stale-identities')
   if (
     (request.patchFrom && !parsePatch(request.patchFrom)) ||
     (request.patchTo && !parsePatch(request.patchTo)) ||
@@ -487,7 +554,8 @@ export function filterVersionTrendGames(input: TrendInput, request: TrendRequest
   // Identity messages must remain unique. Repeated game IDs, however, can be
   // legitimate cross-region collisions in the published overview: exclude every
   // row sharing that ID rather than discarding unrelated reliable observations.
-  if (identities.size !== input.identities.length) throw new Error('ambiguous-game')
+  if (needsIdentities && identities.size !== input.identities.length)
+    throw new Error('ambiguous-game')
   const gameCounts = new Map<number, number>()
   for (const game of input.games)
     gameCounts.set(game.gameId, (gameCounts.get(game.gameId) ?? 0) + 1)
@@ -505,34 +573,34 @@ export function filterVersionTrendGames(input: TrendInput, request: TrendRequest
     }
     const identity = identities.get(game.gameId)
     if (
-      !identity ||
-      new Set(identity.members.map((member) => member.memberId)).size !== identity.members.length ||
-      new Set(identity.members.map((member) => member.player)).size !== identity.members.length ||
-      identity.members.some(
-        (member) =>
-          !configured.has(member.memberId) ||
-          game.players.filter((row) => row.player === member.player).length !== 1
-      )
+      needsIdentities &&
+      (!identity ||
+        new Set(identity.members.map((member) => member.memberId)).size !==
+          identity.members.length ||
+        new Set(identity.members.map((member) => member.player)).size !== identity.members.length ||
+        identity.members.some(
+          (member) =>
+            !configured.has(member.memberId) ||
+            game.players.filter((row) => row.player === member.player).length !== 1
+        ))
     ) {
       unresolvedIdentityGames++
       continue
     }
-    const membership = new Set(identity.members.map((member) => member.memberId))
+    const membership = new Set(identity?.members.map((member) => member.memberId))
     if (
       [...included].some((id) => !membership.has(id)) ||
       [...excluded].some((id) => membership.has(id))
     )
       continue
-    const subject = identity.members.find((member) => member.memberId === request.memberId)!
-    const matches = game.players.filter((row) => row.player === subject.player)
-    if (matches.length !== 1) {
-      unresolvedIdentityGames++
-      continue
-    }
-    const row = matches[0]
+    const subject = squad
+      ? undefined
+      : identity?.members.find((member) => member.memberId === request.memberId)
+    const row = subject && game.players.find((row) => row.player === subject.player)
+    if (!squad && !row) continue
     if (
-      (request.role !== 'all' && row.role !== request.role) ||
-      (request.champion !== null && row.champion !== request.champion) ||
+      (row && request.role !== 'all' && row.role !== request.role) ||
+      (row && request.champion !== null && row.champion !== request.champion) ||
       (request.side !== 'all' && game.side !== request.side) ||
       (request.outcome !== 'all' && game.win !== (request.outcome === 'win')) ||
       (request.dateFrom && game.date < request.dateFrom) ||
@@ -557,23 +625,25 @@ export function filterVersionTrendGames(input: TrendInput, request: TrendRequest
       (request.patchTo && comparePatch(key, request.patchTo) > 0)
     )
       continue
-    const normalized = {
-      ...game,
-      players: [{ ...row, player: request.memberId }],
-      jungle:
-        game.jungle?.player === subject.player
-          ? { ...game.jungle, player: request.memberId }
-          : null,
-      laneGankDeaths:
-        game.laneGankDeaths?.status === 'available'
-          ? {
-              ...game.laneGankDeaths,
-              events: game.laneGankDeaths.events
-                .filter((event) => event.victimPlayer === subject.player)
-                .map((event) => ({ ...event, victimPlayer: request.memberId }))
-            }
-          : game.laneGankDeaths
-    }
+    const normalized = !row
+      ? game
+      : {
+          ...game,
+          players: [{ ...row, player: request.memberId }],
+          jungle:
+            game.jungle?.player === row.player
+              ? { ...game.jungle, player: request.memberId }
+              : null,
+          laneGankDeaths:
+            game.laneGankDeaths?.status === 'available'
+              ? {
+                  ...game.laneGankDeaths,
+                  events: game.laneGankDeaths.events
+                    .filter((event) => event.victimPlayer === row.player)
+                    .map((event) => ({ ...event, victimPlayer: request.memberId }))
+                }
+              : game.laneGankDeaths
+        }
     if (
       request.completeness === 'metric-known' &&
       !metricKnown(normalized, request, request.memberId)

@@ -4,13 +4,6 @@
       <section class="prediction-configuration">
         <header class="prediction-section-heading">
           <h3>{{ uiText('predictionConfiguration') }}</h3>
-          <MetricHelp
-            :label="uiText('predictionScopeHelp')"
-            :definition="
-              [uiText('predictionEntertainmentMethod'), uiText('predictionContinuesAway')].join(' ')
-            "
-            icon-only
-          />
         </header>
         <div class="lineup-inputs" role="group" :aria-label="uiText('predictionLineupLabel')">
           <label v-for="option in roleOptions" :key="option.value">
@@ -34,14 +27,16 @@
           </label>
         </div>
         <div class="prediction-controls">
-          <label class="side-input">
-            <span>{{ uiText('predictionSide') }}</span>
-            <NSelect
-              v-model:value="side"
+          <div class="side-input">
+            <span aria-hidden="true">{{ uiText('predictionSide') }}</span>
+            <MemberAnalysisSegments
+              :model-value="side"
               :options="sideOptions"
-              :aria-label="uiText('predictionSide')"
+              :slot-width="uiLocale().startsWith('zh') ? 72 : 88"
+              :ariaLabel="uiText('predictionSide')"
+              @update:model-value="selectSide"
             />
-          </label>
+          </div>
           <NButton
             :disabled="!completeLineup || running"
             :aria-describedby="
@@ -64,14 +59,11 @@
         <header class="prediction-section-heading">
           <h3>{{ uiText('predictionEntertainmentTitle') }}</h3>
           <MetricHelp
-            :label="uiText('predictionResultScope')"
+            :label="uiText('predictionEntertainmentTitle')"
             :definition="uiText('predictionEntertainmentMethod')"
             icon-only
           />
         </header>
-        <p class="prediction-entertainment-notice">
-          {{ uiText('predictionEntertainmentDisclaimer') }}
-        </p>
         <NProgress
           v-if="running"
           type="line"
@@ -79,28 +71,22 @@
           :show-indicator="false"
           :aria-label="uiText('predictionProgress')"
         />
-        <p v-if="!result && !running && !message" class="prediction-idle">
-          {{ uiText('predictionPending') }}
-        </p>
-        <section
-          v-if="result?.status === 'unavailable'"
-          class="prediction-unavailable"
-          role="status"
-        >
-          <p>{{ unavailableText }}</p>
-          <div class="prediction-recovery">
-            <NButton
-              v-if="result.reason === 'calculation-failed'"
-              size="small"
-              secondary
-              :disabled="!completeLineup || running"
-              @click="start"
-              >{{ uiText('retry') }}</NButton
-            ><NButton v-else size="small" secondary @click="openCollectionSettings">{{
-              uiText('openCollectionSettings')
-            }}</NButton>
-          </div>
-        </section>
+        <MemberAnalysisEmpty
+          v-if="!result && !running && !message"
+          :text="uiText('predictionPending')"
+        />
+        <MemberAnalysisAlert
+          v-if="result?.status === 'unavailable' && result.reason === 'calculation-failed'"
+          :title="unavailableText"
+          :retry-disabled="!completeLineup || running"
+          @retry="start"
+        />
+        <MemberAnalysisEmpty
+          v-else-if="result?.status === 'unavailable'"
+          :text="unavailableText"
+          :action="uiText('openSettings')"
+          @action="openCollectionSettings"
+        />
         <section
           v-if="result?.status === 'available'"
           class="prediction-result"
@@ -113,7 +99,9 @@
               <span class="prediction-value-label">{{
                 uiText('predictionEntertainmentValue')
               }}</span
-              ><strong class="prediction-probability">{{ percent(result.score) }}</strong>
+              ><strong class="prediction-probability" :class="winRateClass(result.score)">{{
+                percent(result.score)
+              }}</strong>
             </div>
           </div>
           <dl class="prediction-summary">
@@ -121,30 +109,22 @@
               <dt>{{ uiText('predictionReferenceGames') }}</dt>
               <dd>{{ result.referenceGames }}</dd>
             </div>
-            <div>
-              <dt>{{ uiText('predictionSupportedRoles') }}</dt>
-              <dd>{{ result.support.supportedRoles }} / 5</dd>
-            </div>
-            <div>
-              <dt>{{ uiText('predictionUsedApplicable') }}</dt>
-              <dd>{{ result.support.usedFeatures }} / {{ result.support.applicableFeatures }}</dd>
-            </div>
-            <div>
-              <dt>{{ uiText('predictionSupportedGroups') }}</dt>
-              <dd>{{ result.support.supportedGroups }} / {{ groupCount }}</dd>
-            </div>
           </dl>
-          <p class="prediction-note">{{ uiText('predictionEntertainmentSupportNote') }}</p>
         </section>
+        <MemberAnalysisAlert
+          v-if="messageFailed"
+          :title="message"
+          :retry-disabled="!completeLineup || running"
+          @retry="start"
+        />
         <div class="prediction-task-state">
-          <span v-if="message" role="status">{{ message }}</span
-          ><span v-if="running" class="prediction-note">{{
-            uiText('predictionContinuesAway')
-          }}</span>
+          <span v-if="message && !messageFailed" role="status">{{ message }}</span>
         </div>
       </div>
     </div>
-    <div class="prediction-evidence">
+    <!-- Model profile and driver tables are a development view (design-spec §2); the toggle only
+         appears once there is a result to show, so it never opens onto an empty panel. -->
+    <div v-if="devMode && result?.status === 'available'" class="prediction-evidence">
       <NButton
         class="prediction-evidence-toggle"
         size="small"
@@ -152,7 +132,7 @@
         :aria-expanded="details"
         aria-controls="prediction-method"
         @click="details = !details"
-        ><NIcon :size="14" aria-hidden="true"
+        ><NIcon :size="16" aria-hidden="true"
           ><ChevronDown20Regular v-if="details" /><ChevronRight20Regular v-else /></NIcon
         ><span>{{ uiText('predictionEvidence') }}</span></NButton
       >
@@ -214,7 +194,6 @@
                 </tbody>
               </table>
             </div>
-            <p class="prediction-note">{{ uiText('predictionBorrowingNote') }}</p>
           </section>
           <section class="prediction-evidence-section">
             <h4>{{ uiText('predictionGroupSupportTitle') }}</h4>
@@ -224,7 +203,6 @@
               :scroll-x="580"
             />
             <h4>{{ uiText('predictionTopDrivers') }}</h4>
-            <p class="prediction-note">{{ uiText('predictionContributionNote') }}</p>
             <MemberAnalysisMetricTable
               :columns="featureColumns"
               :rows="result.topDrivers.map((row) => ({ ...row }))"
@@ -239,7 +217,7 @@
               :aria-expanded="featureDetails"
               aria-controls="prediction-features"
               @click="featureDetails = !featureDetails"
-              ><NIcon :size="14" aria-hidden="true"
+              ><NIcon :size="16" aria-hidden="true"
                 ><ChevronDown20Regular v-if="featureDetails" /><ChevronRight20Regular
                   v-else /></NIcon
               ><span>{{ uiText('predictionFeatureEvidence') }}</span></NButton
@@ -271,28 +249,23 @@ import {
   type MessageReactive
 } from 'naive-ui'
 import { useMemberAnalysisStore } from '@main-window/shards/member-analysis/store'
-import { formatMetric, roleMetricMeta } from '../metric-defs'
+import { formatDecimal, formatMetric } from '../metric-defs'
+import { formatMetricValue, metricName } from '../metrics'
 import MemberAnalysisMetricTable from '../MemberAnalysisMetricTable.vue'
 import MetricHelp from '../MetricHelp.vue'
+import MemberAnalysisSegments from '../components/MemberAnalysisSegments.vue'
+import MemberAnalysisAlert from '../components/MemberAnalysisAlert.vue'
+import MemberAnalysisEmpty from '../components/MemberAnalysisEmpty.vue'
 import PredictionWorker from './prediction.worker?worker'
 import {
-  entertainmentGroups,
   type EntertainmentPredictionResult,
   type EntertainmentFeatureStatus,
   type EntertainmentUnavailableReason
 } from './adaptive'
 import { predictionObservations } from './observations'
 import { predictionFeatures, predictionRoles, type PredictionRole } from './model'
-import { uiText as featureUiText } from '../ui-text'
-import { i18next } from '@renderer-shared/i18n'
-const language = ref(i18next.resolvedLanguage ?? i18next.language)
-const updateLanguage = (value: string) => {
-  language.value = value
-}
-i18next.on('languageChanged', updateLanguage)
-onBeforeUnmount(() => i18next.off('languageChanged', updateLanguage))
-const uiText = (key: Parameters<typeof featureUiText>[0], values: Record<string, unknown> = {}) =>
-  featureUiText(key, { ...values, lng: language.value })
+import { uiLocale, uiText } from '../ui-text'
+import { winRateClass } from '../visualization'
 const store = useMemberAnalysisStore()
 const props = withDefaults(defineProps<{ active?: boolean }>(), { active: true })
 const nativeMessage = useMessage()
@@ -331,6 +304,10 @@ const sideOptions = computed(() => [
   { label: uiText('predictionBlueSide'), value: 'Blue' },
   { label: uiText('predictionRedSide'), value: 'Red' }
 ])
+function selectSide(value: string | number) {
+  if (value === 'all' || value === 'Blue' || value === 'Red') side.value = value
+}
+const devMode = import.meta.env.DEV
 const details = ref(false)
 const featureDetails = ref(false)
 const result = ref<EntertainmentPredictionResult | null>(null)
@@ -340,17 +317,21 @@ const unavailableReasonKeys = {
   'no-history': 'predictionReasonHistory',
   'no-comparable-metrics': 'predictionReasonMetrics',
   'calculation-failed': 'predictionCalculationFailed'
-} as const satisfies Record<EntertainmentUnavailableReason, Parameters<typeof featureUiText>[0]>
+} as const satisfies Record<EntertainmentUnavailableReason, Parameters<typeof uiText>[0]>
 const unavailableText = computed(() =>
   result.value?.status === 'unavailable' ? uiText(unavailableReasonKeys[result.value.reason]) : ''
 )
-const groupCount = Object.keys(entertainmentGroups).length
 function openCollectionSettings() {
   store.settingsFocus = 'collection'
   store.settingsDrawerVisible = true
 }
-const messageKey = ref<Parameters<typeof featureUiText>[0] | ''>('')
+const messageKey = ref<Parameters<typeof uiText>[0] | ''>('')
 const message = computed(() => (messageKey.value ? uiText(messageKey.value) : ''))
+// A failed calculation is a failure notice with retry, not a status line.
+const messageFailed = computed(
+  () =>
+    messageKey.value === 'predictionWorkerFailed' || messageKey.value === 'predictionStartupFailed'
+)
 const running = ref(false)
 const progress = ref(0)
 let worker: Worker | null = null
@@ -411,13 +392,10 @@ const roleLabel = (role: PredictionRole) =>
 const hasRoleIcon = (role: string) => predictionRoles.includes(role as PredictionRole)
 const featureLabel = (key: string) => {
   const feature = predictionFeatures.find((feature) => feature.key === key)
-  return feature
-    ? `${roleLabel(feature.role)} · ${uiText(`predictionMetric_${feature.metric}`)}`
-    : key
+  return feature ? `${roleLabel(feature.role)} · ${metricName(feature.metric)}` : key
 }
-const percent = (value: number) => `${(value * 100).toFixed(1)}%`
-const decimal = (value: unknown) =>
-  typeof value === 'number' && Number.isFinite(value) ? value.toFixed(2) : '—'
+const percent = (value: number) => formatMetric(value, 'pct')
+const decimal = (value: unknown) => formatDecimal(typeof value === 'number' ? value : null, 2)
 const featureStatusKeys = {
   used: 'inputUsed',
   missing: 'predictionStatusMissing',
@@ -426,9 +404,9 @@ const featureStatusKeys = {
   'constant-reference': 'predictionStatusConstant',
   'single-outcome-reference': 'predictionStatusSingleOutcome',
   'no-direction': 'predictionStatusNoDirection'
-} as const satisfies Record<EntertainmentFeatureStatus, Parameters<typeof featureUiText>[0]>
+} as const satisfies Record<EntertainmentFeatureStatus, Parameters<typeof uiText>[0]>
 const groupLabel = (group: unknown) =>
-  uiText(`predictionGroup_${String(group)}` as Parameters<typeof featureUiText>[0])
+  uiText(`predictionGroup_${String(group)}` as Parameters<typeof uiText>[0])
 const featureColumns: DataTableColumns = [
   {
     title: () => uiText('predictionHistoricalMetric'),
@@ -457,9 +435,9 @@ const featureColumns: DataTableColumns = [
     title: () => uiText('predictionSameRoleMean'),
     key: 'sameRoleMean',
     render: (row) =>
-      formatMetric(
-        typeof row.sameRoleMean === 'number' ? row.sameRoleMean : null,
-        roleMetricMeta[String(row.metric)].fmt
+      formatMetricValue(
+        String(row.metric),
+        typeof row.sameRoleMean === 'number' ? row.sameRoleMean : null
       )
   },
   {
@@ -565,7 +543,7 @@ function start() {
   const current = generation
   messageKey.value = 'predictionCalculating'
   const observations = predictionObservations(
-    store.overview?.games ?? [],
+    store.overview?.games.filter((game) => game.sameTeamMemberCount === undefined) ?? [],
     memberOptions.value.map((option) => option.value)
   )
   try {
@@ -584,7 +562,8 @@ function start() {
         dispose()
         store.predictionTaskStatus =
           data.result.status === 'available' ? 'completed' : 'unavailable'
-        messageKey.value = data.result.status === 'available' ? 'predictionTaskCompleted' : ''
+        // The result itself shows completion; no extra 「已完成」 line (user decision 2026-12-17).
+        messageKey.value = ''
         notifyBackground(data.result.status === 'available' ? 'success' : 'warning')
       }
     }
@@ -606,10 +585,19 @@ function start() {
 }
 </script>
 <style scoped>
+/* A narrow page (design-spec §7): the content is centred at --ma-page-narrow. The page itself
+   keeps the full width so the lineup can switch to one row by the width of the page area. */
 .win-prediction {
+  container: ma-prediction / inline-size;
   font-size: 14px;
-  gap: 16px;
   min-width: 0;
+}
+.prediction-workbench,
+.prediction-evidence {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--ma-page-narrow);
+  margin-inline: auto;
 }
 .prediction-workbench {
   display: grid;
@@ -638,12 +626,7 @@ function start() {
 h3,
 h4 {
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
   overflow-wrap: anywhere;
-}
-.prediction-configuration h3 {
-  font-size: 18px;
 }
 p {
   margin: 0;
@@ -664,6 +647,8 @@ p {
   min-width: 0;
 }
 .lineup-inputs :deep(.n-select) {
+  width: var(--ma-select-member);
+  max-width: 100%;
   min-width: 0;
 }
 .prediction-role-label {
@@ -711,25 +696,14 @@ p {
 .prediction-task-state > span {
   font-size: 12px;
 }
-.prediction-note,
-.prediction-idle {
+.prediction-note {
   color: var(--ma-muted);
   font-size: 12px;
 }
-.prediction-idle {
-  padding: 8px 0;
-}
-.prediction-unavailable,
 .prediction-result {
   display: grid;
   gap: 12px;
   min-width: 0;
-}
-.prediction-unavailable > section {
-  display: grid;
-  gap: 8px;
-  padding-top: 12px;
-  border-top: 1px solid var(--ma-grid);
 }
 .prediction-estimate {
   display: flex;
@@ -748,9 +722,9 @@ p {
   min-height: 32px;
 }
 .prediction-probability {
-  font-size: 28px;
+  font-size: 14px;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.5;
   font-variant-numeric: tabular-nums;
 }
 .prediction-summary {
@@ -765,8 +739,9 @@ p {
 .prediction-summary > div {
   min-width: 0;
 }
+/* Same size as the 预测胜率 label (design-spec §8 阵容胜率预测, §3.3 正文). */
 .prediction-summary dt {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--ma-muted);
 }
 .prediction-summary dd {
@@ -780,11 +755,6 @@ p {
 }
 .prediction-warning {
   font-weight: 600;
-}
-.prediction-recovery {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 .prediction-evidence-toggle {
   min-height: 34px;
@@ -834,11 +804,10 @@ p {
   text-align: left;
   padding: 10px 12px;
   border-bottom: 1px solid var(--ma-grid);
-  font-weight: 400;
 }
-.prediction-profiles thead th {
-  font-size: 12px;
-  color: var(--ma-muted);
+/* Counts, weight and value are numbers; the coverage column is a labelled list. */
+.prediction-profiles :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(4), :nth-child(6)) {
+  text-align: right;
 }
 .prediction-profile-identity {
   display: flex;
@@ -884,12 +853,12 @@ p {
 @media (max-width: 899px) {
   .prediction-workbench {
     grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
+    gap: 24px;
   }
   .prediction-outcome {
     border-left: none;
     border-top: 1px solid var(--ma-grid-strong);
-    padding: 20px 0 0;
+    padding: 12px 0 0;
   }
 }
 @media (max-width: 520px) {
@@ -901,7 +870,60 @@ p {
     gap: 12px;
   }
 }
-.prediction-entertainment-notice {
-  font-weight: 600;
+/* Page area 1300 or wider (the page sits 24 inside it on each side): the five lanes in one row,
+   「预测方位」 and 「计算」 on the next, the result at the bottom with 预测胜率 and 参考对局 side
+   by side (design-spec §8 阵容胜率预测). */
+@container ma-prediction (min-width: 1252px) {
+  .prediction-workbench {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .lineup-inputs {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 24px;
+  }
+  .lineup-inputs label {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .prediction-controls {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 12px 24px;
+  }
+  .side-input {
+    grid-template-columns: auto auto;
+    gap: 12px;
+    width: auto;
+    flex: none;
+  }
+  .prediction-controls > button {
+    flex: none;
+    min-width: 120px;
+  }
+  .prediction-outcome {
+    border-left: none;
+    border-top: 1px solid var(--ma-grid-strong);
+    padding: 12px 0 0;
+  }
+  .prediction-result {
+    grid-template-columns: repeat(2, max-content);
+    justify-content: start;
+    align-items: start;
+    column-gap: 24px;
+  }
+  .prediction-summary {
+    grid-template-columns: max-content;
+    padding: 0;
+    border: 0;
+  }
+  .prediction-summary dt {
+    display: flex;
+    align-items: center;
+    min-height: 32px;
+  }
+  .prediction-summary dd {
+    line-height: 1.5;
+  }
 }
 </style>

@@ -1,5 +1,6 @@
 // sort-imports-ignore
 import './test-i18n'
+import { i18next } from '@renderer-shared/i18n'
 import { describe, expect, test, vi } from 'vitest'
 import { computed, createSSRApp, defineComponent, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
@@ -43,6 +44,8 @@ vi.mock('@renderer-shared/shards/app-common/store', () => ({
 }))
 vi.mock('naive-ui', () => ({
   NSpin: () => null,
+  NAlert: (_: unknown, { slots }: { slots: Record<string, Function> }) =>
+    h('div', { role: 'alert' }, slots.default?.()),
   NButton: (props: Record<string, unknown>, { slots }: { slots: Record<string, Function> }) =>
     h('button', props, slots.default?.())
 }))
@@ -68,16 +71,33 @@ describe('native match detail recovery copy', () => {
   })
   test('does not guess why the local raw cache is unavailable', async () => {
     const html = await render()
-    expect(html).toContain('本局战绩详情不可用，请刷新分析重试。')
+    expect(html).toContain('数据需要刷新')
     expect(html).not.toContain('清理')
   })
   test('preserves loading and failed-read retry states', async () => {
     fixture.loading = true
-    expect(await render()).toContain('正在读取本地战绩详情')
+    expect(await render()).toContain('正在加载')
     fixture.loading = false
     fixture.error = true
     expect(await render()).toContain('无法读取本局战绩详情。')
     expect(await render()).toContain('重试')
     fixture.error = false
+  })
+  test('localizes the loading and error recovery controls in English', async () => {
+    try {
+      await i18next.changeLanguage('en')
+      fixture.loading = true
+      const loading = await render()
+      expect(loading).toContain('Full match details in Akari')
+      expect(loading).toContain('Loading')
+      fixture.loading = false
+      fixture.error = true
+      const failed = await render()
+      expect(failed).toContain('Could not read details for this match.')
+      expect(failed).toContain('Retry')
+    } finally {
+      fixture.loading = fixture.error = false
+      await i18next.changeLanguage('zh-CN')
+    }
   })
 })

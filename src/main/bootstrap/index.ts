@@ -1,5 +1,5 @@
 import { is, optimizer } from '@electron-toolkit/utils'
-import '@main/i18n'
+import { i18next } from '@main/i18n'
 import { initAppLogger } from '@main/logger'
 import { initializeNativeRuntime } from '@main/native'
 import { AkariApiMain } from '@main/shards/akari-api'
@@ -148,7 +148,7 @@ function handleUnhandledErrors(logger: Logger) {
       message: `Unexpected unhandled error ${formatError(error)}`,
       namespace: 'error-handling'
     })
-    dialog.showErrorBox('Uncaught Exception', formatError(error))
+    dialog.showErrorBox(i18next.t('startup.uncaught'), formatError(error))
     app.exit(10003)
   })
 
@@ -435,7 +435,7 @@ export function bootstrap() {
           message: `[10002] Error occurred during feature initialization ${formatError(error)}`,
           namespace: 'akari-shard-manager'
         })
-        dialog.showErrorBox('Error occurred during feature initialization', formatError(error))
+        dialog.showErrorBox(i18next.t('startup.featureInitializationFailed'), formatError(error))
         logger.on('finish', () => app.exit(10002))
         logger.end()
       }
@@ -483,7 +483,7 @@ export function bootstrap() {
       message: `[10001] Error occurred during application startup ${formatError(error)}`,
       namespace: 'app'
     })
-    dialog.showErrorBox('Error occurred during application startup', formatError(error))
+    dialog.showErrorBox(i18next.t('startup.failed'), formatError(error))
     logger.on('finish', () => app.exit(10001))
     logger.end()
   }

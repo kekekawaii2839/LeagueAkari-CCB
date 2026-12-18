@@ -1,6 +1,6 @@
 import { BrowserWindow } from 'electron'
 import { EventEmitter } from 'node:events'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AkariBaseWindowConfig, BaseAkariWindow } from './base-akari-window'
 
@@ -14,7 +14,7 @@ vi.mock('@main/i18n', () => ({
 
 vi.mock('electron', () => ({
   BrowserWindow: vi.fn(),
-  app: { getPath: vi.fn() },
+  app: { getPath: vi.fn(), getAppMetrics: vi.fn(() => []) },
   dialog: { showMessageBox: vi.fn() },
   shell: { openExternal: vi.fn() }
 }))
@@ -176,7 +176,9 @@ class PersistentNativeWindow extends EventEmitter {
   webContents = Object.assign(new EventEmitter(), {
     session: new EventEmitter(),
     setWindowOpenHandler: vi.fn(),
-    setZoomFactor: vi.fn()
+    setZoomFactor: vi.fn(),
+    reload: vi.fn(),
+    getOSProcessId: vi.fn(() => 0)
   })
   constructor(private readonly options: Electron.BrowserWindowConstructorOptions) {
     super()
@@ -360,5 +362,46 @@ describe('BaseAkariWindow optional maximized-state persistence', () => {
     })
     expect(nativeWindow.isMaximized()).toBe(true)
     expect(nativeWindow.getNormalBounds()).toEqual(bounds)
+  })
+})
+
+describe('BaseAkariWindow renderer loss recovery', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const loseRenderer = (nativeWindow: PersistentNativeWindow, reason: string) => {
+    nativeWindow.webContents.emit('render-process-gone', {}, { reason, exitCode: 1 })
+    vi.advanceTimersByTime(1000)
+  }
+
+  it('reloads a window whose renderer crashed instead of leaving it blank', async () => {
+    const { nativeWindow } = await launchPersistentWindow(new Map(), {})
+
+    loseRenderer(nativeWindow, 'oom')
+
+    expect(nativeWindow.webContents.reload).toHaveBeenCalledOnce()
+  })
+
+  it('does not reload after a clean exit or while the app is quitting', async () => {
+    const { window, nativeWindow } = await launchPersistentWindow(new Map(), {})
+
+    loseRenderer(nativeWindow, 'clean-exit')
+    ;(window as any)._context.shared.global.isReadyToQuit = true
+    loseRenderer(nativeWindow, 'crashed')
+
+    expect(nativeWindow.webContents.reload).not.toHaveBeenCalled()
+  })
+
+  it('stops reloading a renderer that keeps crashing', async () => {
+    const { nativeWindow } = await launchPersistentWindow(new Map(), {})
+
+    for (let i = 0; i < 5; i++) loseRenderer(nativeWindow, 'crashed')
+
+    expect(nativeWindow.webContents.reload).toHaveBeenCalledTimes(3)
   })
 })

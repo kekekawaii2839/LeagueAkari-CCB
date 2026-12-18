@@ -1,9 +1,6 @@
 <template>
-  <section class="rank-summary" :aria-label="uiText('rankTabTitle')">
+  <section ref="root" class="rank-summary" :aria-label="uiText('rankTabTitle')">
     <header class="rank-heading">
-      <div>
-        <h2>{{ uiText('rankTabTitle') }}</h2>
-      </div>
       <MemberAnalysisSegments
         :model-value="queue"
         :options="queueOptions"
@@ -12,13 +9,20 @@
         @update:model-value="selectQueue"
       />
     </header>
-    <p v-if="!stats.totalGames" class="rank-recovery">
-      {{ uiText('rankEmptyMatches') }}
-    </p>
-    <p v-else-if="!stats.lastFetchedAt" class="rank-recovery">
-      {{ uiText('rankRecovery') }}
-    </p>
-    <div id="opponent-rank-comparison" class="rank-columns">
+    <MemberAnalysisEmpty
+      v-if="!stats.totalGames"
+      :text="uiText('rankEmptyMatches')"
+      :action="uiText('resetFilterConditions')"
+      @action="emit('clear-filters')"
+    />
+    <MemberAnalysisEmpty
+      v-else-if="!stats.lastFetchedAt"
+      :text="uiText('rankRecovery')"
+      :action="uiText('shellRefresh')"
+      :action-disabled="refreshDisabled"
+      @action="emit('refresh')"
+    />
+    <div v-else id="opponent-rank-comparison" class="rank-columns">
       <div class="rank-comparison">
         <div
           class="rank-table-wrap"
@@ -26,7 +30,7 @@
           role="region"
           :aria-label="uiText('rankTableTitle')"
         >
-          <table>
+          <table data-pinned-header>
             <caption class="sr-only">
               {{
                 uiText('rankTableTitle')
@@ -48,7 +52,10 @@
                   </div>
                 </th>
                 <th scope="col">
-                  {{ uiText('rankGroupedRate') }}
+                  <MetricHelp
+                    :label="uiText('rankGroupedRate')"
+                    :definition="uiText('rankRateHelp')"
+                  />
                   <div class="rank-axis rate-axis" aria-hidden="true">
                     <span>0%</span><span>50%</span><span>100%</span>
                   </div>
@@ -74,7 +81,7 @@
                     @click.stop="toggleTier(row.tier)"
                   >
                     <img :src="medals[row.tier]" alt="" />
-                    <span>{{ tierName(row.tier) }}</span>
+                    <span>{{ localizedRankTier(row.tier) }}</span>
                   </button>
                 </th>
                 <td>
@@ -96,84 +103,29 @@
                       :low="row.games > 0 && row.games < 10"
                       :label="uiText('rankGroupedRate')"
                     />
-                    <b>{{ percent(row.winRate) }}</b>
+                    <b :class="winRateClass(row.winRate)">{{ percent(row.winRate) }}</b>
                   </div>
                 </td>
                 <td class="rank-sample">
                   {{ uiText('rankGamesValue', { count: row.games }) }}
-                  <small v-if="row.games > 0 && row.games < 10">{{
-                    uiText('rankLowSample')
-                  }}</small>
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
-        <div class="rank-legend">
-          <span><i class="legend-dot" />{{ uiText('rankGroupedRate') }}</span>
-          <span><i class="legend-line" />{{ uiText('rankWilson') }}</span>
-          <span>{{ uiText('rankLowSampleLegend') }}</span>
-        </div>
       </div>
       <aside class="rank-aside">
-        <section class="rank-coverage" :aria-label="uiText('rankCoverage')">
-          <h3>{{ uiText('rankCoverage') }}</h3>
-          <div
-            class="rank-coverage-number"
-            :aria-label="
-              uiText('rankAppearanceCoverage', {
-                count: stats.ranked,
-                total: stats.appearances
-              })
-            "
-          >
-            {{ stats.ranked
-            }}<small>{{ uiText('rankAppearanceTotal', { total: stats.appearances }) }}</small>
-          </div>
-          <div class="rank-coverbar" aria-hidden="true">
-            <i :style="{ width: `${coverage === null ? 0 : coverage * 100}%` }" />
-          </div>
-          <dl>
-            <div>
-              <dt>{{ uiText('rankCoverageShare') }}</dt>
-              <dd>{{ percent(coverage) }}</dd>
-            </div>
-            <div>
-              <dt>{{ uiText('rankGamesIncluded') }}</dt>
-              <dd>
-                {{
-                  uiText('rankGameFraction', {
-                    count: stats.ratedGames,
-                    total: stats.totalGames
-                  })
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt>{{ uiText('rankPartialGames') }}</dt>
-              <dd>
-                {{ uiText('rankGamesValue', { count: stats.partialGames }) }}
-              </dd>
-            </div>
-            <div v-for="item in unavailableStatuses" :key="item.key">
-              <dt>{{ uiText(item.key) }}</dt>
-              <dd>
-                {{ uiText('rankAppearancesValue', { count: item.count }) }}
-              </dd>
-            </div>
-          </dl>
-        </section>
         <section class="rank-selection" :aria-label="uiText('rankSelected')" aria-live="polite">
           <template v-if="selected">
             <div class="rank-selection-heading">
               <img :src="medals[selected.tier]" alt="" />
               <div>
-                <strong>{{ tierName(selected.tier) }}</strong
-                ><small>{{ uiText('rankSelected') }}</small>
+                <strong class="ma-group-title">{{ localizedRankTier(selected.tier) }}</strong>
               </div>
             </div>
             <div class="rank-selected-rate">
-              {{ percent(selected.winRate) }}<small>{{ uiText('rankGroupedRate') }}</small>
+              <span :class="winRateClass(selected.winRate)">{{ percent(selected.winRate) }}</span
+              ><small>{{ uiText('rankGroupedRate') }}</small>
             </div>
             <dl>
               <div>
@@ -211,7 +163,6 @@
               </div>
             </dl>
           </template>
-          <p v-else>{{ uiText('rankSelectPrompt') }}</p>
         </section>
       </aside>
     </div>
@@ -219,12 +170,7 @@
 </template>
 <script setup lang="ts">
 import type { MemberAnalysisGame } from '@shared/shards/member-analysis'
-import {
-  RANK_TIER_NAMES,
-  type RankQueue,
-  type RankValue
-} from '@shared/shards/member-analysis/opponent-ranks'
-import { i18next } from '@renderer-shared/i18n'
+import { type RankQueue, type RankValue } from '@shared/shards/member-analysis/opponent-ranks'
 import IronMedal from '@renderer-shared/assets/ranked-icons-large/iron.png'
 import BronzeMedal from '@renderer-shared/assets/ranked-icons-large/bronze.png'
 import SilverMedal from '@renderer-shared/assets/ranked-icons-large/silver.png'
@@ -237,11 +183,20 @@ import GrandmasterMedal from '@renderer-shared/assets/ranked-icons-large/grandma
 import ChallengerMedal from '@renderer-shared/assets/ranked-icons-large/challenger.png'
 import { computed, ref, watch } from 'vue'
 import MemberAnalysisSegments from '../components/MemberAnalysisSegments.vue'
+import MemberAnalysisEmpty from '../components/MemberAnalysisEmpty.vue'
+import MetricHelp from '../MetricHelp.vue'
 import WinRateInterval from '../WinRateInterval.vue'
+import { formatMetric } from '../metric-defs'
 import { uiText } from '../ui-text'
+import { winRateClass } from '../visualization'
 import { summarizeOpponentRanks } from './analysis'
+import { localizedRankTier } from './format'
+import { useStickyTableHeader } from '../useStickyTableHeader'
 
-const props = defineProps<{ games: MemberAnalysisGame[] }>()
+const props = defineProps<{ games: MemberAnalysisGame[]; refreshDisabled?: boolean }>()
+const root = ref<HTMLElement | null>(null)
+useStickyTableHeader(root)
+const emit = defineEmits<{ 'clear-filters': []; refresh: [] }>()
 type Tier = RankValue['tier']
 type Row = ReturnType<typeof summarizeOpponentRanks>['rows'][number]
 const medals: Record<Tier, string> = {
@@ -270,9 +225,6 @@ const scaleMax = computed(() => {
   const step = 10 ** Math.floor(Math.log10(max))
   return Math.ceil(max / step) * step
 })
-const coverage = computed(() =>
-  stats.value.appearances ? stats.value.ranked / stats.value.appearances : null
-)
 const selectedTier = ref<Tier | null>(null)
 const toggleTier = (tier: Tier) => {
   selectedTier.value = selectedTier.value === tier ? null : tier
@@ -296,31 +248,12 @@ watch(
 const selected = computed(
   () => stats.value.rows.find((row) => row.tier === selectedTier.value) ?? null
 )
-const allStatuses = computed(
-  () =>
-    [
-      { key: 'rankRankedCount', count: stats.value.ranked },
-      { key: 'rankUnrankedCount', count: stats.value.unranked },
-      { key: 'rankProvisionalCount', count: stats.value.provisional },
-      { key: 'rankMissingCount', count: stats.value.missing },
-      { key: 'rankPausedCount', count: stats.value.paused },
-      { key: 'rankStaleCount', count: stats.value.stale },
-      { key: 'rankNotLoadedCount', count: stats.value.notLoaded }
-    ] as const
-)
-const unavailableStatuses = computed(() =>
-  allStatuses.value.slice(1).filter((item) => item.count > 0)
-)
-const percent = (value: number | null) => (value === null ? '—' : `${(value * 100).toFixed(1)}%`)
+const percent = (value: number | null) => formatMetric(value, 'pct')
 const intervalText = (row: Row) =>
   row.interval ? `${percent(row.interval.low)}–${percent(row.interval.high)}` : '—'
-const tierName = (tier: Tier) =>
-  i18next.language.startsWith('zh')
-    ? RANK_TIER_NAMES[tier]
-    : tier.charAt(0) + tier.slice(1).toLowerCase()
 const rowLabel = (row: Row) =>
   uiText('rankRowDescription', {
-    tier: tierName(row.tier),
+    tier: localizedRankTier(row.tier),
     appearances: row.appearances,
     games: row.games,
     wins: row.wins,
@@ -343,31 +276,15 @@ const rowLabel = (row: Row) =>
   align-items: center;
   flex-wrap: wrap;
   gap: 12px 20px;
-  margin-bottom: 20px;
-}
-h2 {
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 26px;
-  margin: 0;
-}
-h3 {
-  font-size: 15px;
-  font-weight: 600;
-  margin: 0;
+  margin-bottom: 24px;
 }
 p {
   margin: 0;
 }
 .rank-heading p {
   color: var(--ma-muted);
-  font-size: 13px;
+  font-size: 12px;
   margin-top: 4px;
-}
-.rank-recovery {
-  margin-bottom: 20px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--ma-grid-strong);
 }
 .rank-columns {
   display: grid;
@@ -381,7 +298,9 @@ p {
   overflow-x: auto;
 }
 table {
-  border-collapse: collapse;
+  /* The pinned header moves (useStickyTableHeader); cells own their borders. */
+  border-collapse: separate;
+  border-spacing: 0;
   width: 100%;
   min-width: 590px;
   table-layout: fixed;
@@ -401,18 +320,23 @@ td {
   vertical-align: middle;
   font-weight: 400;
 }
+/* Pinned below the sticky tabs until the table ends, above the frozen tier cells. */
 thead th {
-  color: var(--ma-muted);
-  font-weight: 500;
-  font-size: 14px;
+  position: relative;
+  z-index: 2;
+  transform: translateY(var(--ma-table-header-offset, 0px));
+  /* The header carries axes: 72 (design-spec §3.4). */
+  box-sizing: border-box;
+  height: 72px;
   padding-top: 0;
-  padding-bottom: 14px;
+  padding-bottom: 13px;
   border-bottom: 1px solid var(--ma-grid-strong);
+  background: var(--la-color-bg-primary);
 }
 thead th:first-child {
   position: sticky;
   left: 0;
-  z-index: 2;
+  z-index: 3;
   background: var(--la-color-bg-primary);
 }
 .rank-axis {
@@ -432,10 +356,15 @@ tbody tr {
   cursor: pointer;
 }
 tbody tr:hover {
-  background: var(--ma-grid);
+  background: var(--ma-hover);
 }
-tbody tr.selected {
-  background: color-mix(in srgb, var(--la-color-link) 9%, transparent);
+/* The frozen tier cell keeps its opaque fill and takes the hover layer on top. */
+tbody tr:hover th {
+  background-image: linear-gradient(var(--ma-hover), var(--ma-hover));
+}
+tbody tr.selected,
+tbody tr.selected th {
+  background: var(--ma-selected);
 }
 tbody th {
   padding: 0;
@@ -444,17 +373,20 @@ tbody th {
   z-index: 1;
   background: var(--la-color-bg-primary);
 }
-tbody tr.selected th {
-  background: color-mix(in srgb, var(--la-color-link) 9%, var(--la-color-bg-primary));
-  box-shadow: inset 2px 0 var(--la-color-link);
+/* Rows 48 with the divider (design-spec §3.4). */
+tbody td {
+  box-sizing: border-box;
+  height: 48px;
+  padding-block: 0;
 }
 .rank-identity {
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 48px;
-  padding: 6px 12px;
+  /* Row 48 with its 1px divider (design-spec §3.4): the 36 badge plus 5px above and below. */
+  min-height: 47px;
+  padding: 5px 12px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -462,11 +394,11 @@ tbody tr.selected th {
   cursor: pointer;
   text-align: left;
   font: inherit;
-  font-weight: 500;
 }
+/* Rank badges by place (design-spec §3.4): table row start 36 at every width. */
 .rank-identity img {
-  width: 36px;
-  height: 36px;
+  width: var(--ma-rank-badge-row);
+  height: var(--ma-rank-badge-row);
   object-fit: contain;
   flex: none;
 }
@@ -491,7 +423,6 @@ tbody tr.selected th {
 }
 .rank-distribution b {
   width: 38px;
-  font-weight: 500;
   text-align: right;
 }
 .rank-rate {
@@ -505,7 +436,8 @@ tbody tr.selected th {
   min-width: 0;
 }
 .rank-rate :deep(.no-rate) {
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 400;
   color: var(--ma-muted);
 }
 .rank-rate b {
@@ -517,62 +449,9 @@ tbody tr.selected th {
 .rank-sample {
   text-align: right;
 }
-.rank-sample small {
-  display: block;
-  color: var(--ma-muted);
-  font-size: 13px;
-}
-.rank-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 18px;
-  margin-top: 12px;
-  font-size: 13px;
-  color: var(--ma-muted);
-}
-.legend-dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-right: 6px;
-  border-radius: 50%;
-  background: var(--ma-positive);
-}
-.legend-line {
-  display: inline-block;
-  width: 18px;
-  height: 3px;
-  margin-right: 6px;
-  background: var(--ma-muted);
-  vertical-align: middle;
-}
 .rank-aside {
   border-left: 1px solid var(--ma-grid-strong);
   padding-left: 24px;
-}
-.rank-coverage-number {
-  font-size: 26px;
-  font-weight: 600;
-  line-height: 36px;
-  margin: 14px 0 8px;
-}
-.rank-coverage-number small {
-  font-size: 14px;
-  color: var(--ma-muted);
-  font-weight: 400;
-  margin-left: 6px;
-}
-.rank-coverbar {
-  height: 6px;
-  background: var(--ma-grid);
-  border-radius: 3px;
-  margin: 8px 0 12px;
-}
-.rank-coverbar i {
-  display: block;
-  height: 6px;
-  background: var(--rank-bar);
-  border-radius: 3px;
 }
 dl {
   margin: 0;
@@ -582,7 +461,7 @@ dl > div {
   justify-content: space-between;
   gap: 12px;
   margin: 8px 0;
-  font-size: 13px;
+  font-size: 14px;
 }
 dt {
   color: var(--ma-muted);
@@ -593,37 +472,23 @@ dd {
   text-align: right;
   overflow-wrap: anywhere;
 }
-.rank-selection {
-  margin-top: 24px;
-  padding-top: 20px;
-  border-top: 1px solid var(--ma-grid-strong);
-}
 .rank-selection-heading {
   display: flex;
   align-items: center;
   gap: 12px;
 }
 .rank-selection-heading img {
-  width: 48px;
-  height: 48px;
+  width: var(--ma-rank-badge-detail);
+  height: var(--ma-rank-badge-detail);
   object-fit: contain;
 }
-.rank-selection-heading strong {
-  font-size: 16px;
-  font-weight: 600;
-}
-.rank-selection-heading small {
-  display: block;
-  font-size: 13px;
-  color: var(--ma-muted);
-}
 .rank-selected-rate {
-  font-size: 28px;
+  font-size: 14px;
   font-weight: 600;
   margin: 14px 0 4px;
 }
 .rank-selected-rate small {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 400;
   color: var(--ma-muted);
   margin-left: 6px;
@@ -647,51 +512,13 @@ dd {
 @container (max-width: 900px) {
   .rank-columns {
     grid-template-columns: 1fr;
+    row-gap: 24px;
   }
   .rank-aside {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 28px;
     border-left: 0;
     border-top: 1px solid var(--ma-grid-strong);
-    padding: 18px 0 0;
-  }
-  .rank-selection {
-    border: 0;
-    padding: 0;
-    margin: 0;
-  }
-}
-@container (max-width: 620px) {
-  .rank-aside {
-    grid-template-columns: 1fr;
-    gap: 20px;
-  }
-  .rank-selection {
-    padding-top: 18px;
-    border-top: 1px solid var(--ma-grid-strong);
-  }
-}
-@container (min-width: 1500px) {
-  .rank-columns {
-    grid-template-columns: minmax(0, 1fr) 300px;
-    gap: 36px;
-  }
-  .rank-aside {
-    padding-left: 30px;
-  }
-  .identity-col {
-    width: 155px;
-  }
-  .sample-col {
-    width: 110px;
-  }
-  .rank-identity {
-    min-height: 60px;
-  }
-  .rank-identity img {
-    width: 44px;
-    height: 44px;
+    /* Title 16 below the divider (design-spec §5 详情区). */
+    padding: 16px 0 0;
   }
 }
 </style>

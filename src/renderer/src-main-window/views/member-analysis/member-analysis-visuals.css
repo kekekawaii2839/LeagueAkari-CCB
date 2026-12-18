@@ -1,10 +1,16 @@
-.member-analysis-page {
+/* Colour and border tokens. The BP page (.bp-page) uses the same grays and borders. */
+.member-analysis-page,
+.bp-page {
   --ma-blue: #73a4d6;
-  --ma-red: #d9868d;
-  --ma-positive: color-mix(in srgb, var(--la-color-link) 88%, #5da87e);
-  --ma-negative: #d3767c;
+  /* Both reds keep >= 4.5:1 on the selected-row background (--ma-selected) in every dark theme. */
+  --ma-red: #db8b91;
+  /* An edge is a value: green, as the deficit (--ma-negative) is red. Blue/red stays for sides. */
+  --ma-positive: #66b888;
+  --ma-negative: #da8c91;
   --ma-neutral: color-mix(in srgb, var(--la-color-text-primary) 36%, transparent);
-  --ma-series-1: color-mix(in srgb, var(--ma-positive) 82%, var(--la-color-text-primary));
+  /* Series 1 keeps its own green so it never reads as an edge or as series 2 (blue). */
+  --ma-series-green: color-mix(in srgb, var(--la-color-link) 88%, #5da87e);
+  --ma-series-1: color-mix(in srgb, var(--ma-series-green) 82%, var(--la-color-text-primary));
   --ma-series-2: color-mix(in srgb, var(--ma-blue) 82%, var(--la-color-text-primary));
   --ma-series-3: color-mix(in srgb, #c69a4f 82%, var(--la-color-text-primary));
   --ma-series-4: color-mix(in srgb, var(--ma-red) 82%, var(--la-color-text-primary));
@@ -13,7 +19,55 @@
   --ma-grid: rgb(var(--la-card-border-rgb) / 0.14);
   --ma-grid-strong: rgb(var(--la-card-border-rgb) / 0.24);
   --ma-muted: color-mix(in srgb, var(--la-color-text-primary) 80%, var(--la-color-bg-primary));
+}
+/* Champion avatars: three sizes chosen by where the avatar sits, the same on every page, and one
+   corner radius. On :root so the BP page and teleported menus and popovers see them too. */
+:root {
   --ma-champion-portrait-radius: 6px;
+  /* Options inside dropdowns and selects. */
+  --ma-champion-size-option: 20px;
+  /* Table rows and list rows. */
+  --ma-champion-size-row: 28px;
+  /* Tiles, cards and the one main avatar heading a detail or card. */
+  --ma-champion-size-tile: 36px;
+}
+/* Dropdown widths: one width per kind of dropdown, the same on every page and at both heights.
+   Each is the narrowest width already in use that shows the kind's longest option in Chinese and
+   English (label area = width - 38px). On :root so the BP page and the patch notes page see them.
+   The champion picker also shows the 20 avatar and an 8 gap, so it is 28 wider than the name needs. */
+:root {
+  --ma-select-metric: 280px;
+  --ma-select-role: 126px;
+  --ma-select-role-pair: 320px;
+  --ma-select-member: 185px;
+  --ma-select-champion: 176px;
+  --ma-select-patch: 128px;
+  --ma-select-side: 148px;
+  --ma-select-outcome: 128px;
+  --ma-select-completeness: 182px;
+  --ma-select-sort: 210px;
+}
+/* Corner radii (design-spec §3.4). Controls and popovers keep original Akari's 3 (Naive's own
+   default); hand-made buttons use the same token. Info tags are 4, cards and framed boxes 8.
+   On :root for the BP page and teleported layers. */
+:root {
+  --ma-radius-control: 3px;
+  --ma-radius-tag: 4px;
+}
+/* Info-only tags, lane icons and rank badges (design-spec §3.4 尺寸表). On :root for the BP page. */
+:root {
+  /* Tags that only show information: 20 high, 12 type, light fill, no border, --ma-radius-tag. */
+  --ma-tag-height: 20px;
+  --ma-lane-icon-size: 16px;
+  /* Rank badges by place: inline with text, at the start of a table row, at the top of a detail. */
+  --ma-rank-badge-inline: 24px;
+  --ma-rank-badge-row: 36px;
+  --ma-rank-badge-detail: 48px;
+}
+/* Lane icons drawn from script (select and segment labels). Naive's NIcon drops an inline
+   font-size, so the size comes from this class. Global for teleported menus. */
+.n-icon.ma-lane-icon {
+  font-size: var(--ma-lane-icon-size);
 }
 /* Pool dialogs teleport outside the page; round pick-share portraits keep their circular ring. */
 .member-analysis-page .champion-icon-container:not(.round),
@@ -22,69 +76,25 @@
   border-radius: var(--ma-champion-portrait-radius, 6px);
   overflow: hidden;
 }
+/* Page vertical rhythm (design-spec §3.4): the shell puts 16 between the sub-tab line (or the
+   notice under it) and the first content; a page's big blocks (page toolbar, main comparison,
+   detail area, secondary sections) sit 24 apart; spacing inside a block is 8–12. The same at
+   every window size. */
 .ma-panel {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 16px;
-  padding-top: 10px;
+  gap: 24px;
 }
-.ma-view-heading {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 20px;
-}
-.ma-view-heading h2 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 500;
-}
-.ma-view-heading p {
-  max-width: 680px;
-  margin: 5px 0 0;
-  color: var(--ma-muted);
-  font-size: 12px;
-}
-.ma-view-heading > span {
-  flex: none;
-  color: var(--ma-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.ma-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 0 24px;
-  border-top: 1px solid var(--ma-grid-strong);
-}
-.ma-card {
-  box-sizing: border-box;
-  min-width: 0;
-  padding: 15px 0;
-  border: 0;
-  border-bottom: 1px solid var(--ma-grid);
-  border-radius: 0;
-  background: transparent;
-}
-.ma-card__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  color: color-mix(in srgb, var(--la-color-text-primary) 62%, transparent);
-  font-size: 12px;
-}
-.ma-card__value {
-  margin-top: 5px;
-  font-size: 22px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-.ma-card__note {
-  margin-top: 4px;
-  color: color-mix(in srgb, var(--la-color-text-primary) 80%, var(--la-color-bg-primary));
-  font-size: 12px;
+/* Section, group and detail-panel titles (design-spec §3.3 分组标题 14/600): one rule for 组排分析,
+   BP 推荐 and 版本改动 (h1 is the page title in the page header). Views set margins only. */
+.member-analysis-page :is(h2, h3, h4, h5, h6),
+.bp-page :is(h2, h3, h4, h5, h6),
+.pool-popover :is(h2, h3, h4, h5, h6),
+.ma-section-title > strong,
+.ma-group-title {
+  font-size: 14px;
+  font-weight: 600;
 }
 .ma-positive {
   color: var(--ma-positive);
@@ -98,11 +108,12 @@
 .ma-red {
   color: var(--ma-red);
 }
+/* Horizontal bars 8 high, radius 2; zero line 1px dashed (design-spec §3.4 尺寸表, §6). */
 .ma-bar {
   display: flex;
-  height: 5px;
+  height: 8px;
   overflow: hidden;
-  border-radius: 1px;
+  border-radius: 2px;
   background: var(--ma-grid);
 }
 .ma-bar > i {
@@ -129,8 +140,8 @@
 .ma-bar--center::after {
   position: absolute;
   inset: 0 50% 0 auto;
-  width: 1px;
-  background: color-mix(in srgb, var(--la-color-text-primary) 55%, transparent);
+  width: 0;
+  border-left: 1px dashed color-mix(in srgb, var(--la-color-text-primary) 55%, transparent);
   content: '';
 }
 .ma-section-title {
@@ -138,37 +149,16 @@
   align-items: end;
   justify-content: space-between;
   gap: 10px;
-  margin: 8px 0 -8px;
-  padding-top: 10px;
+  /* A secondary section's title row: its rule is the section's top edge (24 below the block
+     above, from the parent's gap); a 28 row 12 below the rule centres the title 16 below it
+     (design-spec §5 详情区), 12 above its content. */
+  margin: 0 0 -12px;
+  padding-top: 12px;
   border-top: 1px solid var(--ma-grid-strong);
-}
-.ma-section-title strong {
-  font-size: 14px;
 }
 .ma-section-title span {
   color: var(--ma-muted);
   font-size: 12px;
-}
-.ma-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  color: var(--ma-muted);
-  font-size: 12px;
-  white-space: nowrap;
-}
-.ma-empty {
-  padding: 28px;
-  text-align: center;
-  color: color-mix(in srgb, var(--la-color-text-primary) 55%, transparent);
-}
-.ma-tooltip {
-  cursor: help;
-  text-decoration: underline dotted
-    color-mix(in srgb, var(--la-color-text-primary) 35%, transparent);
-  text-underline-offset: 3px;
 }
 .ma-chart {
   min-width: 0;
@@ -180,27 +170,6 @@
 .ma-chart svg text {
   font-variant-numeric: tabular-nums;
 }
-@media (max-width: 900px) {
-  .ma-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 760px) {
-  .ma-view-heading {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .ma-grid {
-    grid-template-columns: 1fr;
-  }
-  .ma-card {
-    padding: 13px 0;
-  }
-  .ma-panel {
-    gap: 18px;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .ma-bar > i {
     transition: none !important;
@@ -211,27 +180,37 @@
 .member-analysis-page {
   font-size: 14px;
   line-height: 1.5;
-  --ma-hover: color-mix(in srgb, var(--la-color-link) 9%, var(--la-color-bg-primary));
 }
-[data-theme='light'] .member-analysis-page {
+/* The only two backgrounds for hoverable or selectable rows, tiles and cards: hover is a neutral
+   gray, selected is the theme accent; a hovered selected item stays selected. No bars, checks,
+   underlines or glows. On :root so the BP page and teleported popovers see them too.
+   --ma-hover is a translucent layer over the item's own background, so it stays visible on
+   popovers and cards. An item with its own fill keeps it and adds the layer on top:
+   background-image: linear-gradient(var(--ma-hover), var(--ma-hover)).
+   --ma-hover-solid is the same layer already laid on the page background, for components that
+   paint the hover twice (Naive data tables paint the row and its cells). */
+:root {
+  --ma-hover: color-mix(in srgb, var(--la-color-text-primary) 6%, transparent);
+  --ma-hover-solid: color-mix(in srgb, var(--la-color-text-primary) 6%, var(--la-color-bg-primary));
+  --ma-selected: color-mix(in srgb, var(--la-color-link) 16%, var(--la-color-bg-primary));
+}
+[data-theme='light'] .member-analysis-page,
+[data-theme='light'] .bp-page {
   --ma-blue: #285c94;
   --ma-red: #9d344c;
   --ma-negative: #a13c47;
   --ma-positive: #286348;
+  --ma-series-green: #286348;
 }
+/* Only 条件筛选's sentence rows still use radio buttons; they keep the row's small
+   height and, like the segmented control, mark the choice with the selected background only. */
 .member-analysis-page .n-radio-button--checked {
   color: var(--la-color-text-primary) !important;
-  background: var(--ma-hover) !important;
+  background: var(--ma-selected) !important;
   box-shadow: none;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 5px;
 }
 .member-analysis-page .n-radio-button__label {
   color: inherit;
-}
-.member-analysis-page .n-radio-button {
-  min-height: 32px;
 }
 .member-analysis-page button {
   font-family: inherit;
@@ -244,36 +223,10 @@
   outline: 2px solid var(--la-color-link);
   outline-offset: 3px;
 }
-.member-analysis-page .ma-panel .n-radio-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
 .ma-chart-note {
   margin: 0;
   color: var(--ma-muted);
   font-size: 12px;
-}
-@media (max-height: 680px) {
-  .member-analysis-page .ma-panel {
-    gap: 8px;
-    padding-top: 4px;
-  }
-}
-.ma-selected-detail {
-  padding: 12px 16px;
-  border-left: 3px solid var(--la-color-link);
-  background: var(--ma-hover);
-}
-.ma-selected-detail > header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-.ma-selected-detail ul {
-  padding-left: 20px;
-  margin-bottom: 0;
 }
 @media (prefers-reduced-motion: reduce) {
   .member-analysis-page *,
@@ -290,8 +243,7 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 16px;
-  padding: 12px 0 16px;
+  gap: 24px;
   color: var(--la-color-text-primary);
   font-size: 14px;
   line-height: 1.5;
@@ -303,11 +255,17 @@
   flex-wrap: wrap;
   gap: 8px 12px;
 }
+/* Context and note lines are secondary text (design-spec §3.3): 12, muted. */
 .ma-native-data-view .ma-data-context,
 .ma-native-data-view .ma-data-note {
   color: var(--ma-muted);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.5;
+}
+/* Teleported select menus of these pages: Naive draws option-group headers at .93em (13.02px);
+   they keep the 14 body size (design-spec §3.3). */
+.ma-select-menu .n-base-select-group-header {
+  font-size: 14px;
 }
 .ma-native-data-view p {
   margin: 0;
@@ -321,30 +279,86 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Feature-only analytical surface; role comparison and hero pool keep their layout. */
-.member-analysis-page .ma-workspace {
-  padding: 24px 28px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--la-card-surface-95) 75%, var(--la-color-bg-primary));
-  gap: 20px;
+/* Data tables (design-spec §3.3, §5): every table in 组排分析 and 版本改动 shares one
+   header, row-name and value style. Column names: 14/500 in the muted colour. Row names
+   (heroes, metrics, ranks, time buckets…): 14/400; player IDs stay 600 in their views.
+   Data cells: tabular figures, value 14/600; a secondary line (<small>) under it stays
+   regular. Views own widths, padding, heights and alignment. The hero pool's portrait
+   cells keep their own type. */
+.member-analysis-page table > thead > tr > th,
+.member-analysis-page .n-data-table .n-data-table-th {
+  color: var(--ma-muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+.member-analysis-page table:where(:not(.pool-matrix)) > tbody > tr > th {
+  font-size: 14px;
+  font-weight: 400;
+}
+.member-analysis-page table:where(:not(.pool-matrix)) > tbody > tr > td,
+.member-analysis-page .n-data-table .n-data-table-td {
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
-}
-.ma-workspace .ma-view-heading {
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-}
-.ma-workspace .ma-view-heading h2 {
-  font-size: 18px;
   font-weight: 600;
-  letter-spacing: -0.2px;
 }
-.ma-workspace .ma-view-heading > span {
-  flex-shrink: 1;
+.member-analysis-page table:where(:not(.pool-matrix)) > tbody > tr > :is(th, td) :is(strong, b) {
+  font-weight: inherit;
 }
-.ma-workspace .ma-section-title {
-  margin-top: 12px;
-  padding-top: 20px;
+.member-analysis-page table:where(:not(.pool-matrix)) > tbody > tr > td small {
+  font-weight: 400;
+}
+/* A row name that has to be a data cell (Naive tables, cell-based tests): date, match… */
+.member-analysis-page table > tbody > tr > td.ma-row-name,
+.member-analysis-page .n-data-table .n-data-table-td.ma-row-name {
+  font-weight: 400;
+}
+/* Text-only buttons keep their look; an invisible band makes the hit area at least 24px
+   tall (design-spec §3.4). Not page-scoped: the BP page's notices use it too. */
+.ma-text-hit {
+  position: relative;
+}
+.ma-text-hit::after {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: 24px;
+  transform: translateY(-50%);
+  content: '';
+}
+
+/* Page widths and table columns (design-spec §5 数据表 and 详情区, §7 排版). On :root for the BP page.
+   Tables whose columns are sized in script use the same bar length (table-columns.ts). Column
+   rule: names and numbers take their content width, bars grow up to --ma-bar-max, and a table
+   wider than that leaves the rest of the width empty on its right. */
+:root {
+  /* Wide pages (tables, many columns): fill the width up to this, centred beyond it. */
+  --ma-page-wide: 1680px;
+  /* Narrow pages (reading, few columns): one centred width. */
+  --ma-page-narrow: 1160px;
+  /* The longest a bar may be in a table cell (win-rate intervals, appearance counts…). */
+  --ma-bar-max: 320px;
+  /* Between two tables side by side. */
+  --ma-table-pair-gap: 48px;
+  /* The narrowest metric group when a detail area lays its groups out in columns. */
+  --ma-detail-group-min: 220px;
+}
+/* Page side margins (design-spec §7): inside the shell's 24px margins, wide pages fill the
+   width up to --ma-page-wide and narrow pages up to --ma-page-narrow, centred beyond that.
+   The page header, tabs and notice bars stay full width. */
+.member-analysis-page :is(.ma-page-narrow, .ma-page-wide) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--ma-page-narrow);
+  margin-inline: auto;
+}
+.member-analysis-page .ma-page-wide {
+  max-width: var(--ma-page-wide);
+}
+/* Content sits on the page background, not on a whole-page card (design-spec §7),
+   so its text starts on the same 24px line as the page title and tabs. */
+.member-analysis-page .ma-workspace {
+  font-variant-numeric: tabular-nums;
 }
 .ma-workspace > details {
   border-top: 1px solid var(--ma-grid);
@@ -355,43 +369,18 @@
   box-sizing: border-box;
   font-weight: 500;
 }
-.ma-workspace .ma-empty {
-  color: var(--ma-muted);
-  padding: 40px 20px;
-}
-@media (max-width: 950px) {
-  .member-analysis-page .ma-workspace {
-    padding: 20px 16px;
-    gap: 16px;
-  }
-}
-@media (max-height: 680px) {
-  .member-analysis-page .ma-workspace {
-    padding: 14px 16px;
-    gap: 12px;
-  }
-}
 
-.ma-workspace .n-radio-button {
-  border-color: transparent !important;
-  background: transparent;
-  border-radius: 6px !important;
-}
-.ma-workspace .n-radio-button .n-radio-button__state-border {
-  display: none;
-}
-.ma-workspace .n-radio-button:not(.n-radio-button--checked):hover {
-  background: var(--ma-hover);
-}
-.ma-workspace.match-list {
-  gap: 8px;
-}
-
-/* One focus indicator, independent from pointer selection; no animated halo. */
-.member-analysis-page .n-button:not(.n-button--circle):not(.n-button--round),
+/* One focus indicator, independent from pointer selection; no animated halo.
+   Buttons keep Naive's own 3px radius (same as original Akari); overriding it here would also
+   square off circle and round buttons, because Naive sets their radius through the same variable. */
 .member-analysis-page .n-radio-button {
-  --n-border-radius: 6px !important;
-  border-radius: 6px;
+  --n-border-radius: var(--ma-radius-control) !important;
+  border-radius: var(--ma-radius-control);
+}
+/* Every expand arrow is 16 (design-spec §3.4); Naive's collapse arrow is 18 by default and its
+   own rule is four classes deep. */
+.member-analysis-page .n-collapse .n-collapse-item .n-collapse-item__header .n-collapse-item-arrow {
+  font-size: 16px;
 }
 .member-analysis-page .n-button .n-base-wave {
   display: none;
@@ -448,7 +437,7 @@
   min-height: 32px;
   padding: 4px 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--ma-radius-control);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -464,6 +453,12 @@ th[aria-sort='descending'] .ma-table-sort,
 th[aria-sort='ascending'] .ma-table-sort {
   font-weight: 600;
 }
+/* The ↕ ↑ ↓ mark: one style in every table, sorted or not. */
+.ma-table-sort > span[aria-hidden='true'] {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ma-muted);
+}
 @media (max-width: 760px) {
   .ma-view-toolbar > .ma-view-meta {
     margin-left: 0;
@@ -474,23 +469,6 @@ th[aria-sort='ascending'] .ma-table-sort {
 /* Event and early-result comparisons share density, not a new app-wide type scale. */
 .ma-results {
   container: ma-results / inline-size;
-}
-.member-analysis-page .ma-workspace.ma-results {
-  gap: 12px;
-  padding-top: 16px;
-}
-.ma-results > .ma-section-title {
-  margin-top: 4px;
-  padding-top: 12px;
-}
-.ma-result-controls {
-  min-width: 0;
-  max-width: 100%;
-}
-.ma-result-controls .n-radio-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
 }
 .ma-result-table-wrap {
   min-width: 0;
@@ -510,32 +488,22 @@ th[aria-sort='ascending'] .ma-table-sort {
 }
 .ma-result-table th:first-child {
   text-align: left;
-  font-weight: 500;
 }
 .ma-result-table thead {
   border-top: 1px solid var(--ma-grid-strong);
 }
-.ma-result-table thead th {
-  color: var(--ma-muted);
-  font-weight: 500;
-}
 .ma-result-table small {
   color: var(--ma-muted);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 400;
 }
-.ma-result-table tbody tr:hover,
-.ma-result-table .is-selected {
+.ma-result-table tbody tr:hover {
   background: var(--ma-hover);
 }
-.ma-result-selected {
-  color: var(--la-color-text-primary);
-  font-size: 12px;
-  font-weight: 600;
+.ma-result-table tbody tr.is-selected {
+  background: var(--ma-selected);
 }
-.ma-results .metric-help:focus-visible,
-.ma-results .early-group-button:focus-visible,
-.ma-results .n-radio-button:has(input:focus-visible) {
+.ma-results .metric-help:focus-visible {
   outline: 2px solid var(--la-color-text-primary);
   outline-offset: 3px;
 }

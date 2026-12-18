@@ -41,6 +41,10 @@ import {
   type MemberAnalysisPublishedMemberIdentitiesRequest,
   MemberAnalysisPublishedMemberIdentitiesRequestSchema
 } from '@shared/shards/member-analysis/published-member-identities'
+import type {
+  TeamfightDiagnostics,
+  TeamfightOverviewMatch
+} from '@shared/shards/member-analysis/teamfight'
 
 import { useMemberAnalysisStore } from './store'
 
@@ -69,7 +73,22 @@ export class MemberAnalysisRenderer implements IAkariShardInitDispose {
         if (job.status === 'completed') void this.reload()
       }
     )
-    await this.reload()
+    // Window startup waits for every onInit: the page shows its own loading state instead.
+    void this._loadInitialState()
+  }
+
+  private async _loadInitialState() {
+    const reload = this.reload()
+    const generation = this._reloadGeneration
+    await reload
+    const store = useMemberAnalysisStore()
+    if (generation !== this._reloadGeneration || !store.settings?.enabled || store.job) return
+    // The Dev renderer can restart while a previous refresh is still known to main.
+    const latest = await this._call<MemberAnalysisJob>('getJob')
+    if (latest.ok && generation === this._reloadGeneration && !store.job) {
+      store.job = latest.value
+      if (latest.value.status === 'completed') await this.reload()
+    }
   }
 
   async reload() {
@@ -137,9 +156,13 @@ export class MemberAnalysisRenderer implements IAkariShardInitDispose {
 
   async startRefresh() {
     const store = useMemberAnalysisStore()
+    store.error = null
+    const previous = store.job
     const result = await this._call<MemberAnalysisJob>('startRefresh', undefined)
-    if (result.ok) store.job = result.value
-    else store.error = result.error
+    if (result.ok) {
+      // A newer status event can precede the invoke reply.
+      if (store.job === previous) store.job = result.value
+    } else store.error = result.error
     return result
   }
 
@@ -210,6 +233,14 @@ export class MemberAnalysisRenderer implements IAkariShardInitDispose {
     return this._call<MemberAnalysisMatchOverview | null>('getMatchOverview', { gameId })
   }
 
+  getTeamfightDiagnostics(gameId: number) {
+    return this._call<TeamfightDiagnostics>('getTeamfightDiagnostics', { gameId })
+  }
+
+  getTeamfightOverviewMatch(gameId: number) {
+    return this._call<TeamfightOverviewMatch>('getTeamfightOverviewMatch', { gameId })
+  }
+
   startPredictionOpportunity(request: PredictionOpportunityRequest) {
     return this._call<PredictionOpportunityReply>(
       'startPredictionOpportunity',
@@ -236,13 +267,18 @@ export class MemberAnalysisRenderer implements IAkariShardInitDispose {
     store.loading = false
     const membersChanged =
       JSON.stringify(store.settings?.members) !== JSON.stringify(result.value.members)
+    const bindingsInvolved = [...(store.settings?.members ?? []), ...result.value.members].some(
+      (member) => member.alternateAccounts?.length
+    )
     store.settings = result.value
     store.capabilities = store.capabilities
       ? { ...store.capabilities, featureEnabled: result.value.enabled }
       : null
     // Non-identity settings do not invalidate the published analysis. Its
     // scope remains the overview's metadata until a new read succeeds.
-    if (!result.value.enabled || membersChanged) store.overview = null
+    if (!result.value.enabled || (membersChanged && !bindingsInvolved)) store.overview = null
+    else if (membersChanged && store.overview)
+      store.overview = { ...store.overview, accountBindingsOutdated: true }
     store.error = null
     if (result.value.enabled) await this.reload()
     return result

@@ -1,36 +1,22 @@
 <template>
   <div class="scatter-filter-panel">
-    <div class="scatter-filter-heading">
-      <NButton :aria-expanded="expanded" @click="expanded = !expanded">{{
-        uiText('scatterFilters')
-      }}</NButton>
-      <span>{{ uiText('scatterFilterScope') }}</span>
-      <NButton
-        v-if="active"
-        quaternary
-        @click="emit('update:modelValue', defaultScatterFilters())"
-        >{{ uiText('scatterClearFilters') }}</NButton
-      >
-    </div>
-    <div v-if="expanded" class="scatter-filter-fields">
-      <label
+    <div v-if="expanded" :id="fieldsId" class="scatter-filter-fields">
+      <label class="member-field"
         >{{ text('member')
         }}<NSelect
           :value="modelValue.memberId"
           :options="[{ label: uiText('scatterAllMembers'), value: 'all' }, ...members]"
           @update:value="update({ memberId: $event })"
       /></label>
-      <label
+      <label class="champion-field"
         >{{ text('champion')
-        }}<NSelect
+        }}<ChampionSelect
           :value="modelValue.champion"
-          :options="champions"
-          :filter="filterChampion"
+          :options="championOptions"
           clearable
-          filterable
           @update:value="update({ champion: $event })"
       /></label>
-      <label
+      <label class="side-field"
         >{{ text('side')
         }}<NSelect
           :value="modelValue.side"
@@ -41,7 +27,7 @@
           ]"
           @update:value="update({ side: $event })"
       /></label>
-      <label
+      <label class="outcome-field"
         >{{ text('outcome')
         }}<NSelect
           :value="modelValue.outcome"
@@ -116,7 +102,7 @@
           multiple
           @update:value="update({ excludeMemberIds: $event })"
       /></label>
-      <label
+      <label class="completeness-field"
         >{{ text('completeness')
         }}<NSelect
           :value="modelValue.completeness"
@@ -132,22 +118,22 @@
 </template>
 <script setup lang="ts">
 import { useMemberAnalysisChampionMatch } from './useMemberAnalysisChampionMatch'
-import type { SelectOption } from 'naive-ui'
 
-import { computed, ref } from 'vue'
-import { NButton, NInput, NInputNumber, NSelect } from 'naive-ui'
-import { defaultScatterFilters, hasScatterFilters, type ScatterFilters } from './scatter-filters'
+import { computed } from 'vue'
+import { NInput, NInputNumber, NSelect } from 'naive-ui'
+import ChampionSelect from './components/ChampionSelect.vue'
+import { hasScatterFilters, type ScatterFilters } from './scatter-filters'
 import { uiText } from './ui-text'
-const { matchChampion } = useMemberAnalysisChampionMatch()
-const filterChampion = (pattern: string, option: SelectOption) =>
-  matchChampion(pattern, String(option.value ?? ''), String(option.label ?? ''))
+const { championName, championOption } = useMemberAnalysisChampionMatch()
+const championOptions = computed(() => props.champions.map(({ value }) => championOption(value)))
 const props = defineProps<{
   modelValue: ScatterFilters
+  expanded: boolean
+  fieldsId: string
   members: { label: string; value: string }[]
   champions: { label: string; value: string }[]
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: ScatterFilters] }>()
-const expanded = ref(false)
 const active = computed(() => hasScatterFilters(props.modelValue))
 const text = (key: string) =>
   uiText(`versionTrend${key[0].toUpperCase()}${key.slice(1)}` as Parameters<typeof uiText>[0])
@@ -160,7 +146,7 @@ const summary = computed(() => {
   )
   return [
     f.memberId === 'all' ? '' : labels.find((m) => m.value === f.memberId)?.label,
-    f.champion,
+    f.champion && championName(f.champion),
     f.side === 'all' ? '' : text(f.side === 'Blue' ? 'blue' : 'red'),
     f.outcome === 'all' ? '' : text(f.outcome === 'win' ? 'win' : 'loss'),
     f.patchFrom || f.patchTo
@@ -196,22 +182,36 @@ const summary = computed(() => {
   color: var(--ma-muted);
   font-size: 12px;
 }
-.scatter-filter-heading {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
+/* Laid out like the trend page's filters: dropdowns take their kind's shared width
+   (member-analysis-visuals.css); text and number fields keep 148. */
 .scatter-filter-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
   gap: 8px 12px;
 }
 .scatter-filter-fields label {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  width: 148px;
+  max-width: 100%;
   font-size: 14px;
+}
+.scatter-filter-fields .member-field {
+  width: var(--ma-select-member);
+}
+.scatter-filter-fields .champion-field {
+  width: var(--ma-select-champion);
+}
+.scatter-filter-fields .side-field {
+  width: var(--ma-select-side);
+}
+.scatter-filter-fields .outcome-field {
+  width: var(--ma-select-outcome);
+}
+.scatter-filter-fields .completeness-field {
+  width: var(--ma-select-completeness);
 }
 .scatter-filter-summary {
   margin: 0;

@@ -10,6 +10,7 @@ import ts from 'typescript'
 import * as Vue from 'vue'
 import { createRenderer, h, KeepAlive, nextTick, ref, ssrContextKey } from 'vue'
 import { useMemberAnalysisStore } from '@main-window/shards/member-analysis/store'
+import { i18next } from '@renderer-shared/i18n'
 import type {
   MemberAnalysisRankObservationHistoryRequest,
   MemberAnalysisRankObservationHistoryPage,
@@ -25,6 +26,7 @@ const io = vi.hoisted(() => ({
   observers: 0,
   resolvePaints: 0,
   disconnects: 0,
+  streamerMode: null as Vue.Ref<boolean> | null,
   themeVars: null as Vue.Ref<{ fontFamily: string; textColor1: string; cardColor: string }> | null
 }))
 vi.mock('@vicons/material', () => ({ RefreshRound: () => null, CloseRound: () => null }))
@@ -35,7 +37,26 @@ vi.mock('@renderer-shared/shards', () => ({
     cancelCurrentRankRefresh: io.cancel
   })
 }))
+vi.mock('@renderer-shared/composables/useStreamerModeMaskedText', () => ({
+  useStreamerModeMaskedText: () => ({
+    masked: (value: string) => (io.streamerMode?.value ? '●●●●●●' : value)
+  })
+}))
 vi.mock('vue-chartjs', () => ({ Line: (props: Record<string, unknown>) => h('chart', props) }))
+vi.mock('../components/MemberAnalysisSegments.vue', () => ({
+  default: {
+    props: ['modelValue', 'options', 'ariaLabel'],
+    emits: ['update:modelValue'],
+    setup:
+      (props: any, { emit }: any) =>
+      () =>
+        h('control', {
+          ...props,
+          kind: 'Segments',
+          'onUpdate:modelValue': (value: string) => emit('update:modelValue', value)
+        })
+  }
+}))
 vi.mock('naive-ui', () => ({
   useThemeVars: () =>
     (io.themeVars = Vue.ref({
@@ -44,12 +65,22 @@ vi.mock('naive-ui', () => ({
       cardColor: '#202020'
     })),
   ...Object.fromEntries(
-    ['NAlert', 'NButton', 'NEmpty', 'NIcon', 'NSelect', 'NSpin'].map((kind) => [
+    ['NButton', 'NIcon', 'NSelect'].map((kind) => [
       kind,
       (props: any, { slots }: any) =>
         h('control', { ...props, kind }, [slots.default?.(), slots.extra?.()])
     ])
   )
+}))
+// Shared state templates: expose their copy as props and plain text.
+vi.mock('../components/MemberAnalysisAlert.vue', () => ({
+  default: (props: any) => h('control', { ...props, kind: 'StateAlert' }, props.title)
+}))
+vi.mock('../components/MemberAnalysisEmpty.vue', () => ({
+  default: (props: any) => h('control', { ...props, kind: 'StateEmpty' }, props.text)
+}))
+vi.mock('../components/MemberAnalysisLoading.vue', () => ({
+  default: () => h('control', { kind: 'StateLoading' })
 }))
 
 const descriptor = parse(
@@ -98,6 +129,7 @@ function page(
     ok: true,
     value: {
       memberSlot: request.memberSlot,
+      ...(request.accountIndex === undefined ? {} : { accountIndex: request.accountIndex }),
       serverId: 'SYNTHETIC',
       status: 'available',
       identityResolvedAt: '2026-10-13T00:00:00Z',
@@ -116,12 +148,28 @@ const rank = (lp: number): QueueRank => ({
 const settle = async () => {
   for (let i = 0; i < 25; i++) await nextTick()
 }
+// Resolves scriptable marker radii against a laid-out chart whose pixels are
+// (minutes since the first point, rank coordinate / 10).
+function markerRadii(dataset: any): number[] {
+  const origin = dataset.data[0]?.x ?? 0
+  const axis = (getPixelForValue: (value: number) => number) => ({
+    ...{ left: 0, right: 1000, top: 0, bottom: 1000, min: 0, max: 1 },
+    getPixelForValue
+  })
+  const chart = {
+    data: { datasets: [dataset] },
+    scales: { x: axis((value) => (value - origin) / 60_000), y: axis((value) => value / 10) }
+  }
+  return dataset.data.map((_: unknown, dataIndex: number) =>
+    dataset.pointRadius({ chart, datasetIndex: 0, dataIndex })
+  )
+}
 function harness(
   options: {
     enabled?: boolean
     flag?: boolean
     active?: boolean
-    axis?: 'observation' | 'time'
+    alternates?: { gameName: string; tagLine: string }[]
     reader?: (request: Request) => Promise<Reply>
   } = {}
 ) {
@@ -131,6 +179,7 @@ function harness(
   io.cancel.mockReset()
   io.cancel.mockResolvedValue({ ok: true, value: { cancelled: true } })
   io.observers = io.disconnects = io.resolvePaints = 0
+  io.streamerMode = Vue.ref(false)
   vi.stubGlobal('document', { documentElement: { dataset: { theme: 'dark' } } })
   vi.stubGlobal('getComputedStyle', (element?: HostNode) => ({
     color: element?.style.color ? 'rgb(' + ++io.resolvePaints + ',120,160)' : 'rgb(230,230,230)',
@@ -183,7 +232,8 @@ function harness(
     members: Array.from({ length: 5 }, (_, i) => ({
       serverId: 'SYNTHETIC',
       gameName: `SyntheticMember${i}`,
-      tagLine: 'TEST_ONLY'
+      tagLine: 'TEST_ONLY',
+      ...(i === 0 && options.alternates ? { alternateAccounts: options.alternates } : {})
     })),
     historyDepth: 100,
     scanLimitPerMember: 2000,
@@ -205,9 +255,6 @@ function harness(
   const all = () => walk(root)
   const control = (kind: string, predicate: (n: HostNode) => boolean = () => true) =>
     all().find((n) => n.props.kind === kind && predicate(n))!
-  // Existing cases exercise real-time coordinates explicitly; the ordinal default is tested below.
-  if (options.axis !== 'observation')
-    control('NSelect', (n) => n.props['aria-label'] === '横轴方式').props['onUpdate:value']('time')
   return {
     store,
     active,
@@ -222,6 +269,178 @@ function harness(
   }
 }
 
+test('shows independent datasets, then lets a user filter a member and one of its accounts without IO', async () => {
+  const f = harness({
+    alternates: [{ gameName: 'SyntheticAlternate', tagLine: 'TEST_ONLY' }],
+    reader: async (request) =>
+      page(request, [
+        {
+          fetchedAt: '2026-10-13T01:00:00Z',
+          queueRank: rank(request.memberSlot === 1 && request.accountIndex === 1 ? 80 : 20)
+        }
+      ])
+  })
+  try {
+    await settle()
+    expect(
+      io.read.mock.calls.map(([request]) => [request.memberSlot, request.accountIndex])
+    ).toEqual([
+      [1, undefined],
+      [1, 1],
+      [2, undefined],
+      [3, undefined],
+      [4, undefined],
+      [5, undefined]
+    ])
+    const primary = f.chart().props.data.datasets[0]
+    const alternate = f.chart().props.data.datasets[1]
+    expect(primary.label).toBe('SyntheticMember0#TEST_ONLY')
+    expect(alternate.label).toBe('SyntheticAlternate#TEST_ONLY')
+    const legendLabels = () =>
+      f
+        .all()
+        .filter((n) => n.type === 'li')
+        .map((n) => n.children.find((child) => child.type === 'span')?.text)
+    expect(legendLabels().slice(0, 2)).toEqual([
+      '1. SyntheticMember0#TEST_ONLY',
+      '1. SyntheticAlternate#TEST_ONLY'
+    ])
+    expect([primary.data[0].y, alternate.data[0].y]).toEqual([1220, 1280])
+    expect(primary.borderDash).not.toEqual(alternate.borderDash)
+    expect(primary.borderColor).not.toEqual(alternate.borderColor)
+    f.control('NSelect', (n) => n.props['aria-label'] === '全部成员').props['onUpdate:value'](1)
+    await nextTick()
+    expect(f.chart().props.data.datasets).toHaveLength(2)
+    const filter = f.control('NSelect', (n) => n.props['aria-label'] === '筛选账号')
+    expect(filter.props.options.map((option: { value: unknown }) => option.value)).toEqual([
+      'all',
+      0,
+      1
+    ])
+    filter.props['onUpdate:value'](1)
+    await nextTick()
+    expect(
+      f.chart().props.data.datasets.map((dataset: { label: string }) => dataset.label)
+    ).toEqual([alternate.label])
+    expect(io.read).toHaveBeenCalledTimes(6)
+    io.streamerMode!.value = true
+    await nextTick()
+    expect(f.chart().props.data.datasets[0].label).toBe('●●●●●●')
+    expect(legendLabels()).toEqual(['1. ●●●●●●'])
+    expect(f.all().some((item) => item.text.includes('SyntheticAlternate'))).toBe(false)
+  } finally {
+    f.dispose()
+  }
+})
+
+test('reordering or removing an alternate clears a stale account selection and its old facts', async () => {
+  const f = harness({
+    alternates: [
+      { gameName: 'SyntheticFirstAlternate', tagLine: 'TEST_ONLY' },
+      { gameName: 'SyntheticSecondAlternate', tagLine: 'TEST_ONLY' }
+    ],
+    reader: async (request) =>
+      page(
+        request,
+        request.accountIndex === 2
+          ? [{ fetchedAt: '2026-10-13T01:00:00Z', queueRank: rank(50) }]
+          : []
+      )
+  })
+  try {
+    await settle()
+    f.control('NSelect', (n) => n.props['aria-label'] === '全部成员').props['onUpdate:value'](1)
+    await nextTick()
+    f.control('NSelect', (n) => n.props['aria-label'] === '筛选账号').props['onUpdate:value'](2)
+    await nextTick()
+    expect(f.chart().props.data.datasets).toHaveLength(1)
+    f.store.settings!.members[0].alternateAccounts = [
+      { gameName: 'SyntheticSecondAlternate', tagLine: 'TEST_ONLY' }
+    ]
+    await settle()
+    expect(f.control('NSelect', (n) => n.props['aria-label'] === '全部成员').props.value).toBe(
+      'all'
+    )
+    expect(f.chart()).toBeUndefined()
+    expect(f.control('StateEmpty').props.text).toBe('尚无段位与胜点记录')
+  } finally {
+    f.dispose()
+  }
+})
+
+test('differentiates a failed alternate refresh from the primary account and masks the status live', async () => {
+  const f = harness({ alternates: [{ gameName: 'SyntheticAlternate', tagLine: 'TEST_ONLY' }] })
+  try {
+    f.store.loading = false
+    await settle()
+    io.refresh.mockResolvedValue({
+      ok: true,
+      value: {
+        status: 'completed',
+        members: [
+          { memberSlot: 1, status: 'updated' },
+          { memberSlot: 1, accountIndex: 1, status: 'failed' }
+        ]
+      }
+    })
+    await f.control('NButton', (n) => n.props['aria-label'] === '更新当前段位').props.onClick()
+    await settle()
+    const status = () => f.all().find((item) => item.props.role === 'status')!.text
+    expect(status()).toBe('未更新：1. SyntheticAlternate#TEST_ONLY（备用账号 1）')
+    expect(io.read.mock.calls.slice(6).some(([request]) => request.accountIndex === 1)).toBe(true)
+    io.streamerMode!.value = true
+    await nextTick()
+    expect(status()).toContain('未更新：1. ●●●●●●（备用账号 1）')
+    const readCalls = io.read.mock.calls.length
+    await i18next.changeLanguage('en')
+    await nextTick()
+    expect(status()).toBe('Not updated: 1. ●●●●●● (alternate 1)')
+    const rankedQueues = f.control('Segments', (n) => n.props.ariaLabel === 'Ranked-related modes')
+    expect(rankedQueues.props.options.map(({ label }: { label: string }) => label)).toEqual([
+      'Ranked flex',
+      'Ranked solo/duo'
+    ])
+    expect(rankedQueues.props.modelValue).toBe('flex')
+    expect(io.read).toHaveBeenCalledTimes(readCalls)
+  } finally {
+    await i18next.changeLanguage('zh-CN')
+    f.dispose()
+  }
+})
+
+test('rejects an older page for the wrong account while keeping the alternate history', async () => {
+  const cursor = 'abcdefghijklmnopqrstuvwxyz012345'
+  const f = harness({
+    alternates: [{ gameName: 'SyntheticAlternate', tagLine: 'TEST_ONLY' }],
+    reader: async (request) => {
+      const alternate = request.accountIndex === 1
+      const reply = page(
+        request,
+        alternate
+          ? [{ fetchedAt: '2026-10-13T01:00:00Z', queueRank: rank(request.cursor ? 20 : 80) }]
+          : []
+      )
+      if (reply.ok && alternate) {
+        if (request.cursor) delete reply.value.accountIndex
+        else reply.value.pagination.nextCursor = cursor
+      }
+      return reply
+    }
+  })
+  try {
+    await settle()
+    expect(io.read).toHaveBeenCalledWith(
+      expect.objectContaining({ memberSlot: 1, accountIndex: 1, cursor })
+    )
+    expect(f.chart().props.data.datasets[1].data).toEqual([
+      { x: Date.parse('2026-10-13T01:00:00Z'), y: 1280 }
+    ])
+    expect(f.control('StateAlert').props.title).toBe('无法读取记录')
+  } finally {
+    f.dispose()
+  }
+})
+
 test('reads its own empty history without an analysis overview and without polling', async () => {
   const f = harness()
   try {
@@ -235,7 +454,7 @@ test('reads its own empty history without an analysis overview and without polli
         request.cursor
       ])
     ).toEqual([1, 2, 3, 4, 5].map((slot) => [slot, 'flex', 100, null]))
-    expect(f.control('NEmpty').props.description).toBe('尚无段位与胜点记录')
+    expect(f.control('StateEmpty').props.text).toBe('尚无段位与胜点记录')
     await settle()
     expect(io.read).toHaveBeenCalledTimes(5)
     expect(f.chart()).toBeUndefined()
@@ -282,7 +501,6 @@ test('current-rank button uses only the dedicated action, prevents double clicks
     expect(f.chart().props.data.datasets[0].data.map((point: { y: number }) => point.y)).toEqual([
       1200, 1210
     ])
-    expect(f.all().some((n) => n.text.includes('已查询 4/5 位成员当前段位'))).toBe(true)
     expect(f.all().some((n) => n.text.includes('未更新：5. SyntheticMember4#TEST_ONLY'))).toBe(true)
     expect(button().props.disabled).toBe(true)
   } finally {
@@ -301,7 +519,16 @@ test('account scope changes do not merge a previous account history into newly c
   try {
     f.store.loading = false
     await settle()
-    io.refresh.mockResolvedValue({ ok: true, value: { status: 'completed', members: [] } })
+    io.refresh.mockResolvedValue({
+      ok: true,
+      value: {
+        status: 'completed',
+        members: Array.from({ length: 5 }, (_, i) => ({
+          memberSlot: i + 1,
+          status: 'updated'
+        }))
+      }
+    })
     io.read.mockImplementation(async (request: Request) => {
       const reply = page(request, [{ fetchedAt: '2026-10-15T01:00:00Z', queueRank: rank(30) }])
       if (reply.ok) reply.value.identityKey = 'b'.repeat(64)
@@ -312,6 +539,7 @@ test('account scope changes do not merge a previous account history into newly c
     expect(f.chart().props.data.datasets[0].data.map((point: { y: number }) => point.y)).toEqual([
       1230
     ])
+    expect(f.all().find((item) => item.props.role === 'status')).toBeUndefined()
   } finally {
     f.dispose()
   }
@@ -366,7 +594,8 @@ test('explicit cancellation retains the old curve and re-reads any already commi
     await settle()
     expect(io.read).toHaveBeenCalledTimes(10)
     expect(f.chart().props.data.datasets[0].data[0].y).toBe(1200)
-    expect(f.all().some((n) => n.text.includes('更新已取消，已取得的记录仍保留'))).toBe(true)
+    expect(f.all().some((n) => n.text.includes('更新已取消'))).toBe(true)
+    expect(f.all().some((n) => n.text.includes('仍保留'))).toBe(false)
   } finally {
     f.dispose()
   }
@@ -386,7 +615,7 @@ test('source failure never clears old observations or starts a complete analysis
     expect(io.read).toHaveBeenCalledTimes(5)
     expect(f.chart().props.data.datasets[0].data[0].y).toBe(1200)
     expect(io.cancel).toHaveBeenCalledTimes(1)
-    expect(f.all().some((n) => n.text.includes('暂未完成更新'))).toBe(true)
+    expect(f.all().some((n) => n.text.includes('更新失败'))).toBe(true)
   } finally {
     f.dispose()
   }
@@ -470,7 +699,7 @@ test('narrows the selected member scale while retaining identity and restoring t
       min: f.chart().props.options.scales.y.min,
       max: f.chart().props.options.scales.y.max
     }).toEqual(scale)
-    f.control('NSelect', (n) => n.props['aria-label'] === '排位相关模式').props['onUpdate:value'](
+    f.control('Segments', (n) => n.props.ariaLabel === '排位相关模式').props['onUpdate:modelValue'](
       'solo'
     )
     await settle()
@@ -496,50 +725,96 @@ test('distinguishes unresolved identity from no observations and transport failu
   })
   try {
     await settle()
-    expect(f.control('NEmpty').props.description).toBe('成员身份尚未解析')
+    expect(f.control('StateEmpty').props.text).toBe('尚未读取到段位')
     io.read.mockResolvedValue({
       ok: false,
       error: { code: 'INTERNAL_ERROR', message: 'Synthetic', retryable: true }
     })
-    f.control('NSelect', (n) => n.props['aria-label'] === '排位相关模式').props['onUpdate:value'](
+    f.control('Segments', (n) => n.props.ariaLabel === '排位相关模式').props['onUpdate:modelValue'](
       'solo'
     )
     await settle()
-    expect(f.control('NAlert').props.title).toBe('记录读取失败，请重试。')
+    expect(f.control('StateAlert').props.title).toBe('无法读取记录')
     expect(io.read).toHaveBeenCalledTimes(10)
   } finally {
     f.dispose()
   }
 })
 
-test('only loads older cursor pages on explicit request and retains anomalous facts as plot gaps', async () => {
-  const cursor = 'abcdefghijklmnopqrstuvwxyz012345'
+test('follows every cursor page without a manual request and retains anomalous facts as plot gaps', async () => {
+  const cursors = ['abcdefghijklmnopqrstuvwxyz012345', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ012345']
   const f = harness({
     reader: async (request) => {
+      const depth = request.cursor ? cursors.indexOf(request.cursor) + 1 : 0
       const reply = page(request, [
         {
-          fetchedAt: request.cursor ? '2026-10-12T01:00:00Z' : '2026-10-13T01:00:00Z',
-          queueRank: rank(request.cursor ? 120 : 20)
+          fetchedAt: `2026-10-${13 - depth}T01:00:00Z`,
+          queueRank: rank(depth === 2 ? 120 : 20)
         }
       ])
-      if (reply.ok) reply.value.pagination.nextCursor = request.cursor ? null : cursor
+      if (reply.ok) reply.value.pagination.nextCursor = cursors[depth] ?? null
       return reply
     }
   })
   try {
     await settle()
-    expect(io.read).toHaveBeenCalledTimes(5)
-    f.control('NButton', (n) =>
+    expect(io.read).toHaveBeenCalledTimes(15)
+    for (const slot of [1, 2, 3, 4, 5])
+      expect(
+        io.read.mock.calls
+          .filter(([request]) => request.memberSlot === slot)
+          .map(([request]) => request.cursor)
+      ).toEqual([null, ...cursors])
+    expect(f.all().some((n) => n.children.some((c) => c.text.includes('加载更早记录')))).toBe(false)
+    expect(f.all().filter((n) => n.props.kind === 'NSelect')).toHaveLength(1)
+    expect(f.chart().props.data.datasets[0].data).toEqual([
+      { x: Date.parse('2026-10-11T01:00:00Z'), y: Number.NaN },
+      { x: Date.parse('2026-10-12T01:00:00Z'), y: 1220 },
+      { x: Date.parse('2026-10-13T01:00:00Z'), y: 1220 }
+    ])
+    // No record count in the toolbar (the chart already shows the points).
+    expect(f.all().some((n) => n.text.includes('条记录'))).toBe(false)
+  } finally {
+    f.dispose()
+  }
+})
+
+test('a runaway cursor stops at the page cap and leaves an explicit resume', async () => {
+  let served = 0
+  const f = harness({
+    reader: async (request) => {
+      const reply = page(
+        request,
+        request.memberSlot === 1
+          ? [
+              {
+                fetchedAt: new Date(Date.UTC(2026, 9, 13) - ++served * 60_000).toISOString(),
+                queueRank: rank(20)
+              }
+            ]
+          : []
+      )
+      if (reply.ok && request.memberSlot === 1)
+        reply.value.pagination.nextCursor = 'abcdefghijklmnopqrstuvwxyz012345'
+      return reply
+    }
+  })
+  try {
+    for (let i = 0; i < 5; i++) await settle()
+    const memberReads = () => io.read.mock.calls.filter(([request]) => request.memberSlot === 1)
+    expect(memberReads()).toHaveLength(50)
+    expect(io.read).toHaveBeenCalledTimes(54)
+    const resume = f.control('NButton', (n) =>
       n.children.some((c) => c.text.includes('加载更早记录'))
-    ).props.onClick()
-    await settle()
-    expect(io.read).toHaveBeenCalledTimes(10)
-    expect(io.read.mock.calls.slice(5).every(([request]) => request.cursor === cursor)).toBe(true)
-    expect(f.all().filter((n) => n.props.kind === 'NSelect')).toHaveLength(3)
-    expect(f.chart().props.data.datasets[0].data[0]).toEqual({
-      x: Date.parse('2026-10-12T01:00:00Z'),
-      y: Number.NaN
-    })
+    )
+    await resume.props.onClick()
+    for (let i = 0; i < 5; i++) await settle()
+    expect(memberReads()).toHaveLength(100)
+    expect(memberReads()[50][0].cursor).toBe('abcdefghijklmnopqrstuvwxyz012345')
+    expect(
+      f.chart().props.data.datasets.flatMap((d: { data: unknown[] }) => d.data).length
+    ).toBeGreaterThan(0)
+    expect(f.all().some((n) => n.text.includes('条记录'))).toBe(false)
   } finally {
     f.dispose()
   }
@@ -568,15 +843,12 @@ test('a failed older page retains that member facts while other members append, 
   })
   try {
     await settle()
-    f.control('NButton', (n) =>
-      n.children.some((c) => c.text.includes('加载更早记录'))
-    ).props.onClick()
-    await settle()
     expect(io.read).toHaveBeenCalledTimes(10)
     expect(
       f.chart().props.data.datasets.map((dataset: { data: unknown[] }) => dataset.data.length)
     ).toEqual([2, 1, 2, 2, 2])
-    expect(f.control('NAlert')).toBeTruthy()
+    expect(f.control('StateAlert')).toBeTruthy()
+    expect(f.all().some((n) => n.children.some((c) => c.text.includes('加载更早记录')))).toBe(false)
     await settle()
     expect(io.read).toHaveBeenCalledTimes(10)
   } finally {
@@ -602,11 +874,8 @@ test('suspends chart and IO while another tab is active, retaining older pages w
   })
   try {
     await settle()
-    f.control('NButton', (n) =>
-      n.children.some((c) => c.text.includes('加载更早记录'))
-    ).props.onClick()
-    await settle()
-    expect(f.all().filter((n) => n.props.kind === 'NSelect')).toHaveLength(3)
+    expect(io.read).toHaveBeenCalledTimes(10)
+    expect(f.all().filter((n) => n.props.kind === 'NSelect')).toHaveLength(1)
     f.active.value = false
     await settle()
     expect(f.chart()).toBeUndefined()
@@ -620,18 +889,79 @@ test('suspends chart and IO while another tab is active, retaining older pages w
         .chart()
         .props.data.datasets.every((dataset: { data: unknown[] }) => dataset.data.length === 2)
     ).toBe(true)
-    f.control('NSelect', (n) => n.props['aria-label'] === '排位相关模式').props['onUpdate:value'](
+    f.control('Segments', (n) => n.props.ariaLabel === '排位相关模式').props['onUpdate:modelValue'](
       'solo'
     )
     await settle()
-    expect(io.read).toHaveBeenCalledTimes(15)
-    expect(f.chart().props.data.datasets[0].data).toHaveLength(1)
+    expect(io.read).toHaveBeenCalledTimes(20)
+    expect(f.chart().props.data.datasets[0].data).toHaveLength(2)
   } finally {
     f.dispose()
   }
 })
 
-test('legend exposes each plotted line pattern and marker shape without relying only on color', async () => {
+test('repeated ranks collapse to run endpoints and dense sessions keep only spaced markers', async () => {
+  const at = (minutes: number) => new Date(Date.UTC(2026, 9, 13, 1) + minutes * 60_000)
+  const f = harness({
+    reader: async (request) =>
+      page(
+        request,
+        request.memberSlot === 1
+          ? [
+              ...[0, 60, 120, 180].map((m) => ({
+                fetchedAt: at(m).toISOString(),
+                queueRank: rank(20)
+              })),
+              { fetchedAt: at(181).toISOString(), queueRank: rank(40) },
+              { fetchedAt: at(182).toISOString(), queueRank: rank(22) },
+              { fetchedAt: at(183).toISOString(), queueRank: rank(41) },
+              { fetchedAt: at(400).toISOString(), queueRank: rank(60) }
+            ]
+          : []
+      )
+  })
+  try {
+    await settle()
+    const all = f.chart().props
+    expect(all.data.datasets[0].data.map((point: { y: number }) => point.y)).toEqual([
+      1220, 1220, 1240, 1222, 1241, 1260
+    ])
+    expect(f.all().some((n) => n.text.includes('条记录'))).toBe(false)
+    expect(all.options.plugins.tooltip.callbacks.title([{ datasetIndex: 0, dataIndex: 1 }])).toBe(
+      at(180).toLocaleString('zh-CN')
+    )
+    // All members: only the latest point keeps its identity marker; hover reaches the rest.
+    expect(markerRadii(all.data.datasets[0])).toEqual([0, 0, 0, 0, 0, 3])
+    expect(all.options.interaction).toEqual({ mode: 'nearest', intersect: false })
+    f.control('NSelect', (n) => n.props['aria-label'] === '全部成员').props['onUpdate:value'](1)
+    await settle()
+    expect(markerRadii(f.chart().props.data.datasets[0])).toEqual([4, 0, 0, 0, 4, 4])
+  } finally {
+    f.dispose()
+  }
+})
+
+test('a point that no line segment reaches keeps its marker among missing observations', async () => {
+  const f = harness({
+    reader: async (request) =>
+      page(request, [
+        { fetchedAt: '2026-10-13T01:00:00Z', queueRank: rank(10) },
+        { fetchedAt: '2026-10-13T02:00:00Z', queueRank: { status: 'missing', rank: null } },
+        { fetchedAt: '2026-10-13T03:00:00Z', queueRank: rank(30) },
+        { fetchedAt: '2026-10-13T04:00:00Z', queueRank: { status: 'unranked', rank: null } },
+        { fetchedAt: '2026-10-13T05:00:00Z', queueRank: rank(50) },
+        { fetchedAt: '2026-10-13T06:00:00Z', queueRank: rank(60) }
+      ])
+  })
+  try {
+    await settle()
+    expect(markerRadii(f.chart().props.data.datasets[0])).toEqual([3, 0, 3, 0, 0, 3])
+  } finally {
+    f.dispose()
+  }
+})
+
+test('legend shows each plotted line pattern, and every line ends in the same plain dot', async () => {
   const f = harness({
     reader: async (request) =>
       page(request, [{ fetchedAt: '2026-10-13T01:00:00Z', queueRank: rank(20) }])
@@ -640,22 +970,59 @@ test('legend exposes each plotted line pattern and marker shape without relying 
     await settle()
     const lines = f.all().filter((n) => n.type === 'line')
     const datasets = f.chart().props.data.datasets
+    // Members stay distinguishable without color: each legend line repeats its plotted pattern.
     expect(lines.map((n) => n.props['stroke-dasharray'])).toEqual(
       datasets.map((dataset: { borderDash: number[] }) => dataset.borderDash.join(' '))
     )
-    expect(datasets.map((dataset: { pointStyle: string }) => dataset.pointStyle)).toEqual([
-      'circle',
-      'rect',
-      'triangle',
-      'rectRot',
-      'star'
+    expect(new Set(lines.map((n) => n.props['stroke-dasharray'])).size).toBe(5)
+    // Markers are thinned on the chart, so neither the legend nor the lines vary by marker shape.
+    expect(f.all().filter((n) => ['circle', 'path'].includes(n.type))).toHaveLength(0)
+    for (const dataset of datasets)
+      expect(dataset).toMatchObject({
+        pointStyle: 'circle',
+        pointBorderWidth: 0,
+        pointBackgroundColor: dataset.borderColor
+      })
+  } finally {
+    f.dispose()
+  }
+})
+
+test('the plot keeps room beside its first and latest points without changing the time axis', async () => {
+  const from = Date.parse('2026-10-13T01:00:00Z')
+  const to = Date.parse('2026-10-13T05:00:00Z')
+  const f = harness({
+    reader: async (request) =>
+      page(request, [
+        { fetchedAt: '2026-10-13T01:00:00Z', queueRank: rank(10) },
+        { fetchedAt: '2026-10-13T05:00:00Z', queueRank: rank(40) }
+      ])
+  })
+  try {
+    await settle()
+    const { options, plugins } = f.chart().props
+    // The time range is still exactly the observed range; lines are clipped to the whole plot.
+    expect(options.scales.x).toMatchObject({ min: from, max: to, clip: false })
+    // Real Chart.js mapping of a laid-out 400 px plot, before and after the chart's layout hooks.
+    const x = Object.assign(Object.create(LinearScale.prototype), {
+      left: 100,
+      right: 500,
+      width: 400,
+      min: from,
+      max: to,
+      ticks: [{ value: from }, { value: to }],
+      options: { axis: 'x', position: 'bottom', reverse: false, offset: false }
+    })
+    x.configure()
+    expect([x.getPixelForValue(from), x.getPixelForValue(to)]).toEqual([100, 500])
+    const chartArea = { left: 100, right: 500, top: 0, bottom: 300 }
+    for (const plugin of plugins) plugin.afterLayout?.({ chartArea, scales: { x } })
+    // First and latest points sit 16 px inside the plot; their ticks and labels move with them.
+    expect([x.getPixelForValue(from), x.getPixelForValue(to)]).toEqual([116, 484])
+    expect(x.ticks.map((tick: { value: number }) => x.getPixelForValue(tick.value))).toEqual([
+      116, 484
     ])
-    expect(f.all().filter((n) => n.type === 'circle')).toHaveLength(1)
-    const paths = f
-      .all()
-      .filter((n) => n.type === 'path')
-      .map((n) => n.props.d)
-    expect(new Set(paths).size).toBe(4)
+    expect(chartArea).toEqual({ left: 100, right: 500, top: 0, bottom: 300 })
   } finally {
     f.dispose()
   }
@@ -669,8 +1036,8 @@ test('reading order is filters then member legend then chart, without a duplicat
   try {
     await settle()
     const nodes = f.all()
-    const filters = nodes.filter((n) => n.props.kind === 'NSelect')
-    expect(filters).toHaveLength(3)
+    const filters = nodes.filter((n) => ['Segments', 'NSelect'].includes(n.props.kind))
+    expect(filters.map((n) => n.props.kind)).toEqual(['Segments', 'NSelect'])
     expect(nodes.indexOf(filters.at(-1)!)).toBeLessThan(nodes.findIndex((n) => n.type === 'li'))
     expect(nodes.indexOf(nodes.filter((n) => n.type === 'li').at(-1)!)).toBeLessThan(
       nodes.indexOf(f.chart())
@@ -783,7 +1150,7 @@ test('a single member with no drawable observations has no fabricated zero chart
     f.control('NSelect', (n) => n.props['aria-label'] === '全部成员').props['onUpdate:value'](1)
     await settle()
     expect(f.chart()).toBeUndefined()
-    expect(f.all().some((n) => n.text.includes('该观测暂不能绘图'))).toBe(true)
+    expect(f.all().some((n) => n.text.includes('尚无段位与胜点记录'))).toBe(true)
   } finally {
     f.dispose()
   }
@@ -920,7 +1287,6 @@ test('time axis preserves all real observations without requiring patch metadata
   })
   try {
     await settle()
-    expect(f.all().filter((n) => n.props.kind === 'NSelect')).toHaveLength(3)
     expect(f.chart().props.options.scales.x.type).toBe('linear')
     expect(f.chart().props.data.labels).toBeUndefined()
     expect(f.chart().props.data.datasets[0].data).toEqual([
@@ -989,14 +1355,15 @@ test('chart typography uses the app UI family with distinct axis and tooltip hie
       size: 12,
       weight: 400
     })
-    expect(o.scales.y.ticks.font).toMatchObject({ size: 13, weight: 500 })
-    expect(o.scales.y.title.font).toMatchObject({ size: 13, weight: 600 })
-    expect(o.plugins.tooltip.titleFont).toMatchObject({ size: 13, weight: 600 })
+    // Axis text and the tooltip's time are secondary (12); the tooltip's values are body text (14).
+    expect(o.scales.y.ticks.font).toMatchObject({ size: 12, weight: 400 })
+    expect(o.scales.y.title.font).toMatchObject({ size: 12, weight: 400 })
+    expect(o.plugins.tooltip.titleFont).toMatchObject({ size: 12, weight: 400 })
     expect(o.plugins.tooltip.bodyFont).toMatchObject({ size: 14, weight: 400 })
     expect(o.scales.x.title.display).toBe(false)
     expect(o.scales.y.title.display).toBe(false)
     const xTitle = Object.assign(
-      f.all().find((n) => n.type === 'span' && n.text === '采集时间')!,
+      f.all().find((n) => n.type === 'span' && n.text === '时间')!,
       { style: { left: '', width: '' } }
     )
     const yTitle = Object.assign(
@@ -1008,16 +1375,18 @@ test('chart typography uses the app UI family with distinct axis and tooltip hie
     })
     expect(xTitle.style).toEqual({ left: '100px', width: '400px' })
     expect(yTitle.style.top).toBe('155px')
-    expect(f.chart().props.data.datasets[0]).toMatchObject({
-      borderWidth: 2.5,
+    // Lines 2; points are filled dots in the line color, radius 3 (selected and hovered 4).
+    const plotted = f.chart().props.data.datasets[0]
+    expect(markerRadii(plotted)).toEqual([3])
+    expect(plotted).toMatchObject({
+      borderWidth: 2,
       borderCapStyle: 'round',
       borderJoinStyle: 'round',
-      pointRadius: 3,
-      pointBorderWidth: 1.75,
-      pointBackgroundColor: '#202020',
-      pointHoverRadius: 5,
-      pointHoverBorderWidth: 2.5,
-      pointHoverBorderColor: '#202020',
+      pointStyle: 'circle',
+      pointBorderWidth: 0,
+      pointBackgroundColor: plotted.borderColor,
+      pointHoverRadius: 4,
+      pointHoverBackgroundColor: plotted.borderColor,
       pointHitRadius: 5,
       tension: 0,
       spanGaps: false
@@ -1025,30 +1394,22 @@ test('chart typography uses the app UI family with distinct axis and tooltip hie
     f.control('NSelect', (n) => n.props['aria-label'] === '全部成员').props['onUpdate:value'](1)
     await settle()
     const selected = f.chart().props.data.datasets[0]
+    expect(markerRadii(selected)).toEqual([4])
     expect(selected).toMatchObject({
-      pointRadius: 3.75,
-      pointBorderWidth: 2,
-      pointBorderColor: '#202020',
+      borderWidth: 2,
+      pointBorderWidth: 0,
       pointBackgroundColor: selected.borderColor,
-      pointHoverRadius: 5,
-      pointHoverBorderColor: '#202020',
+      pointHoverRadius: 4,
       spanGaps: false,
       tension: 0
     })
     f.control('NSelect', (n) => n.props['aria-label'] === '全部成员').props['onUpdate:value']('all')
     await settle()
-    expect(f.chart().props.data.datasets[0]).toMatchObject({
-      pointRadius: 3,
-      pointBorderWidth: 1.75,
-      pointBackgroundColor: '#202020'
-    })
-    expect(o.scales.y.ticks.color).toBe('#eeeeee')
-    expect(o.scales.x.title.color).toBe('#eeeeee')
-    io.themeVars!.value.textColor1 = '#222222'
-    await settle()
-    expect(f.chart().props.options.scales.y.ticks.color).toBe('#222222')
-    expect(f.chart().props.options.scales.y.title.color).toBe('#222222')
-    expect(f.chart().props.options.scales.x.title.color).toBe('#222222')
+    expect(markerRadii(f.chart().props.data.datasets[0])).toEqual([3])
+    // Axis ticks and titles are secondary text: both axes use the theme's resolved muted paint.
+    expect(o.scales.y.ticks.color).toBe('rgb(120,120,120)')
+    expect(o.scales.y.title.color).toBe(o.scales.x.ticks.color)
+    expect(o.scales.x.title.color).toBe(o.scales.x.ticks.color)
   } finally {
     f.dispose()
   }
@@ -1178,32 +1539,47 @@ test('chart budgets ancestor padding, wrapped content and scroll offsets without
   }
 })
 
-test('defaults to equally spaced real records, retains missing ranks, and switches to actual time without IO', async () => {
+test('uses only elapsed time across members and retains missing ranks', async () => {
+  const from = '2026-11-01T01:00:00Z'
+  const before = '2026-12-01T19:18:09Z'
+  const after = '2026-12-01T19:18:15Z'
   const f = harness({
-    axis: 'observation',
     reader: async (request) =>
-      page(request, [
-        { fetchedAt: '2026-01-01T01:00:00Z', queueRank: rank(10) },
-        { fetchedAt: '2026-10-01T01:00:00Z', queueRank: rank(120) },
-        { fetchedAt: '2026-10-02T01:00:00Z', queueRank: rank(40) }
-      ])
+      page(
+        request,
+        request.memberSlot === 1
+          ? [
+              { fetchedAt: from, queueRank: rank(10) },
+              { fetchedAt: '2026-11-15T01:00:00Z', queueRank: rank(120) },
+              { fetchedAt: before, queueRank: rank(40) }
+            ]
+          : [{ fetchedAt: after, queueRank: rank(20) }]
+      )
   })
   try {
     await settle()
-    const axis = f.control('NSelect', (n) => n.props['aria-label'] === '横轴方式')
-    expect(axis.props.value).toBe('observation')
-    expect(f.chart().props.data.datasets[0].data).toEqual([
-      { x: 0, y: 1210 },
-      { x: 1, y: NaN },
-      { x: 2, y: 1240 }
+    const { data, options } = f.chart().props
+    expect(
+      f
+        .all()
+        .filter((n) => ['Segments', 'NSelect'].includes(n.props.kind))
+        .map((n) => n.props.ariaLabel ?? n.props['aria-label'])
+    ).toEqual(['排位相关模式', '全部成员'])
+    expect(options.scales.x).toMatchObject({
+      type: 'linear',
+      min: Date.parse(from),
+      max: Date.parse(after)
+    })
+    expect(data.datasets[0].data).toEqual([
+      { x: Date.parse(from), y: 1210 },
+      { x: Date.parse('2026-11-15T01:00:00Z'), y: NaN },
+      { x: Date.parse(before), y: 1240 }
     ])
+    expect(data.datasets[1].data[0].x - data.datasets[0].data[2].x).toBe(6000)
     expect(f.chart().props.data.datasets[0].spanGaps).toBe(false)
     expect(
       f.chart().props.options.plugins.tooltip.callbacks.title([{ datasetIndex: 0, dataIndex: 2 }])
-    ).toBe(new Date('2026-10-02T01:00:00Z').toLocaleString())
-    axis.props['onUpdate:value']('time')
-    await nextTick()
-    expect(f.chart().props.data.datasets[0].data[2].x).toBe(Date.parse('2026-10-02T01:00:00Z'))
+    ).toBe(new Date(before).toLocaleString('zh-CN'))
     expect(io.read).toHaveBeenCalledTimes(5)
   } finally {
     f.dispose()

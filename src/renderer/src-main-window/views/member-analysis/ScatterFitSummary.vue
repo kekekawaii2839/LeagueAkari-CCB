@@ -7,10 +7,10 @@
         }}
       </caption>
       <colgroup>
-        <col :style="{ width: group.binary ? '44%' : '36%' }" />
-        <col :style="{ width: group.binary ? '24%' : '20%' }" />
-        <col :style="{ width: group.binary ? '32%' : '22%' }" />
-        <col v-if="!group.binary" style="width: 22%" />
+        <col :style="{ width: group.binary ? '40%' : '24%' }" />
+        <col :style="{ width: group.binary ? '24%' : '16%' }" />
+        <col :style="{ width: group.binary ? '36%' : '30%' }" />
+        <col v-if="!group.binary" style="width: 30%" />
       </colgroup>
       <thead>
         <tr>
@@ -18,9 +18,7 @@
           <th scope="col">{{ uiText('statFitSample') }}</th>
           <th scope="col">
             <span class="fit-metric-heading">
-              <abbr :title="uiText(group.binary ? 'statMcFadden' : 'statPearson')">{{
-                group.binary ? 'McF.' : 'r'
-              }}</abbr>
+              <span>{{ uiText(group.binary ? 'statMcFadden' : 'statPearson') }}</span>
               <MetricHelp
                 :label="uiText(group.binary ? 'statMcFadden' : 'statPearson')"
                 :definition="uiText(group.binary ? 'statMcFaddenHelp' : 'statPearsonHelp')"
@@ -30,7 +28,7 @@
           </th>
           <th v-if="!group.binary" scope="col">
             <span class="fit-metric-heading">
-              <abbr :title="uiText('statRSquared')">R²</abbr>
+              <span>{{ uiText('statRSquared') }}</span>
               <MetricHelp
                 :label="uiText('statRSquared')"
                 :definition="uiText('statRSquaredHelp')"
@@ -41,47 +39,44 @@
         </tr>
       </thead>
       <tbody>
-        <template v-for="model in group.models" :key="model.player">
+        <template v-for="model in group.models" :key="model.player ?? 'aggregate'">
           <tr class="fit-member-row">
             <th scope="row">
               <span class="fit-identity">
                 <span class="fit-swatch" :style="{ background: model.color }" aria-hidden="true" />
                 <span
                   class="fit-member-name"
-                  :title="model.player"
-                  :aria-label="model.player"
+                  :class="{ 'is-player': model.player }"
+                  :title="playerLabel(model)"
+                  :aria-label="playerLabel(model)"
                   tabindex="0"
                 >
                   <span class="fit-name-parts" aria-hidden="true">
-                    <span class="fit-name-main">{{ identity(model.player).name }}</span>
-                    <span v-if="identity(model.player).tag" class="fit-name-tag">{{
-                      identity(model.player).tag
+                    <span class="fit-name-main">{{ identity(playerLabel(model)).name }}</span>
+                    <span v-if="identity(playerLabel(model)).tag" class="fit-name-tag">{{
+                      identity(playerLabel(model)).tag
                     }}</span>
                   </span>
-                  <span class="fit-full-name" aria-hidden="true">{{ model.player }}</span>
+                  <span class="fit-full-name" aria-hidden="true">{{ playerLabel(model) }}</span>
                 </span>
               </span>
             </th>
-            <td :title="coverage(model)" :aria-label="coverage(model)">
+            <td>
               {{ uiText('statScatterObservationCount', { count: model.n }) }}
             </td>
             <td v-if="group.binary">
               {{
                 model.logistic?.status === 'available'
-                  ? model.logistic.pseudoRSquared.toFixed(3)
+                  ? formatDecimal(model.logistic.pseudoRSquared, 3)
                   : '—'
               }}
             </td>
             <template v-else>
               <td>
-                {{ model.linear?.r === null || !model.linear ? '—' : model.linear.r.toFixed(3) }}
+                {{ formatDecimal(model.linear?.r, 3) }}
               </td>
               <td>
-                {{
-                  model.linear?.rSquared === null || !model.linear
-                    ? '—'
-                    : model.linear.rSquared.toFixed(3)
-                }}
+                {{ formatDecimal(model.linear?.rSquared, 3) }}
               </td>
             </template>
           </tr>
@@ -92,7 +87,7 @@
                   <span>{{ note.label }}</span>
                   <MetricHelp
                     v-if="note.detail"
-                    :label="`${model.player} · ${note.label}`"
+                    :label="`${playerLabel(model)} · ${note.label}`"
                     :definition="note.detail"
                     icon-only
                   />
@@ -109,6 +104,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import MetricHelp from './MetricHelp.vue'
+import { formatDecimal } from './metric-defs'
 import type { regressScatterGroups } from './scatter-analysis'
 import { uiText } from './ui-text'
 
@@ -125,7 +121,7 @@ const groups = computed(() =>
     {
       key: 'logistic',
       binary: true,
-      labelKey: 'statLogisticFit' as const,
+      labelKey: props.winOutcome ? ('statLogisticFit' as const) : ('statEventFit' as const),
       models: props.models.filter((model) => model.logistic)
     }
   ].filter((group) => group.models.length)
@@ -138,15 +134,9 @@ const identity = (player: string) => {
     tag: tag.length > 10 ? `…${tag.slice(-9)}` : tag
   }
 }
-const coverage = (model: FitModel) =>
-  uiText('statCoverage', { valid: model.n, missing: model.missing })
+const playerLabel = (model: FitModel) => model.player ?? uiText('scatterFitAllVisibleMembers')
 function notes(model: FitModel) {
   const result: { label: string; detail?: string }[] = []
-  if (model.missing > 0)
-    result.push({
-      label: uiText('statFitMissing', { count: model.missing }),
-      detail: coverage(model)
-    })
   // Match the existing OLS / binary Logistic minimums without changing the fits.
   const insufficient = model.logistic
     ? model.logistic.status === 'unavailable' && model.n < 3
@@ -156,17 +146,11 @@ function notes(model: FitModel) {
       label: uiText('statInsufficientSample'),
       detail: uiText('statFitMinimum', { count: model.logistic ? 3 : 2 })
     })
-  else if (model.logistic?.status === 'unavailable')
-    result.push({ label: uiText('statFitUnavailableShort'), detail: model.logistic.reason })
+  // A fit that cannot be drawn shows — in its value cells, without a note (design-spec §4.6).
   else if (model.linear?.r === null)
     result.push({
       label: uiText('statCorrelationUnavailable'),
       detail: uiText('statConstantOutcome')
-    })
-  else if (!model.linear && !model.logistic)
-    result.push({
-      label: uiText('statFitUnavailableShort'),
-      detail: uiText('statConstantPredictor')
     })
   if (!insufficient && model.n < 10) result.push({ label: uiText('statLowSample') })
   if (model.logistic?.status === 'available')
@@ -185,7 +169,7 @@ function notes(model: FitModel) {
   width: 100%;
   table-layout: fixed;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
   font-variant-numeric: tabular-nums;
 }
@@ -207,13 +191,8 @@ function notes(model: FitModel) {
   border-bottom: 1px solid var(--ma-grid);
   overflow-wrap: anywhere;
 }
-.fit-table th {
-  font-weight: 500;
-}
 .fit-table thead th {
-  color: var(--ma-muted);
   vertical-align: middle;
-  font-size: 12px;
   line-height: 18px;
 }
 .fit-member-row th,
@@ -221,7 +200,6 @@ function notes(model: FitModel) {
   vertical-align: middle;
 }
 .fit-member-row td {
-  font-weight: 500;
   white-space: nowrap;
 }
 .fit-table th:first-child {
@@ -234,8 +212,7 @@ function notes(model: FitModel) {
   gap: 2px;
   min-width: 0;
 }
-.fit-metric-heading abbr {
-  text-decoration: none;
+.fit-metric-heading > span {
   white-space: nowrap;
 }
 .fit-identity {
@@ -258,12 +235,15 @@ function notes(model: FitModel) {
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+/* Row names are 400; a member's player ID is 600 (design-spec §3.3). */
+.fit-member-name.is-player {
+  font-weight: 600;
+}
 .fit-name-main {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  font-weight: 600;
 }
 .fit-name-tag {
   display: block;
@@ -295,6 +275,7 @@ function notes(model: FitModel) {
   text-align: left;
   color: var(--ma-muted);
   font-size: 12px;
+  font-weight: 400;
   line-height: 18px;
 }
 .fit-state-row ul {
@@ -307,10 +288,8 @@ function notes(model: FitModel) {
   align-items: center;
   gap: 4px;
 }
+/* Outside table headers the i keeps its full 32×32 target (design-spec §3.4). */
 .fit-state-row :deep(.metric-help) {
-  flex: 0 0 24px;
-  width: 24px;
-  min-height: 24px;
-  height: 24px;
+  flex: none;
 }
 </style>

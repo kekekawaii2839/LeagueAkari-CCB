@@ -36,12 +36,6 @@
 .member-analysis-page [data-ma-table-scroll]::-webkit-scrollbar-track:vertical {
   margin-top: var(--ma-table-header-inset, 0px);
 }
-/* The scroll owner is the table frame: native gutters are outside the HTML
-   table's client width, but must remain inside its visible enclosing border. */
-.member-analysis-page .combination-workspace .combination-comparison-list {
-  border: 1px solid var(--ma-grid-strong);
-  border-radius: 4px;
-}
 /* Table thumbs finish at the frame's inner right edge. Keep the transparent
    narrowing space on the content side instead of leaving a visible outer gap.
    Cell padding is deliberately untouched. Non-table bars remain centred. */

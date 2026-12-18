@@ -8,7 +8,9 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
@@ -154,6 +156,42 @@ function writeAnalysis(path: string, count: number, playerCount = 1) {
   database.exec('COMMIT')
   database.close()
 }
+
+test('adds publication-scoped account provenance only to the matching player and game', () => {
+  const value = repository()
+  writeAnalysis(value.currentAnalysisPath, 2)
+  const database = new DatabaseSync(value.currentAnalysisPath)
+  try {
+    database.prepare("UPDATE metadata SET value='5' WHERE key='derivation_version'").run()
+    const payload = syntheticGame(2)
+    database
+      .prepare('UPDATE derived_games SET payload_json=? WHERE game_id=2')
+      .run(JSON.stringify({ ...payload, players: [{ ...payload.players[0], participantId: 1 }] }))
+    const insert = database.prepare('INSERT INTO metadata VALUES(?,?)')
+    insert.run(
+      'account_bindings_v1',
+      JSON.stringify({ accountBindingFingerprint: 'a'.repeat(64), accountConflicts: 0 })
+    )
+    insert.run('account_aliases_v1:TEST:2', JSON.stringify({ '1': 'Alternate#TEST_ONLY' }))
+  } finally {
+    database.close()
+  }
+  try {
+    const { games } = value.readGames()
+    expect(games[0].players[0]).toMatchObject({
+      player: 'Player Alpha',
+      accountRiotId: 'Alternate#TEST_ONLY'
+    })
+    expect(games[1].players[0]).not.toHaveProperty('accountRiotId')
+    expect(value.readPublishedIdentityRows(null, 25, 'a'.repeat(64))).toHaveLength(2)
+    for (const changed of [null, 'b'.repeat(64)])
+      expect(() => value.readPublishedIdentityRows(null, 25, changed)).toThrow(
+        'Stale published identities request'
+      )
+  } finally {
+    value.close()
+  }
+})
 
 describe('member analysis repository', () => {
   test('reuses both full-scope counts across five pages but not a new first request or filter', () => {
@@ -406,6 +444,28 @@ describe('member analysis repository', () => {
       expect(() => value.readFuturePredictionGames(2000, 1000)).toThrow(
         'Invalid future prediction window'
       )
+    } finally {
+      value.close()
+    }
+  })
+
+  test('keeps identical raw summaries on disk but rewrites attribution changes or corruption', () => {
+    const value = repository()
+    try {
+      const summary = { json: { gameId: 7, participants: [{ _targetName: `OLD#TEST` }] } }
+      const item = value.storeRaw('TEST', 7, 420, 'synthetic', summary, {})
+      const path = value.safePath(item.summaryPath)
+      utimesSync(path, 1_700_000_000, 1_700_000_000)
+      const before = statSync(path).mtimeMs
+      value.updateRawSummary(item, structuredClone(summary))
+      expect(statSync(path).mtimeMs).toBe(before)
+      const changed = { json: { gameId: 7, participants: [{ _targetName: `NEW#TEST` }] } }
+      value.updateRawSummary(item, changed)
+      expect(statSync(path).mtimeMs).not.toBe(before)
+      const repaired = readFileSync(path)
+      writeFileSync(path, 'not gzip')
+      value.updateRawSummary(item, changed)
+      expect(readFileSync(path)).toEqual(repaired)
     } finally {
       value.close()
     }

@@ -14,6 +14,7 @@ vi.mock('@vicons/material', () => ({
   GroupsRound: () => null,
   InfoOutlined: () => null,
   RefreshRound: () => null,
+  ScheduleRound: () => null,
   SettingsRound: () => null
 }))
 vi.mock('./PairView.vue', () => ({ default: () => null }))
@@ -247,7 +248,8 @@ test('refresh-reason help keeps configuration recovery but has no redundant clos
     await nextTick()
     expect(f.popover().props.open).toBe(false)
     await f.open()
-    const reason = f.all().find((n) => n.props['aria-label'] === '刷新不可用原因')!
+    // The reason lives in the header's single data information popover.
+    const reason = f.all().find((n) => n.props['aria-label'] === '数据信息')!
     reason.props.onKeydown(escape())
     await nextTick()
     await nextTick()
@@ -255,48 +257,23 @@ test('refresh-reason help keeps configuration recovery but has no redundant clos
     expect(reason.focus).toHaveBeenCalled()
     f.state.refreshReason = { kind: 'service', text: '合成服务暂不可用。' }
     await nextTick()
+    // A service outage is not a header line either: it sits in the same popover, with nothing to
+    // configure.
     await f.open()
     content = f.all().find((n) => n.type === 'content')!
-    expect(text(content)).toBe('合成服务暂不可用。')
+    expect(text(content)).toContain('合成服务暂不可用。')
     expect(
-      content.children.flatMap((n) => [n, ...n.children]).some((n) => n.type === 'button')
-    ).toBe(false)
+      content.children.flatMap((n) => [n, ...n.children]).filter((n) => n.type === 'button')
+    ).toEqual([])
+    expect(f.all().some((n) => n.type === 'p' && n.parent?.type === 'header')).toBe(false)
   } finally {
     f.dispose()
   }
 })
-test('combination scope explanation has no close button, supports outside dismissal and closes when its view changes', async () => {
-  const f = harness(CombinationView, { view: 'pairs', contextNote: '合成范围状态' })
+test('the combination workspace has no scope explanation popover', async () => {
+  const f = harness(CombinationView, { view: 'pairs' })
   try {
-    await f.open()
-    const content = f.all().find((n) => n.type === 'content')!
-    expect(text(content)).toContain('合成范围状态')
-    expect(
-      content.children.flatMap((n) => [n, ...n.children]).some((n) => n.type === 'button')
-    ).toBe(false)
-    f.popover().props.onOutside()
-    await nextTick()
-    expect(f.popover().props.open).toBe(false)
-    await f.open()
-    f.all()
-      .find((n) => n.props.class === 'combination-scope-content')!
-      .props.onKeydown(escape())
-    await nextTick()
-    await nextTick()
-    expect(f.popover().props.open).toBe(false)
-    expect(documentState.activeElement?.props.class).toBe('combination-scope-help')
-    await f.open()
-    const scopeTrigger = f.all().find((n) => n.props.class === 'combination-scope-help')!
-    scopeTrigger.props.onKeydown(escape())
-    await nextTick()
-    await nextTick()
-    expect(f.popover().props.open).toBe(false)
-    expect(documentState.activeElement).toBe(scopeTrigger)
-    await f.open()
-    f.state.view = 'synergy'
-    await nextTick()
-    await nextTick()
-    expect(f.popover().props.open).toBe(false)
+    expect(f.all().some((n) => n.type === 'popover')).toBe(false)
   } finally {
     f.dispose()
   }

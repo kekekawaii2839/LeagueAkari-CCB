@@ -38,4 +38,13 @@ CREATE TABLE IF NOT EXISTS metadata (
   value TEXT NOT NULL
 );
 
+-- Optional optimization only. Readers of older publications need not know this table.
+CREATE TABLE IF NOT EXISTS derivation_input_cache (
+  server_id TEXT NOT NULL,
+  game_id INTEGER NOT NULL,
+  input_digest TEXT NOT NULL,
+  payload_digest TEXT NOT NULL,
+  PRIMARY KEY (server_id, game_id)
+);
+
 PRAGMA user_version=2;

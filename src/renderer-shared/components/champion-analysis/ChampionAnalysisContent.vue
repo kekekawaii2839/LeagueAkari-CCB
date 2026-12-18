@@ -27,10 +27,10 @@
           <div
             class="text-[13px] font-bold tabular-nums"
             :class="{
-              'text-green-700 dark:text-green-300': analysis.winLoss.all.winRate >= 0.53,
+              'text-green-800 dark:text-green-300': analysis.winLoss.all.winRate >= 0.53,
               'text-black/80 dark:text-white/80':
                 analysis.winLoss.all.winRate > 0.47 && analysis.winLoss.all.winRate < 0.53,
-              'text-red-700 dark:text-red-400': analysis.winLoss.all.winRate <= 0.47
+              'text-red-700 dark:text-red-300': analysis.winLoss.all.winRate <= 0.47
             }"
           >
             {{ formatPercent(analysis.winLoss.all.winRate) }}

@@ -1,16 +1,20 @@
 // Only geometry above the navigation can change this inset. Pane contents and
 // their visibility classes must not synchronously flush a dense chart's layout.
-export function observeNavigationScrollbarInset(owner: HTMLElement, navigation: HTMLElement) {
+export function observeNavigationScrollbarInset(
+  owner: HTMLElement,
+  navigation: HTMLElement,
+  { anchoredAtTop = false } = {}
+) {
   let frame = 0
   let disposed = false
   let lastInset: number | undefined
   const measure = () => {
     frame = 0
     if (disposed) return
-    const inset = Math.max(
-      0,
-      navigation.getBoundingClientRect().bottom - owner.getBoundingClientRect().top
-    )
+    const bounds = navigation.getBoundingClientRect()
+    const inset = anchoredAtTop
+      ? bounds.height
+      : Math.max(0, bounds.bottom - owner.getBoundingClientRect().top)
     if (inset !== lastInset) {
       owner.style.setProperty('--member-navigation-scrollbar-inset', `${inset}px`)
       lastInset = inset
@@ -23,7 +27,7 @@ export function observeNavigationScrollbarInset(owner: HTMLElement, navigation: 
   }
   const resize = new ResizeObserver(queue)
   const mutations =
-    typeof MutationObserver === 'undefined'
+    anchoredAtTop || typeof MutationObserver === 'undefined'
       ? null
       : new MutationObserver(() => {
           observeAboveNavigation()
@@ -50,15 +54,19 @@ export function observeNavigationScrollbarInset(owner: HTMLElement, navigation: 
       }
     }
   }
-  observeAboveNavigation()
-  owner.addEventListener('scroll', queue, { passive: true })
+  // A leading nav stuck at top: 0 cannot change the inset by scrolling.
+  if (anchoredAtTop) resize.observe(navigation)
+  else {
+    observeAboveNavigation()
+    owner.addEventListener('scroll', queue, { passive: true })
+  }
   queue()
   return () => {
     disposed = true
     resize.disconnect()
     mutations?.disconnect()
     if (frame) cancelAnimationFrame(frame)
-    owner.removeEventListener('scroll', queue)
+    if (!anchoredAtTop) owner.removeEventListener('scroll', queue)
     owner.style.removeProperty('--member-navigation-scrollbar-inset')
   }
 }

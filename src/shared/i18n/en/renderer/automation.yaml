@@ -51,6 +51,7 @@ automation:
     autoMatchmakingDelaySeconds:
       label: Matchmaking Wait Time (s)
       description: Delay in seconds before starting matchmaking when available.
+      placeholder: Seconds
     autoMatchmakingWaitForInvitees:
       label: Wait for Invitees
       description: Automatically waits for all invited players to respond before starting matchmaking.

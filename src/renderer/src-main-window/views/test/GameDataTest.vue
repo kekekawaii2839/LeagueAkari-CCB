@@ -9,7 +9,7 @@
       />
       <NInput
         :value="searchInput"
-        placeholder="搜索 ID 或名称..."
+        :placeholder="t('debugTools.gameData.search')"
         clearable
         size="small"
         style="width: 240px"
@@ -18,10 +18,10 @@
         @compositionend="handleSearchCompositionEnd"
       />
       <span class="text-sm text-black/60 dark:text-white/60">
-        共 {{ filteredData.length }} 项
+        {{ t('debugTools.gameData.count', { count: filteredData.length }) }}
       </span>
       <span v-if="!lcs.isConnected" class="text-sm text-yellow-600 dark:text-yellow-400">
-        (未连接客户端)
+        {{ t('debugTools.gameData.notConnected') }}
       </span>
     </div>
 
@@ -100,6 +100,7 @@
                 size="tiny"
                 secondary
                 class="shrink-0"
+                :aria-label="t('debugTools.gameData.downloadIcon')"
                 @click="handleDownloadIcon(getIconPath(item.id)!)"
               >
                 <template #icon>
@@ -115,13 +116,14 @@
         v-else
         class="flex h-full min-h-40 items-center justify-center text-black/40 dark:text-white/40"
       >
-        暂无数据
+        {{ t('debugTools.gameData.empty') }}
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { useTranslation } from 'i18next-vue'
 import AugmentDisplay from '@renderer-shared/components/widgets/AugmentDisplay.vue'
 import ChampionIcon from '@renderer-shared/components/widgets/ChampionIcon.vue'
 import ItemDisplay from '@renderer-shared/components/widgets/ItemDisplay.vue'
@@ -138,6 +140,8 @@ import { useElementSize, useVirtualList } from '@vueuse/core'
 import { NButton, NIcon, NInput, NScrollbar, NSelect } from 'naive-ui'
 import { computed, nextTick, ref, useTemplateRef, watch, watchEffect } from 'vue'
 
+const { t } = useTranslation()
+
 const lcs = useLeagueClientStore()
 const { match } = useChampionNameMatch()
 const wm = useInstance(WindowManagerRenderer)
@@ -151,16 +155,16 @@ const {
   handleCompositionEnd: handleSearchCompositionEnd
 } = useCompositionAwareInput()
 
-const categoryOptions = [
-  { label: 'Items', value: 'items' },
-  { label: 'Champions', value: 'champions' },
-  { label: 'Perks', value: 'perks' },
-  { label: 'Perkstyles', value: 'perkstyles' },
-  { label: 'Augments', value: 'augments' },
-  { label: 'Summoner Spells', value: 'summonerSpells' },
-  { label: 'Queues', value: 'queues' },
-  { label: 'Maps', value: 'maps' }
-]
+const categoryOptions = computed(() => [
+  { label: t('debugTools.gameData.categories.items'), value: 'items' },
+  { label: t('debugTools.gameData.categories.champions'), value: 'champions' },
+  { label: t('debugTools.gameData.categories.perks'), value: 'perks' },
+  { label: t('debugTools.gameData.categories.perkstyles'), value: 'perkstyles' },
+  { label: t('debugTools.gameData.categories.augments'), value: 'augments' },
+  { label: t('debugTools.gameData.categories.summonerSpells'), value: 'summonerSpells' },
+  { label: t('debugTools.gameData.categories.queues'), value: 'queues' },
+  { label: t('debugTools.gameData.categories.maps'), value: 'maps' }
+])
 
 interface DisplayItem {
   id: number

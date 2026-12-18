@@ -233,6 +233,28 @@ test('identity pages precede worker and filter changes reuse same publication id
     f.dispose()
   }
 })
+test('unrestricted team trends finish even when the member identity read is unavailable', async () => {
+  const f = harness({ reader: () => new Promise(() => {}) })
+  try {
+    const view = f.all().find((n) => n.type === 'trend')!
+    view.props['onUpdate:request']({ ...view.props.request, metric: 'squad:games' })
+    await vi.waitFor(() => expect(io.workers[0]?.messages.at(-1)?.type).toBe('finish'))
+    const worker = io.workers[0]
+    expect(worker.messages[0]).toMatchObject({
+      type: 'start',
+      request: { metric: 'squad:games' },
+      configuredMemberIds: []
+    })
+    const reply = vi.fn()
+    const handle = createTrendWorkerHandler(reply)
+    worker.messages.forEach(handle)
+    worker.onmessage({ data: reply.mock.calls[0][0] })
+    await nextTick()
+    expect(f.all().find((n) => n.type === 'trend')?.props.result?.metric.key).toBe('squad:games')
+  } finally {
+    f.dispose()
+  }
+})
 test('configuration changes between identity pages reject the result before worker creation', async () => {
   let count = 0
   const f = harness({

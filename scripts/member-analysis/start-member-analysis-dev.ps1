@@ -40,14 +40,6 @@ function Resolve-MemberAnalysisPython {
     $candidates.Add($pythonCommand.Source)
   }
 
-  $pyLauncher = Get-Command py.exe -ErrorAction SilentlyContinue
-  if ($pyLauncher) {
-    $py312 = & $pyLauncher.Source -3.12 -c "import sys; print(sys.executable)" 2>$null
-    if ($LASTEXITCODE -eq 0 -and $py312) {
-      $candidates.Add(($py312 | Select-Object -First 1))
-    }
-  }
-
   foreach ($candidate in $candidates) {
     if (-not $candidate) {
       continue
@@ -62,11 +54,29 @@ function Resolve-MemberAnalysisPython {
     }
   }
 
+  # Only probe the launcher as a fallback. Windows PowerShell can throw on
+  # stderr from py.exe when no registered Python 3.12 is available.
+  $pyLauncher = Get-Command py.exe -ErrorAction SilentlyContinue
+  if ($pyLauncher) {
+    try {
+      $py312 = & $pyLauncher.Source -3.12 -c "import sys; print(sys.executable)" 2>$null |
+        Select-Object -First 1
+      if ($LASTEXITCODE -eq 0 -and $py312) {
+        $resolved = (Resolve-Path -LiteralPath $py312 -ErrorAction Stop).Path
+        if (Test-MemberAnalysisPython -Path $resolved) {
+          return $resolved
+        }
+      }
+    } catch {
+      # Fall through to the actionable prerequisites error.
+    }
+  }
+
   throw @'
 No suitable Python runtime was found.
 Member analysis development requires 64-bit Python 3.12.
 Pass one explicitly, for example:
-  powershell -ExecutionPolicy Bypass -File .\scripts\start-member-analysis-dev.ps1 -Python C:\Python312\python.exe
+  powershell -ExecutionPolicy Bypass -File .\scripts\member-analysis\start-member-analysis-dev.ps1 -Python C:\Python312\python.exe
 '@
 }
 

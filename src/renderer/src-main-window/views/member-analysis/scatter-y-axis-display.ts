@@ -1,8 +1,9 @@
 import type { ScatterMetric } from './scatter-analysis'
+import { uiText } from './ui-text'
 
-// Conservative advances for the existing 13px tick / 14px title system font.
+// Conservative advances (per 13px) scaled to the 12px tick and title system font.
 // This is a budget estimate, not a measurement of native SVG glyph bounds.
-export function scatterAxisTextWidth(text: string, fontSize = 13) {
+export function scatterAxisTextWidth(text: string, fontSize = 12) {
   const width = Array.from(text).reduce(
     (sum, character) =>
       sum +
@@ -46,7 +47,6 @@ export function compactScatterYAxis(options: {
   values: number[]
   original: (value: number) => string
   percent: boolean
-  unit?: string
   title: string
   height: number
 }): YAxisDisplay {
@@ -69,9 +69,12 @@ export function compactScatterYAxis(options: {
     return { status: 'original', reason: 'numeric-limit' }
   const scaled = displayed.map((value) => value / divisor)
   if (!scaled.every(Number.isFinite)) return { status: 'original', reason: 'numeric-limit' }
-  const unit = percent ? '%' : options.unit
-  const title = `${options.title} · ×10^${exponent}${unit ? ` ${unit}` : ''}`
-  if (scatterAxisTextWidth(title, 14) > options.height - 12)
+  // Plain scale words (千, 百万, 十亿); a metric's own unit belongs to its definition, not the axis.
+  const scaleKey = `scatterAxisScale_${exponent}` as const
+  if (!['scatterAxisScale_3', 'scatterAxisScale_6', 'scatterAxisScale_9'].includes(scaleKey))
+    return { status: 'original', reason: 'numeric-limit' }
+  const title = `${options.title}${uiText(scaleKey as Parameters<typeof uiText>[0], { unit: percent ? ' %' : '' })}`
+  if (scatterAxisTextWidth(title) > options.height - 12)
     return { status: 'original', reason: 'title-space' }
   const magnitude = Math.max(...scaled.map(Math.abs))
   const minimumDigits = Math.max(0, 2 - Math.floor(Math.log10(magnitude)))

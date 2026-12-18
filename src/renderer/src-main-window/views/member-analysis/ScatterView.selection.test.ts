@@ -9,8 +9,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import * as Vue from 'vue'
 import { createRenderer, h, nextTick, ref, ssrContextKey } from 'vue'
 import { useMemberAnalysisStore } from '@main-window/shards/member-analysis/store'
+import { i18next } from '@renderer-shared/i18n'
 import ScatterView from './ScatterView.vue'
+import { downloadScatterPng } from './scatter-image-export'
 
+vi.mock('./scatter-image-export', () => ({ downloadScatterPng: vi.fn() }))
 const data = vi.hoisted(() => ({
   roles: null as any,
   games: null as any,
@@ -63,6 +66,16 @@ vi.mock('./ScatterExactTable.vue', () => ({
     data.table = props
     return null
   }
+}))
+// Shared state templates: a failure notice is an alert with its one-line summary.
+vi.mock('./components/MemberAnalysisAlert.vue', () => ({
+  default: (props: any) => h('state-alert', { role: 'alert' }, props.title)
+}))
+vi.mock('./components/MemberAnalysisEmpty.vue', () => ({
+  default: (props: any) => h('state-empty', { role: 'status' }, props.text)
+}))
+vi.mock('./components/MemberAnalysisLoading.vue', () => ({
+  default: () => h('state-loading', { role: 'status' })
 }))
 vi.mock('naive-ui', () => ({
   NSelect: () => null,
@@ -204,10 +217,111 @@ describe('real scatter component selection survives readable reloads', () => {
   afterEach(() => vi.unstubAllGlobals())
   beforeEach(() => {
     setActivePinia(createPinia())
+    vi.mocked(downloadScatterPng).mockReset()
     data.formatCalls = []
     data.roles = ref([row('Synthetic A', 0), row('Synthetic B', 1)])
     data.games = ref([])
     data.matches = ref([row('Synthetic A', 0, 101), row('Synthetic B', 1, 102)])
+  })
+  test('exports the populated plot once per request and allows retry after encoding fails', async () => {
+    const host = harness()
+    const button = () =>
+      host.all().find((element) => element.type === 'button' && element.text === '导出图片') ??
+      host
+        .all()
+        .find(
+          (element) =>
+            element.type === 'button' && element.children.some((child) => child.text === '导出图片')
+        )!
+    let fail!: (error: Error) => void
+    vi.mocked(downloadScatterPng).mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+    try {
+      expect(button().props.disabled).toBe(false)
+      const exportResult = button().props.onClick()
+      await nextTick()
+      expect(button().props.loading).toBe(true)
+      await button().props.onClick()
+      expect(downloadScatterPng).toHaveBeenCalledTimes(1)
+      const [chart, details] = vi.mocked(downloadScatterPng).mock.calls[0]
+      expect(Vue.toRaw(chart)).toBe(
+        host.all().find(({ props }) => props['aria-labelledby'] === 'scatter-title scatter-desc')
+      )
+      expect(details.title).toBe('指标对比')
+      fail(new Error('synthetic encoder failure'))
+      await exportResult
+      await nextTick()
+      expect(host.all().some(({ props }) => props.role === 'alert')).toBe(true)
+      await button().props.onClick()
+      await nextTick()
+      expect(downloadScatterPng).toHaveBeenCalledTimes(2)
+      expect(host.all().some(({ props }) => props.role === 'alert')).toBe(false)
+      data.roles.value = []
+      await nextTick()
+      expect(button().props.disabled).toBe(true)
+      await button().props.onClick()
+      expect(downloadScatterPng).toHaveBeenCalledTimes(2)
+    } finally {
+      host.dispose()
+    }
+  })
+  test('exports the effective same-team scope and sample window, without an update time', async () => {
+    const host = harness()
+    const publish = (generatedAt: string, expandedScope: boolean) => {
+      host.store.overview = {
+        games: [],
+        generatedAt,
+        collectionAudit: expandedScope ? { sameTeamScopeVersion: 1 } : null
+      } as unknown as typeof host.store.overview
+    }
+    const exportMetadata = async () => {
+      await nextTick()
+      const button = host
+        .all()
+        .find(
+          ({ type, text, children }) =>
+            type === 'button' &&
+            (text === '导出图片' || children.some((child) => child.text === '导出图片'))
+        )!
+      await button.props.onClick()
+      return vi.mocked(downloadScatterPng).mock.lastCall?.[1].metadata ?? []
+    }
+    try {
+      // A legacy publication cannot honor the stored four-member choice.
+      host.store.filters.minimumSameTeam = 4
+      host.store.sampleSize = 73
+      publish(new Date(2026, 11, 8, 14, 5).toISOString(), false)
+      const legacy = await exportMetadata()
+      expect(legacy[0]).toBe('数据范围：仅五人同队（最近 73 场）')
+      expect(legacy.some((line: string) => line.includes('更新时间'))).toBe(false)
+
+      publish('invalid', true)
+      expect((await exportMetadata())[0]).toBe('数据范围：四人及以上同队（最近 73 场）')
+      delete host.store.filters.minimumSameTeam
+      host.store.sampleSize = 'all'
+      expect((await exportMetadata())[0]).toBe('数据范围：三人及以上同队（全部场次）')
+    } finally {
+      host.dispose()
+    }
+  })
+  test('switches memoized scatter point names to English without clearing the exact selection', async () => {
+    const host = harness()
+    const points = () => host.all().filter((n) => n.props.role === 'button')
+    try {
+      await host.select(0)
+      const target = points()[0]
+      const key = data.table['selected-row-key']
+      expect(target.props['aria-label']).toContain('条记录，')
+      await i18next.changeLanguage('en')
+      await nextTick()
+      expect(points()[0]).toBe(target)
+      expect(target.props['aria-label']).toMatch(/\brecords?\. /)
+      expect(target.props['aria-label']).toContain('Synthetic A')
+      expect(data.table['selected-row-key']).toBe(key)
+      expect(host.selected(0)).toBe(true)
+    } finally {
+      host.dispose()
+      await i18next.changeLanguage('zh-CN')
+    }
   })
   test('patch selection follows its member-role-version identity and clears when that version disappears', async () => {
     const patchGame = (id: number, patch: string, gd15: number) => ({
@@ -247,7 +361,8 @@ describe('real scatter component selection survives readable reloads', () => {
       data.games.value = data.games.value.filter((game: any) => game.patch !== '16.2')
       await nextTick()
       expect(data.table['selected-row-key']).toBeNull()
-      expect(host.all().some((n) => n.props.role === 'status' && n.text.length > 0)).toBe(true)
+      // A vanished selection clears without a notice (design-spec §5).
+      expect(host.all().some((n) => n.props.role === 'status' && n.text.length > 0)).toBe(false)
       state.patchMode = false
       await nextTick()
       expect(data.table.rows).toHaveLength(2)
@@ -329,8 +444,8 @@ describe('real scatter component selection survives readable reloads', () => {
     const title = () => point().children.find((n) => n.type === 'title')!.text
     try {
       expect(title()).toContain('12.3%')
-      expect(title()).toContain('负 0） 1')
-      expect(point().props['aria-label']).toContain('负 0） 50.0%')
+      expect(title()).toContain('胜负 1')
+      expect(point().props['aria-label']).toContain('胜负 50.0%')
       expect(data.formatCalls.filter((call) => call.format === 'int')).toHaveLength(1)
       data.matches.value = [{ ...row('Latest record', 0.876543, 900), kda: 1.23456 }]
       await nextTick()
@@ -340,7 +455,7 @@ describe('real scatter component selection survives readable reloads', () => {
       expect(data.formatCalls.filter((call) => call.format === 'int')).toHaveLength(2)
       host.store.scatterViewState.yMetric = 'kda'
       await nextTick()
-      expect(title()).not.toContain('负 0）')
+      expect(title()).not.toContain('胜负')
       expect(title()).toContain('1.23')
       expect(point().props['aria-label']).toContain('87.7%')
       data.matches.value = [{ ...row('Missing record', 1, 901), damageConversion: null }]
@@ -360,12 +475,14 @@ describe('real scatter component selection survives readable reloads', () => {
           .filter((n) => n.props.role === 'button')
           .map((n) => n.children.find((child) => child.type === 'title')!.text)
       expect(titles()).toHaveLength(2)
-      expect(titles()[0]).toContain('负 0） 0')
-      expect(titles()[1]).toContain('负 0） -0')
+      // An exact zero reads 0 without a sign, negative zero included.
+      expect(titles()[0]).toContain('胜负 0')
+      expect(titles()[1]).toContain('Negative zero')
+      expect(titles()[1]).toContain('胜负 0')
       data.matches.value = [...data.matches.value].reverse()
       await nextTick()
       expect(titles()[0]).toContain('Negative zero')
-      expect(titles()[0]).toContain('负 0） -0')
+      expect(titles()[0]).toContain('胜负 0')
       expect(titles()[1]).toContain('Zero')
     } finally {
       host.dispose()
@@ -580,7 +697,7 @@ describe('real scatter component selection survives readable reloads', () => {
       data.roles.value = [row('Synthetic B', 1)]
       await nextTick()
       expect(host.selected(0)).toBe(false)
-      expect(host.all().some((n) => n.props.role === 'status' && n.text.length > 0)).toBe(true)
+      expect(host.all().some((n) => n.props.role === 'status' && n.text.length > 0)).toBe(false)
       expect(host.all().some((n) => n.text.includes('已选'))).toBe(false)
     } finally {
       host.dispose()

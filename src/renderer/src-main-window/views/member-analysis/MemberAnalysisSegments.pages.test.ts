@@ -16,6 +16,7 @@ import {
   ssrContextKey
 } from 'vue'
 import { beforeEach, expect, test, vi } from 'vitest'
+import { i18next } from '@renderer-shared/i18n'
 import CombinationView from './CombinationView.vue'
 import EarlyConversionView from './EarlyConversionView.vue'
 import MemberAnalysisSegments from './components/MemberAnalysisSegments.vue'
@@ -202,5 +203,57 @@ test('early tabs preserve original string timing and selection across filtered e
     expect(f.selected()).toBe(1)
   } finally {
     f.app.unmount()
+  }
+})
+
+test('early gold groups share the segmented control without resetting the selected time', async () => {
+  const f = harness(EarlyConversionView)
+  const selection = () => f.tabs().map((n) => Boolean(n.props['aria-selected']))
+  try {
+    // Names only: games per bracket stay in the table, not inside the switch.
+    expect(f.tabs().map((n) => n.text)).toEqual([
+      '15 分钟',
+      '20 分钟',
+      '全部',
+      '落后',
+      '接近持平',
+      '领先'
+    ])
+    expect(selection()).toEqual([true, false, true, false, false, false])
+    await f.click(1)
+    await f.click(3)
+    expect(selection()).toEqual([false, true, false, true, false, false])
+    await f.key(3, 'End')
+    expect(selection()).toEqual([false, true, false, false, false, true])
+  } finally {
+    f.app.unmount()
+  }
+})
+
+test('early gold view switches languages without resetting its selected time', async () => {
+  // One synthetic game with a 20-minute gold difference, so the bucket table is shown
+  // (without any data the page shows its empty state in place of the table).
+  data.games.value = [
+    { gameId: 1, duration: 1800, gold20Diff: 100, win: true, side: 'Blue', players: [] }
+  ] as never
+  const f = harness(EarlyConversionView)
+  const text = () =>
+    walk(f.root)
+      .map((element) => element.text)
+      .join(' ')
+  try {
+    await f.click(1)
+    expect(f.tabs()[1].text).toBe('20 分钟')
+    await i18next.changeLanguage('en')
+    await nextTick()
+    expect(f.selected()).toBe(1)
+    expect(f.tabs()[1].text).toBe('20 minutes')
+    expect(text()).toContain('−500 ≤ difference < +500')
+    expect(text()).toContain('Win rate and 95% interval')
+    expect(text()).not.toMatch(/\p{Script=Han}/u)
+  } finally {
+    f.app.unmount()
+    data.games.value = []
+    await i18next.changeLanguage('zh-CN')
   }
 })

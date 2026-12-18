@@ -1,0 +1,136 @@
+zh-CN:
+  title: 功能介绍
+  skip: 跳过
+  next: 下一页
+  done: 知道了
+  pageOf: 第 {{current}} 页，共 {{total}} 页
+  open:
+    member-analysis: 打开组排分析
+    bp: 打开 BP 推荐
+    patch-notes: 打开版本改动
+  hint:
+    content: 选人时，按你的英雄池和对位给出胜率参考。
+    close: 关闭
+    view: 查看
+  heading:
+    shell-tabs: 页签
+    shell-filters: 公共筛选栏
+    roles-chart: 对比图
+    roles-table: 表格
+    champions-detail: 英雄详情
+    jungle-groups: 四组数据
+    jungle-rings: 小圆环
+    pairs-detail: 组合详情
+    synergy-reading: 怎么看
+    teamfight-groups: 分组对比
+    champion-tier-detail: 英雄详情
+    scatter-modes: 三种模式
+    scatter-linked: 图表联动
+    conditional-combine: 组合条件
+    matches-scope: 从其他页跳过来
+    bp-cards: 推荐卡片
+    bp-adjust: 调整与模拟
+  text:
+    overview-member-analysis: 和固定队友一起排位时，按成员、分路、英雄和组合比较胜率与数据。
+    overview-bp: 选人时，按你的英雄池和对位给出胜率参考，也能模拟 BP。
+    overview-patch-notes: 按游戏版本查看英雄、装备和系统的改动。
+    shell-tabs: 上面一排是五组分析，下面一排是这一组里的页面。切换页面时，筛选和选中会保留。
+    shell-filters: 页头里的条件对所有页面都生效，更多条件在「高级筛选」里。打完新对局后点「刷新」更新数据。
+    roles-chart: 选一个分路和指标，五名成员在同一张图里并排比较。
+    roles-table: 下方表格是每名成员的完整数据，可以切换指标组、点表头排序，也可以打开「蓝红方拆分」。圆点是胜率，短线是 95% 区间，空心圆点表示场数少。
+    champions-pool: 每名成员在各分路用过的英雄。头像外圈越满，说明这个英雄选得越多；下方是胜率和战绩。
+    champions-detail: 点头像看这个英雄的详细数据；常用英雄之外的可以展开查看。
+    jungle-groups: 打野数据分四组：开野与首轮、早期抓人与方向、资源控制、发育与对位，在表格上方切换。
+    jungle-rings: 开野归属、首营地、活动区域、分路抓人用小圆环表示占比，环中间是场数。点成员展开完整打野数据。
+    lp-trend: 每名成员的段位和胜点随时间的变化。点「更新当前段位」读取最新段位；有多个账号的成员可以按账号筛选。
+    pairs-table: 上野、中野、下辅三种两人搭配，按成员组合列出场数和胜率；场数太少的组合不显示。
+    pairs-detail: 点一行，在详情区看这对搭配时各自用的英雄，以及常见的英雄组合。
+    synergy-list: 两名成员同队时的胜率，和他们各自平时的胜率相比差多少。
+    synergy-reading: 圆点是两人同队的胜率，菱形是个人平时的胜率，短线是 95% 区间。同队少于 4 场的两人不显示。
+    team-metrics: 整支队伍每局的平均数据。可以只看一组指标或看全部指标，也可以打开「蓝红方拆分」。
+    teamfight-table: 自动找出每局里的团战，比较场均团战波数、平均击杀差、人头交换和团后先手资源。第一次打开时要先分析一会儿。
+    teamfight-groups: 按时间段、区域、分路、成员或英雄分组对比；点一行展开这组团战的明细。
+    early: 按 15 或 20 分钟时的经济差分档，看领先或落后多少时最后的胜负。点一档可以查看对应对局。
+    prediction: 给五个分路各选一名成员，按他们近期在对应分路的数据，估算这套阵容的胜率。
+    opponent-ranks: 你们遇到的对手当前是什么段位，以及按对手段位分组后的胜率。单双排和灵活组排可以切换。
+    champion-tier-list: 按你们自己的对局，把各分路用过的英雄分成 OP 和 1–5 档；少于 5 场的英雄不显示。可以搜英雄名、别名或拼音。
+    champion-tier-detail: 点一个英雄，看它的核心数据、蓝红方与版本、同队成员英雄和最近对局。
+    scatter-chart: 选横轴和纵轴两个指标，看它们之间有没有关系，比如对位经济差和胜率。
+    scatter-modes: 成员汇总：一个点是一名成员在一个分路的平均。每场散点：一个点是一场对局。按版本：一个点是一个版本。
+    scatter-linked: 点图里的点，下方精确值表会同时高亮；可以框选放大，也能导出图片。
+    conditional-sentence: 先选一个观察指标，再像写句子一样加条件，比较筛选前后这个指标的变化。
+    conditional-combine: 条件可以用「且」「或」组合，也可以排除某些对局。每条后面显示命中多少场，点「查看命中对局」看是哪几场。
+    version-trend: 选成员、分路和指标，看它随版本或时间的变化；按时间看时可以选日、周、月。
+    matches-list: 当前筛选范围内的全部对局。蓝方在上、红方在下，底色表示胜负；点一行展开完整战绩和对手段位。
+    matches-scope: 在其他页面点「查看对局」会来到这里，只列出对应的那几场；点「清除筛选」回到全部对局。
+    bp-cards: 选好「我的分路」，按你的英雄池列出推荐英雄。卡片上有 OP.GG 胜率、你的历史胜率和对位线杀率，绿色有利、红色不利。
+    bp-adjust: 敌方分路不对时，拖动敌方卡片调整；不在选人时，可以用「模拟 BP」自己摆一局。「编辑英雄池」管理各分路的常用英雄。
+    patch-notes: 选择游戏版本，按英雄、装备、系统查看加强和削弱，每条都写出改动前后的数值；需要时可以打开官方原文。
+en:
+  title: Feature guide
+  skip: Skip
+  next: Next
+  done: Got it
+  pageOf: Page {{current}} of {{total}}
+  open:
+    member-analysis: Open premade analysis
+    bp: Open draft recommendations
+    patch-notes: Open patch changes
+  hint:
+    content: During champ select, see win-rate references for your champion pool and matchups.
+    close: Close
+    view: View
+  heading:
+    shell-tabs: Tabs
+    shell-filters: Shared filters
+    roles-chart: Comparison chart
+    roles-table: Table
+    champions-detail: Champion details
+    jungle-groups: Four groups
+    jungle-rings: Small rings
+    pairs-detail: Pair details
+    synergy-reading: How to read it
+    teamfight-groups: Group comparison
+    champion-tier-detail: Champion details
+    scatter-modes: Three modes
+    scatter-linked: Linked chart and table
+    conditional-combine: Combining conditions
+    matches-scope: Coming from another page
+    bp-cards: Recommendation cards
+    bp-adjust: Adjust and simulate
+  text:
+    overview-member-analysis: When you queue with your regular teammates, compare win rates and stats by member, role, champion and pairing.
+    overview-bp: During champ select, get win-rate references for your champion pool and matchups. You can also simulate a draft.
+    overview-patch-notes: See champion, item and system changes for each game patch.
+    shell-tabs: The upper row holds the five analysis groups; the lower row holds the pages in the current group. Filters and selections stay when you switch pages.
+    shell-filters: Conditions in the header apply to every page; more are under Advanced filters. After new games, click Refresh to update the data.
+    roles-chart: Pick a role and a metric to compare all five members side by side in one chart.
+    roles-table: The table below has each member's full stats. Switch metric groups, sort by a column header, or turn on Split by side. Dots are win rates, lines are 95% intervals, and hollow dots mean few games.
+    champions-pool: The champions each member has played in each role. The fuller the ring around a portrait, the more often it was picked; win rate and record are below.
+    champions-detail: Click a portrait for that champion's stats; champions beyond the most played ones can be expanded.
+    jungle-groups: Jungle stats come in four groups – opening, early ganks, objectives, and development and matchup – switched above the table.
+    jungle-rings: Small rings show the shares for opening side, first camp, activity zones and lane ganks, with the game count in the middle. Click a member to expand the full jungle stats.
+    lp-trend: Each member's rank and LP over time. Click Update current ranks to read the latest ranks; members with several accounts can be filtered by account.
+    pairs-table: Top–jungle, mid–jungle and bot–support pairs, with games and win rate for each member pairing; pairings with too few games are hidden.
+    pairs-detail: Click a row to see, in the details area, which champions each played together and common champion pairs.
+    synergy-list: How two members' win rate when on the same team compares with their usual win rates.
+    synergy-reading: Dots are the shared win rate, diamonds are each member's usual win rate, and lines are 95% intervals. Pairs with fewer than 4 games together are hidden.
+    team-metrics: The whole team's average stats per game. Show one metric group or all of them, or turn on Split by side.
+    teamfight-table: Teamfights are found automatically in each game to compare fights per game, average kill difference, kill trades and the first objective after a fight. The first visit needs a moment to analyse.
+    teamfight-groups: Compare by time period, zone, role, member or champion; click a row to expand that group's fights.
+    early: Gold difference at 15 or 20 minutes in ranges, with the outcome for each lead or deficit. Click a range to see its games.
+    prediction: Choose one member for each of the five roles to estimate the lineup's win rate from their recent games in those roles.
+    opponent-ranks: The current ranks of the opponents you met, and win rates grouped by opponent rank. Switch between Solo/Duo and Flex.
+    champion-tier-list: From your own games, champions in each role are placed in OP and tiers 1–5; champions with fewer than 5 games are hidden. Search by name, nickname or pinyin.
+    champion-tier-detail: Click a champion to see its core stats, sides and patches, teammates' champions and recent games.
+    scatter-chart: Pick an X and a Y metric to see whether they move together, for example lane gold difference and win rate.
+    scatter-modes: Member summary – one dot per member and role. Per game – one dot per game. By patch – one dot per patch.
+    scatter-linked: Click a dot to highlight it in the exact-values table below; you can also box-zoom and export an image.
+    conditional-sentence: Choose a metric to observe, then add conditions like writing a sentence and compare the metric before and after filtering.
+    conditional-combine: Combine conditions with and/or, or exclude games. Each condition shows how many games it matches; click View matching games to see them.
+    version-trend: Pick a member, role and metric to see how it changes by patch or over time; over time, choose day, week or month.
+    matches-list: All games in the current filters. Blue side is on top, red below, and the background shows the result; click a row for the full match and opponents' ranks.
+    matches-scope: Clicking View match on another page brings you here with just those games; click Clear filters to see all games again.
+    bp-cards: Choose Your role to see recommended champions from your pool. Cards show OP.GG win rate, your past win rate and lane kill rate in the matchup; green is favourable, red unfavourable.
+    bp-adjust: If an enemy's role is wrong, drag their card to fix it. Outside champ select, use Simulate draft to set up a draft. Edit champion pool manages your champions for each role.
+    patch-notes: Choose a game patch to see buffs and nerfs for champions, items and systems, each with values before and after; the official notes can be opened when needed.

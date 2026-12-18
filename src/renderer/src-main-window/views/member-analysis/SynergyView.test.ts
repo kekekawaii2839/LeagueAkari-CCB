@@ -36,6 +36,10 @@ vi.mock('@renderer-shared/components/icons/position-icons/PositionIcon.vue', () 
   })
 }))
 vi.mock('./MatchNativeDetails.vue', () => ({ default: () => null }))
+// Member cells show an avatar; its image loader needs the app's resource provider.
+vi.mock('./MemberProfileAvatar.vue', () => ({
+  default: () => h('span', { 'aria-hidden': 'true' })
+}))
 vi.mock('./MetricHelp.vue', () => ({
   default: (props: any) =>
     h('metric-help', { 'aria-label': props.label, 'data-definition': props.definition })
@@ -99,7 +103,8 @@ test('default comparison retains eligible pairs, exact sample, baseline and inte
   expect(html).toContain('aria-pressed="false"')
   expect(html).not.toContain('aria-pressed="true"')
   expect(html).not.toContain('个人基线来自哪里')
-  expect(html).toContain('选择左侧成员组合，查看个人基线')
+  // The empty detail area does not explain how to use the table.
+  expect(html).not.toContain('选择左侧成员组合')
   expect(html).not.toContain('未选择时不显示结果')
   expect(html).not.toContain('描述性差异，不代表配合带来的因果收益。')
   expect(html).not.toContain('计算口径与低样本处理')
@@ -113,17 +118,18 @@ test('default comparison retains eligible pairs, exact sample, baseline and inte
   expect(html).toContain('成员 A')
   expect(html).toContain('成员 B')
 })
-test('identical participation shows actual coverage instead of a zero ranking', async () => {
+test('identical participation shows only the same-roster sentence instead of a zero ranking', async () => {
   data.games.value = [
     game(1, ['Member 1', 'Member 2'], true),
     game(2, ['Member 2', 'Member 1'], false)
   ]
   data.synergy.value = aggregateSynergy(data.games.value)
   const html = await render()
-  expect(html).toContain('成员出场范围相同，无法比较同队差异。')
-  expect(html).toContain('与其他成员共同对局')
-  expect(html).toContain('50.0%')
-  expect(html).toContain('2 场')
+  expect(html).toContain('成员出场范围相同')
+  expect(html).not.toContain('无法比较')
+  expect(html).not.toContain('配合好坏')
+  expect(html).not.toContain('<table')
+  expect(html).not.toContain('50.0%')
   expect(html).not.toContain('aria-pressed')
   expect(data.table).toBeNull()
 })
@@ -151,7 +157,9 @@ test('eligible long identities and numerical zero remain while three-game pairs 
   expect(html).toContain('1 组')
   expect(html).not.toContain('3 场')
   expect(rows.map((row) => row.games).sort()).toEqual([3, 4])
-  expect(html).toContain('0.0%')
+  // A numerical zero rate stays visible as 0%.
+  expect(html).toContain('0%')
+  expect(html).not.toContain('0.0%')
   data.synergy.value = [{ ...rows[0], gamesList: [] }]
   expect(await render()).not.toContain('分路未提供')
 })
@@ -250,10 +258,10 @@ test('shared games and each deviation sort in both directions, with absolute mag
     items?.some((item: any) => item.value === 'adjustedAbsolute:ascending')
   )
   expect(options.find((item: any) => item.value === 'observedAbsolute:ascending').label).toContain(
-    '观测偏差绝对值'
+    '同队胜率差绝对值'
   )
   expect(options.find((item: any) => item.value === 'adjustedAbsolute:descending').label).toContain(
-    '收缩后偏差绝对值'
+    '调整后差值绝对值'
   )
 })
 

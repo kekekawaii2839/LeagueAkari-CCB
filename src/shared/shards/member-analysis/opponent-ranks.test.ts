@@ -116,6 +116,11 @@ describe('current opponent rank contract', () => {
     })
     expect(other.solo.status).toBe('provisional')
   })
+  test.each(['NA', ''])('an explicitly unranked tier %j is not a missing queue', (tier) => {
+    const snapshot = normalizeRankedStats({ queues: [{ queueType: 'RANKED_FLEX_SR', tier }] }, time)
+    expect(snapshot.flex).toEqual({ status: 'unranked', rank: null })
+    expect(snapshot.solo).toEqual({ status: 'missing', rank: null })
+  })
   test('never fills absent current rank with highest or previous-season rank', () => {
     const partial = normalizeRankedStats(
       {

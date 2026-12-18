@@ -7,7 +7,7 @@ import {
   scatterZeroReferenceAxes
 } from './scatter-reference-lines'
 
-test('only the nine approved actual difference IDs use zero as parity, independently on each axis', () => {
+test('only own-minus-enemy differences use zero as parity, independently on each axis', () => {
   const approved = [
     'gd10',
     'gd15',
@@ -17,7 +17,14 @@ test('only the nine approved actual difference IDs use zero as parity, independe
     'soloDiff15',
     'dragon15',
     'grub15',
-    'objectiveFight15'
+    'objectiveFight15',
+    'teamGoldDiffEnd',
+    'counter',
+    'gold15',
+    'upperGold15',
+    'botGold15',
+    'gold20',
+    'tower20Diff'
   ]
   expect([...scatterDifferenceMetrics].sort()).toEqual([...approved].sort())
   const view = { x: { min: -1, max: 1 }, y: { min: -1, max: 1 } }

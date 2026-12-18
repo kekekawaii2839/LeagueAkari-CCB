@@ -22,6 +22,7 @@ import MemberAnalysisSegments from './components/MemberAnalysisSegments.vue'
 import { aggregatePairs } from './analytics'
 import type { MemberAnalysisGame } from '@shared/shards/member-analysis'
 import { uiText } from './ui-text'
+import { i18next } from '@renderer-shared/i18n'
 import { relatedRolePairs } from './combination-navigation'
 
 vi.mock('naive-ui', () => ({
@@ -183,6 +184,40 @@ function harness(props: { linkedContext?: readonly [string, string] } = {}) {
   return { root, app, open, instance, all: () => walk(root) }
 }
 
+const eventDecision = (
+  values: Partial<NonNullable<MemberAnalysisGame['eventDecision']>>
+): NonNullable<MemberAnalysisGame['eventDecision']> => ({
+  killEpisodes: 0,
+  convertedKillEpisodes: 0,
+  killToEpicEpisodes: 0,
+  killToTowerEpisodes: 0,
+  conversionDelayTotalSec: 0,
+  conversionDelaySamples: 0,
+  deathEpisodes: 0,
+  highCostDeathEpisodes: 0,
+  deathCostEpics: 0,
+  deathCostTowers: 0,
+  deathCostPlates: 0,
+  deathCostPoints: 0,
+  shutdownBountyLost: 0,
+  objectivesTaken: 0,
+  cleanObjectives: 0,
+  wonFightObjectives: 0,
+  evenFightObjectives: 0,
+  lostFightObjectives: 0,
+  objectiveFightSamples: 0,
+  objectiveFightWins: 0,
+  enemyObjectives: 0,
+  tradedEnemyObjectives: 0,
+  tradeDelayTotalSec: 0,
+  tradeDelaySamples: 0,
+  ...values
+})
+const metricChoices = (select: Host) =>
+  select.props.options.flatMap((group: { children: { value: string; label: string }[] }) =>
+    group.children.map((option) => option)
+  )
+
 test('team metric selection uses only the ordered pair population and retains zero vs missing', async () => {
   const base = {
     gameId: 1,
@@ -198,6 +233,7 @@ test('team metric selection uses only the ordered pair population and retains ze
       dragonSouls: 0,
       elderDragons: 0
     },
+    eventDecision: eventDecision({ killEpisodes: 4, convertedKillEpisodes: 1 }),
     players: [
       { player: 'Synthetic A', role: 'TOP', champion: 'Garen' },
       { player: 'Synthetic B', role: 'JUNGLE', champion: 'Vi' }
@@ -209,13 +245,15 @@ test('team metric selection uses only the ordered pair population and retains ze
       ...base,
       gameId: 2,
       duration: 2400,
-      teamMetrics: { ...base.teamMetrics!, totalKills: 50, dragons: null }
+      teamMetrics: { ...base.teamMetrics!, totalKills: 50, dragons: null },
+      eventDecision: null
     },
     {
       ...base,
       gameId: 3,
       duration: 900,
       teamMetrics: { ...base.teamMetrics!, totalKills: 900 },
+      eventDecision: eventDecision({ killEpisodes: 10, convertedKillEpisodes: 10 }),
       players: [{ ...base.players[0], player: 'Outsider' }, base.players[1]]
     }
   ]
@@ -228,24 +266,47 @@ test('team metric selection uses only the ordered pair population and retains ze
       .children.find((n) => n.type === 'strong')!.text
   try {
     const select = f.all().find((n) => n.props['aria-label'] === '组合比较指标')!
-    expect(select.props.options).toContainEqual({
-      value: 'bloodiness',
-      label: '血腥程度',
-      unit: '击杀/分钟'
-    })
-    expect(select.props.options.some((o: any) => o.value === 'damageTakenPerDeath')).toBe(false)
+    // Every whole-team metric plus the pair's OP.GG difference, in the groups and order every
+    // metric picker uses.
+    expect(select.props.options.map((group: { label: string }) => group.label)).toEqual([
+      '交锋与先手',
+      '资源控制',
+      '前期差值',
+      '基础与资源',
+      '击杀后的兑现',
+      '死亡代价',
+      '资源团',
+      '跨图交换'
+    ])
+    expect(metricChoices(select)).toHaveLength(46)
+    const choices = metricChoices(select)
+    expect(choices).toContainEqual(
+      expect.objectContaining({ value: 'bloodiness', label: '血腥程度' })
+    )
+    for (const key of ['upperGold15', 'gold15', 'killConversionRate', 'crossMapTradeRate'])
+      expect(choices.some((o: { value: string }) => o.value === key)).toBe(true)
+    expect(choices.some((o: { value: string }) => o.value === 'damageTakenPerDeath')).toBe(false)
+    expect(choices.some((o: { value: string }) => ['games', 'winRate'].includes(o.value))).toBe(
+      false
+    )
+    expect(new Set(choices.map((o: { value: string }) => o.value)).size).toBe(choices.length)
     select.props['onUpdate:value']('bloodiness')
     await nextTick()
     expect(value()).toBe('1.14')
     select.props['onUpdate:value']('teamDragonsPG')
     await nextTick()
-    expect(value()).toBe('0.00')
-    expect(
-      f.all().some((n) => n.text.includes(uiText('nativeValidGames', { valid: 1, total: 2 })))
-    ).toBe(true)
+    // An observed zero reads 0, still distinct from missing (—).
+    expect(value()).toBe('0')
+    // Partial coverage is not shown as a per-cell denominator.
+    expect(f.all().some((n) => /\b1\s*\/\s*2\b/.test(n.text))).toBe(false)
     select.props['onUpdate:value']('firstDragonTime')
     await nextTick()
     expect(value()).toBe('—')
+    // Event rates use only this pair's matches with event data; the missing match stays out.
+    select.props['onUpdate:value']('killConversionRate')
+    await nextTick()
+    expect(value()).toBe('25.0%')
+    expect(f.all().some((n) => /\b1\s*\/\s*2\b/.test(n.text))).toBe(false)
   } finally {
     f.app.unmount()
   }
@@ -305,8 +366,8 @@ test('expanded role pair retains linked member navigation and inline hero eviden
         )
     ).toBe(false)
     expect(f.all().some((n) => n.text === uiText('combinationRoleEvidenceNote'))).toBe(false)
-    const help = f.all().find((n) => n.type === 'metric-help' && n.props.label === '小龙差 @ 15')
-    expect(help?.props.definition).toContain('单位：条')
+    const help = f.all().find((n) => n.type === 'metric-help' && n.props.label === '小龙差@15')
+    expect(help?.props.definition).toContain('小龙数')
     const stats = f.all().find((n) => n.type === 'shared-hero-stats')?.props.stats
     expect(stats.total).toBe(2)
     expect(stats.members.map((member: { player: string }) => member.player)).toEqual(names)
@@ -326,6 +387,83 @@ test('expanded role pair retains linked member navigation and inline hero eviden
     })
   } finally {
     f.app.unmount()
+  }
+})
+
+test('switches role-pair metrics and help to English without resetting the open detail', async () => {
+  vi.stubGlobal('document', { activeElement: null })
+  const names = ['Synthetic A#TEST_ONLY', 'Synthetic B#TEST_ONLY']
+  const game = {
+    gameId: 9001,
+    win: true,
+    side: 'Blue',
+    players: names.map((player, index) => ({
+      player,
+      role: index === 0 ? 'TOP' : 'JUNGLE',
+      champion: 'Gwen'
+    }))
+  } as MemberAnalysisGame
+  data.games.value = [game, { ...game, gameId: 9002 }]
+  data.pairs.value = aggregatePairs(data.games.value)
+  const f = harness()
+  try {
+    const select = () =>
+      f
+        .all()
+        .find(
+          (node) =>
+            node.type === 'select-control' &&
+            node.props['aria-label'] === uiText('pairMetricSelect')
+        )!
+    const rowButton = f
+      .all()
+      .find((node) => node.type === 'button' && node.props['aria-expanded'] === false)!
+    // Select a metric and expand one row in Chinese before switching language.
+    select().props['onUpdate:value']('tower20Diff')
+    await rowButton.props.onClick({ currentTarget: rowButton, stopPropagation() {} })
+    await nextTick()
+    expect(select().props['aria-label']).toBe('组合比较指标')
+    await i18next.changeLanguage('en')
+    await nextTick()
+    expect(select().props['aria-label']).toBe('Role-pair comparison metric')
+    expect(select().props.value).toBe('tower20Diff')
+    expect(metricChoices(select())).toContainEqual(
+      expect.objectContaining({ value: 'tower20Diff', label: 'Turret difference @20' })
+    )
+    expect(select().props.options.map((group: { label: string }) => group.label)).toContain(
+      'Early game differences'
+    )
+    // No separate unit line above the table; the unit lives in the metric's help.
+    expect(f.all().some((node) => node.props.class === 'pair-metric-unit')).toBe(false)
+    expect(
+      f
+        .all()
+        .some(
+          (node) =>
+            node.type === 'metric-help' &&
+            node.props.definition?.includes('Turrets destroyed by your team')
+        )
+    ).toBe(true)
+    expect(f.all().find((node) => node.type === 'h3')?.text).toBe(names.join(' × '))
+    expect(
+      f
+        .all()
+        .some(
+          (node) =>
+            node.type === 'metric-help' &&
+            node.props.definition?.includes("Your dragons minus the enemy's")
+        )
+    ).toBe(true)
+    expect(f.all().some((node) => node.text.includes('No reference data'))).toBe(false)
+    expect(
+      f
+        .all()
+        .map((node) => node.text)
+        .join(' ')
+    ).not.toMatch(/\p{Script=Han}/u)
+  } finally {
+    f.app.unmount()
+    await i18next.changeLanguage('zh-CN')
   }
 })
 
@@ -444,6 +582,15 @@ test('role pairs apply each sample-window threshold before count, sorting and se
     await nextTick()
     expect(identities()).toHaveLength(8)
     expect(f.all().some((n) => n.type === 'shared-hero-stats')).toBe(false)
+    data.games.value = data.games.value.slice(0, 1)
+    data.pairs.value = aggregatePairs(data.games.value)
+    settings.sampleSize = 1
+    await nextTick()
+    expect(identities()).toHaveLength(2)
+    const oneGame = identities().find((n) => n.props.title.includes('A1#'))!
+    await oneGame.props.onClick({ currentTarget: oneGame, stopPropagation() {} })
+    await nextTick()
+    expect(f.all().find((n) => n.type === 'shared-hero-stats')?.props.stats.total).toBe(1)
   } finally {
     f.app.unmount()
   }

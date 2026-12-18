@@ -81,6 +81,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { useMainWindowUiStore } from '@main-window/shards/main-window-ui/store'
 import { MEMBER_ANALYSIS_NAVIGATION } from '@main-window/shards/member-analysis/navigation'
+import { uiText } from '@main-window/views/member-analysis/ui-text'
 
 import SidebarFixed from './SidebarFixed.vue'
 import { SidebarMenu } from './sidebar-menu'
@@ -185,7 +186,7 @@ const menu = computed(() => {
     {
       key: MEMBER_ANALYSIS_NAVIGATION.key,
       icon: renderIcon(GroupsRound),
-      name: MEMBER_ANALYSIS_NAVIGATION.label
+      name: uiText(MEMBER_ANALYSIS_NAVIGATION.labelKey)
     },
     {
       key: 'ongoing-game',
@@ -195,7 +196,7 @@ const menu = computed(() => {
       isDisabled: !lcs.isConnected
     },
     { key: 'champion-pool', icon: renderIcon(ViewModuleRound), name: t('championPool.title') },
-    { key: 'patch-notes', icon: renderIcon(PatchNotesIcon), name: '版本改动' },
+    { key: 'patch-notes', icon: renderIcon(PatchNotesIcon), name: uiText('patchNotesTitle') },
     {
       key: 'automation',
       icon: renderIcon(Flash20FilledIcon),

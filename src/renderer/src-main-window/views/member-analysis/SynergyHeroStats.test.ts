@@ -50,7 +50,7 @@ test('role-pair mode removes explanatory scope and denominator copy while preser
   expect(html).not.toContain('不含二人其他分路的共同出场')
   expect(html).not.toContain('占比以所选有序分路搭配')
   expect(html).toContain('英雄未提供')
-  expect(html).toContain('有英雄记录 1/2 场')
+  expect(html).not.toContain('有英雄记录')
   expect(html).toContain('95% 区间')
 })
 test('renders both members and oriented hero combinations with counts, full denominator, roles and intervals', async () => {
@@ -64,16 +64,16 @@ test('renders both members and oriented hero combinations with counts, full deno
   expect(html).toContain('上路 2 场')
   expect(html).toContain('50.0%')
   expect(html).toContain('95% 区间')
-  expect(html).toContain('样本较少')
+  // Few games show through the interval width, not a "small sample" label.
+  expect(html).not.toContain('样本较少')
   expect(html).toContain('英雄共同组合 · 2 组')
-  expect(html).toContain('有英雄记录 2/2 场')
+  expect(html).not.toContain('有英雄记录')
   expect(html).not.toContain('不代表英雄搭配的因果收益')
 })
 test('missing heroes remain named unavailable entries; zero win rates are real numeric observations', async () => {
   const html = await render([game(1, null, 'Ahri', false), game(2, 'Garen', 'Ahri', true)])
   expect(html).toContain('英雄未提供')
-  expect(html).toContain('有英雄记录 1/2 场')
-  expect(html).toContain('完整英雄记录 1/2 场')
+  expect(html).not.toContain('英雄记录')
   expect(html).toContain('0.0%')
   expect(html).toContain('50.0%')
 })
@@ -85,8 +85,6 @@ test('long and low-frequency rows are accessible by named pagination, not remove
   )
   expect(pages.items).toEqual([7, 7, 7])
   expect(html).toContain('Synthetic Hero 0')
-  expect(html).toContain('样本较少')
-  expect(html).toContain('有英雄记录 7/7 场')
   expect(html).toContain('英雄共同组合 · 7 组')
 })
 

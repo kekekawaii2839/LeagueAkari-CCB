@@ -58,13 +58,7 @@ vi.mock('naive-ui', () => ({
       return () => h('button', attrs, slots.default?.())
     }
   },
-  useThemeVars: () =>
-    ref({
-      baseColor: '#FFF',
-      successColorPressed: '#008000',
-      errorColor: '#ff8080',
-      errorColorPressed: '#ff0000'
-    }),
+  useThemeVars: () => ref({ primaryColor: '#0000ff' }),
   NSwitch: {
     props: ['value', 'disabled'],
     emits: ['update:value'],
@@ -159,6 +153,8 @@ function harness() {
 }
 
 const rates = (f: ReturnType<typeof harness>) => f.text().match(/\d+\.\d+%|—/g) ?? []
+const laneKillValues = (f: ReturnType<typeof harness>) =>
+  f.all().filter((n) => n.props.title === 'opgg.champion.laneKillRateDescription')
 const toggle = async (
   f: ReturnType<typeof harness>,
   label: 'counterMetric' | 'counterScope' | 'onlyPool'
@@ -236,12 +232,22 @@ test('shows an empty unfavorable view for no observed lane disadvantages without
     expect(f.all().filter((n) => n.type === 'button')).toHaveLength(2)
     await toggle(f, 'counterScope')
     expect(rates(f)).toEqual(['50.00%', '50.00%', '50.00%', '50.00%', '50.00%', '—'])
-    expect(
-      f
-        .all()
-        .filter((n) => n.props.style && 'color' in n.props.style)
-        .every((n) => n.props.style.color === undefined)
-    ).toBe(true)
+    // An even lane-kill rate carries no favorable/unfavorable tone: it looks like a missing one.
+    expect(new Set(laneKillValues(f).map((n) => n.props.class)).size).toBe(1)
+  } finally {
+    f.dispose()
+  }
+})
+test('tones lane-kill edges and deficits apart, leaving even and missing rates neutral', async () => {
+  const f = harness()
+  try {
+    await toggle(f, 'counterMetric')
+    await toggle(f, 'counterScope')
+    const tone = Object.fromEntries(laneKillValues(f).map((n) => [n.text, n.props.class]))
+    expect(Object.keys(tone)).toEqual(['80.00%', '50.00%', '20.00%', '10.00%', '0.00%', '—'])
+    expect(tone['50.00%']).toBe(tone['—'])
+    expect(tone['20.00%']).toBe(tone['0.00%'])
+    expect(new Set([tone['80.00%'], tone['50.00%'], tone['20.00%']]).size).toBe(3)
   } finally {
     f.dispose()
   }
@@ -346,6 +352,7 @@ test('pool updates and role changes apply without changing the source snapshot; 
     pool.status.value = 'error'
     await nextTick()
     expect(f.text()).toContain('opgg.champion.poolUnavailable')
+    expect(f.text()).toContain('opgg.champion.retry')
     expect(rates(f)).toHaveLength(6)
   } finally {
     f.dispose()
@@ -396,7 +403,7 @@ test('failed lazy enrichment keeps all win values and a retry action, then recov
     f.all()
       .find(
         (n) =>
-          n.type === 'button' && n.children.some((child) => child.text === 'opgg.filters.refresh')
+          n.type === 'button' && n.children.some((child) => child.text === 'opgg.champion.retry')
       )!
       .props.onClick()
     await flushPromises()

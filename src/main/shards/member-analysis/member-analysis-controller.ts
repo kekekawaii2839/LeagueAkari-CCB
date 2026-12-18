@@ -33,18 +33,27 @@ import {
   type PatchNotesRequest,
   PatchNotesRequestSchema
 } from '@shared/shards/member-analysis/patch-notes'
+import type {
+  TeamfightDiagnostics,
+  TeamfightOverviewMatch
+} from '@shared/shards/member-analysis/teamfight'
+import { toJS } from 'mobx'
 import { createHash } from 'node:crypto'
 
+import { accountBindingFingerprint } from './account-bindings'
 import { CachedMatchStatisticsLoader } from './cached-match-statistics-loader'
 import type { MemberAnalysisMainContext } from './context'
 import { PatchNotesLoader } from './patch-notes-loader'
 import { PublishedIdentitiesLoader } from './published-identities-loader'
+import { buildTeamfightDiagnostics, buildTeamfightOverviewMatch } from './teamfight-diagnostics'
 
 const METHODS: MemberAnalysisCapabilities['methods'] = [
   'getCapabilities',
   'getOverview',
   'getMatchDetails',
   'getMatchOverview',
+  'getTeamfightDiagnostics',
+  'getTeamfightOverviewMatch',
   'getRankObservationHistory',
   'refreshCurrentRanks',
   'cancelCurrentRankRefresh',
@@ -72,7 +81,7 @@ export class MemberAnalysisController {
       () => {
         if (!_context.settings.enabled || !_context.runtime.initialized)
           throw new Error('Stale published identities request')
-        return _context.settings.members
+        return _context.settings.configuredMembers
       },
       undefined,
       _context.currentProfileIcons
@@ -182,6 +191,42 @@ export class MemberAnalysisController {
     }
   }
 
+  async getTeamfightDiagnostics(
+    gameId: number
+  ): Promise<MemberAnalysisResult<TeamfightDiagnostics>> {
+    const unavailable = this._requireEnabled()
+    if (unavailable) return unavailable
+    try {
+      await this._context.repository.waitForPublication()
+      const unavailableAfterWait = this._requireEnabled()
+      if (unavailableAfterWait) return unavailableAfterWait
+      return this._success(
+        buildTeamfightDiagnostics(this._context.repository.readMatchDetails(gameId))
+      )
+    } catch {
+      return this._failure('INTERNAL_ERROR', 'Cached teamfight timeline could not be read', true)
+    }
+  }
+
+  async getTeamfightOverviewMatch(
+    gameId: number
+  ): Promise<MemberAnalysisResult<TeamfightOverviewMatch>> {
+    const unavailable = this._requireEnabled()
+    if (unavailable) return unavailable
+    try {
+      await this._context.repository.waitForPublication()
+      const unavailableAfterWait = this._requireEnabled()
+      if (unavailableAfterWait) return unavailableAfterWait
+      return this._success(
+        buildTeamfightOverviewMatch(
+          this._context.repository.readMatchDetails(gameId, { includeParticipantRanks: false })
+        )
+      )
+    } catch {
+      return this._failure('INTERNAL_ERROR', 'Cached teamfight timeline could not be read', true)
+    }
+  }
+
   async getPublishedMemberIdentities(
     input: MemberAnalysisPublishedMemberIdentitiesRequest
   ): Promise<MemberAnalysisResult<MemberAnalysisPublishedMemberIdentitiesPage>> {
@@ -220,22 +265,24 @@ export class MemberAnalysisController {
     if (!parsed.success)
       return this._failure('INVALID_ARGUMENT', 'Invalid rank history request', false)
     const request = parsed.data
-    let member = this._context.settings.members[request.memberSlot - 1]
-    if (!member) return this._failure('INVALID_ARGUMENT', 'Configured member is unavailable', false)
     try {
       await this._context.repository.waitForPublication()
       const unavailableAfterWait = this._requireEnabled()
       if (unavailableAfterWait) return unavailableAfterWait
-      member = this._context.settings.members[request.memberSlot - 1]
-      if (!member)
-        return this._failure('INVALID_ARGUMENT', 'Configured member is unavailable', false)
+      const members = this._context.settings.configuredMembers
+      const member = members[request.memberSlot - 1]
+      const accountIndex = request.accountIndex ?? 0
+      const account = accountIndex ? member?.alternateAccounts?.[accountIndex - 1] : member
+      if (!member || !account)
+        return this._failure('INVALID_ARGUMENT', 'Configured account is unavailable', false)
       const resolved = this._context.repository.resolveConfiguredMember(
         member.serverId,
-        member.gameName,
-        member.tagLine
+        account.gameName,
+        account.tagLine
       )
       const base = {
         memberSlot: request.memberSlot,
+        ...(request.accountIndex !== undefined ? { accountIndex } : {}),
         identityKey: resolved
           ? createHash('sha256')
               .update(JSON.stringify([member.serverId.toUpperCase(), resolved.puuid]))
@@ -262,8 +309,9 @@ export class MemberAnalysisController {
       const scope = createHash('sha256')
         .update(
           JSON.stringify({
-            members: this._context.settings.members,
-            memberSlot: request.memberSlot
+            members,
+            memberSlot: request.memberSlot,
+            accountIndex
           })
         )
         .digest('hex')
@@ -308,8 +356,15 @@ export class MemberAnalysisController {
     }
     if (settings.enabled !== undefined)
       await this._context.settingService.set('enabled', settings.enabled)
-    if (settings.members !== undefined)
-      await this._context.settingService.set('members', settings.members)
+    if (settings.members !== undefined) {
+      await this._context.settingService.set(
+        'members',
+        settings.members.map(({ serverId, gameName, tagLine }) => ({ serverId, gameName, tagLine }))
+      )
+      const bindings = settings.members.filter((member) => member.alternateAccounts?.length)
+      if (bindings.length || this._context.settings.memberAccountBindings.length)
+        await this._context.settingService.set('memberAccountBindings', bindings)
+    }
     if (settings.historyDepth !== undefined)
       await this._context.settingService.set('historyDepth', settings.historyDepth)
     if (settings.scanLimitPerMember !== undefined)
@@ -384,7 +439,8 @@ export class MemberAnalysisController {
       try {
         snapshot.games = await this._publishedIdentities.enrichProfiles(
           snapshot.games,
-          snapshot.publicationToken
+          snapshot.publicationToken,
+          snapshot.collectionAudit?.accountBindingFingerprint
         )
       } catch (error) {
         // Never return a page after its publication/lifecycle has changed.
@@ -409,6 +465,30 @@ export class MemberAnalysisController {
         }))
       }
     }
+    const bindingFingerprint = snapshot.collectionAudit?.accountBindingFingerprint
+    let alternateProfileIcons: MemberAnalysisOverview['alternateProfileIcons']
+    if (!request?.pagination?.cursor && snapshot.publicationToken && bindingFingerprint) {
+      try {
+        alternateProfileIcons = await this._publishedIdentities.readAlternateProfileIcons(
+          snapshot.publicationToken,
+          bindingFingerprint
+        )
+      } catch {
+        // Optional live profile lookup must not hide otherwise readable statistics.
+        if (
+          this._requireEnabled() ||
+          this._context.repository.publicationToken() !== snapshot.publicationToken
+        )
+          return this._failure(
+            'INVALID_ARGUMENT',
+            'Published analysis changed; reload analysis',
+            true
+          )
+      }
+    }
+    const accountBindingsOutdated =
+      snapshot.generatedAt &&
+      bindingFingerprint !== accountBindingFingerprint(this._context.settings.configuredMembers)
     return this._success({
       contractVersion: MEMBER_ANALYSIS_CONTRACT_VERSION,
       dataVersion: MEMBER_ANALYSIS_DATA_VERSION,
@@ -419,6 +499,10 @@ export class MemberAnalysisController {
       gameCount: snapshot.total,
       playerCount: snapshot.playerCount,
       collectionAudit: snapshot.collectionAudit,
+      ...(accountBindingsOutdated ? { accountBindingsOutdated: true } : {}),
+      ...(!accountBindingsOutdated && alternateProfileIcons?.length
+        ? { alternateProfileIcons }
+        : {}),
       games: snapshot.games,
       pagination: { nextCursor: snapshot.nextCursor }
     })
@@ -524,7 +608,7 @@ export class MemberAnalysisController {
   private _settings(): MemberAnalysisSettings {
     return {
       enabled: this._context.settings.enabled,
-      members: this._context.settings.members.map((member) => ({ ...member })),
+      members: toJS(this._context.settings.configuredMembers),
       historyDepth: this._context.settings.historyDepth,
       scanLimitPerMember: this._context.settings.scanLimitPerMember,
       historyTag: this._context.settings.historyTag,

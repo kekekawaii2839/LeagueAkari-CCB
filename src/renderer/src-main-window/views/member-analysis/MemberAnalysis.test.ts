@@ -68,19 +68,27 @@ vi.mock('./MemberAnalysisFilters.vue', () => ({
   default: defineComponent({
     props: { disabled: Boolean },
     setup: (props) => () =>
-      h('input', { 'aria-label': '复盘筛选测试入口', disabled: props.disabled })
+      h('input', {
+        'aria-label': '复盘筛选测试入口',
+        disabled: props.disabled
+      })
   })
 }))
 vi.mock('./MemberAnalysisSettingsDrawer.vue', () => ({
   default: { setup: () => () => null }
 }))
-vi.mock('./BanStatisticsView.vue', () => ({ default: () => null }))
 vi.mock('./ChampionTierView.vue', () => ({ default: () => null }))
 vi.mock('./version-trend/PatchNotesPanel.vue', () => ({ default: () => null }))
 vi.mock('./ChampionView.vue', () => ({ default: { setup: () => () => null } }))
 // The upstream match-card graph is outside this page-shell test's boundary.
 vi.mock('@renderer-shared/components/match-card/MatchCard.vue', () => ({ default: () => null }))
 vi.mock('./MatchesView.vue', () => ({ default: { setup: () => () => null } }))
+vi.mock('./teamfight/TeamfightPage.vue', () => ({
+  default: defineComponent({
+    props: { active: Boolean },
+    setup: (props) => () => h('div', { 'data-teamfight-active': String(props.active) })
+  })
+}))
 vi.mock('naive-ui', () => {
   const Stub = (props: Record<string, unknown>, { slots }: { slots: Record<string, Function> }) => [
     String(props.title ?? ''),
@@ -106,12 +114,15 @@ vi.mock('naive-ui', () => {
     NRadioGroup: Stub,
     NResult: Stub,
     NCard: Stub,
+    NCollapse: Stub,
+    NCollapseItem: Stub,
     NSelect: Stub,
     NSpin: Stub,
     NStatistic: Stub,
     NSwitch: Stub,
     NTab: Stub,
     NTabPane: Stub,
+    NTable: Stub,
     NTabs: (props: Record<string, unknown>, context: { slots: Record<string, Function> }) => {
       if (props.type === 'line') renderer.activeTab = String(props.value)
       return Stub(props, context)
@@ -135,7 +146,8 @@ const emptyOverview = {
 async function renderState(
   state: 'feature-disabled' | 'first-run' | 'loading' | 'empty' | 'error' | 'ready',
   theme: { mode: 'light' | 'dark'; id: string } = { mode: 'light', id: 'light' },
-  experimentalPredictionEnabled?: boolean
+  experimentalPredictionEnabled?: boolean,
+  memberCount = 0
 ) {
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -143,7 +155,11 @@ async function renderState(
   store.loading = state === 'loading'
   store.settings = {
     enabled: state !== 'feature-disabled',
-    members: [],
+    members: Array.from({ length: memberCount }, (_, index) => ({
+      serverId: 'TEST',
+      gameName: `Synthetic ${index + 1}`,
+      tagLine: 'TEST_ONLY'
+    })),
     historyDepth: 100,
     scanLimitPerMember: 2000,
     historyTag: 'ranked',
@@ -199,24 +215,28 @@ describe('member analysis native page', () => {
     expect(html).toContain('团队指标')
     expect(html).not.toContain('事件结果')
   })
+  test('activates the teamfight view only on its own team navigation destination', async () => {
+    renderer.route.params.section = 'teamfight'
+    const html = await renderState('ready')
+    expect(html).toContain('团战分析')
+    expect(html).toContain('data-teamfight-active="true"')
+    renderer.route.params.section = 'team-metrics'
+    expect(await renderState('ready')).not.toContain('data-teamfight-active="true"')
+  })
   beforeEach(() => {
     vi.clearAllMocks()
     renderer.route.params.section = 'roles'
   })
 
-  test('independent analysis pages preserve the disabled header', async () => {
-    renderer.route.params.section = 'lp-trend'
-    const html = await renderState('ready')
-    const header = html.match(/<header\b[^>]*>.*?<\/header>/s)?.[0]
-    expect(header).toBeDefined()
-    expect(header).toContain('复盘筛选测试入口')
-    expect(header).toContain('disabled')
-    expect(header).toContain('data-refresh-visible="true"')
-    expect(header).toContain('data-timestamp-visible="true"')
+  test('keeps history filters visible but disabled on both trend pages', async () => {
     for (const section of ['lp-trend', 'version-trend']) {
       renderer.route.params.section = section
-      const siblingHtml = await renderState('ready')
-      expect(siblingHtml.match(/<header\b[^>]*>.*?<\/header>/s)?.[0]).toBe(header)
+      const header = (await renderState('ready')).match(/<header\b[^>]*>.*?<\/header>/s)?.[0]
+      const filter = header?.match(/<input[^>]*aria-label="复盘筛选测试入口"[^>]*>/)?.[0]
+      expect(filter).toBeDefined()
+      expect(/\bdisabled(?:=|\s|>)/.test(filter!)).toBe(true)
+      expect(header).toContain('data-refresh-visible="true"')
+      expect(header).toContain('data-timestamp-visible="true"')
     }
     renderer.route.params.section = 'roles'
     const roleHtml = await renderState('ready')
@@ -228,23 +248,48 @@ describe('member analysis native page', () => {
   })
 
   test.each([
-    ['feature-disabled', '五排分析已关闭'],
-    ['first-run', '尚未生成分析数据'],
-    ['loading', '正在初始化五排分析'],
-    ['empty', '当前筛选范围内没有可显示的对局'],
-    ['error', '无法读取分析数据，请稍后重试。'],
+    ['feature-disabled', '组排分析已关闭'],
+    ['first-run', '尚未配置成员'],
+    // The one shared spinner carries only a screen-reader label.
+    ['loading', '正在加载'],
+    ['empty', '当前条件下没有对局'],
+    // The notice bar shows a one-line summary; the cause is behind 「详情」.
+    ['error', '无法读取分析数据'],
     ['ready', '成员分路']
   ] as const)('renders the %s state', async (state, expectedText) => {
     expect(await renderState(state)).toContain(expectedText)
   })
 
-  test('keeps detailed metrics and gank evidence available alongside the comparison', async () => {
+  test('first use asks to configure members until five exist, then to refresh', async () => {
+    const unconfigured = await renderState('first-run')
+    expect(unconfigured).toContain('尚未配置成员')
+    expect(unconfigured).not.toContain('数据需要刷新')
+    const configured = await renderState('first-run', undefined, undefined, 5)
+    expect(configured).toContain('数据需要刷新')
+    expect(configured).not.toContain('尚未配置成员')
+  })
+
+  test('read failure and disabled states follow the spec 4.6 templates', async () => {
+    const failed = await renderState('error')
+    expect(failed).toContain('重试')
+    expect(failed).not.toContain('请稍后重试')
+    const disabled = await renderState('feature-disabled')
+    expect(disabled).toContain('打开设置')
+    expect(disabled).not.toContain('请在设置中启用')
+  })
+
+  test('a page with no matching games shows one empty state instead of chart and table', async () => {
     const html = await renderState('ready')
-    expect(html).toContain('金币')
-    expect(html).toContain('aria-label="完整指标"')
-    expect(html).toContain('蓝红方拆分')
-    expect(html).toContain('被抓统计')
-    expect(html).not.toContain('aria-label="五排阵容娱乐预测"')
+    // Spec 4.6: 「当前条件下没有对局 ［清除筛选］」 once, not separately for the chart and the table.
+    const roleView = html.slice(html.indexOf('data-member-pane="roles"'))
+    const roleEmpty = roleView.slice(0, roleView.indexOf('</div>', roleView.indexOf('清除筛选')))
+    expect(roleEmpty.match(/当前条件下没有对局/g)).toHaveLength(1)
+    expect(html).not.toContain('当前筛选下没有分路数据')
+    expect(html).toContain('清除筛选')
+    expect(html).not.toContain('aria-label="完整指标"')
+    // Spec 4.7: units live in the i definition, not as a name suffix such as 「（金币）」.
+    expect(html).not.toContain('（金币')
+    expect(html).not.toContain('aria-label="阵容胜率预测"')
     expect(html).not.toContain('预测方位')
     expect(html).toContain('对局列表')
     expect(html).not.toContain('逐场对手快照')
@@ -264,7 +309,7 @@ describe('member analysis native page', () => {
       renderer.route.params.section = 'prediction'
       const html = await renderState('ready', undefined, enabled)
       expect(renderer.activeTab).toBe('roles')
-      expect(html).not.toContain('aria-label="五排阵容娱乐预测"')
+      expect(html).not.toContain('aria-label="阵容胜率预测"')
       expect(renderer.replace).toHaveBeenCalledWith({
         name: 'member-analysis',
         params: { section: 'roles' }
@@ -276,7 +321,7 @@ describe('member analysis native page', () => {
     renderer.route.params.section = 'prediction'
     const html = await renderState('ready', undefined, true)
     expect(renderer.activeTab).toBe('prediction')
-    expect(html.match(/aria-label="五排阵容娱乐预测"/g)).toHaveLength(1)
+    expect(html.match(/aria-label="阵容胜率预测"/g)).toHaveLength(1)
     expect(html).toContain('预测方位')
     expect(renderer.replace).not.toHaveBeenCalled()
   })
@@ -286,7 +331,26 @@ describe('member analysis native page', () => {
     const html = await renderState('ready')
     expect(renderer.activeTab).toBe('opponent-ranks')
     expect(renderer.replace).not.toHaveBeenCalled()
-    expect(html).toContain('aria-label="当前选中分组"')
+    // This fixture has no member games or captured ranks: the rank summary shows its
+    // empty state in place of the table.
+    expect(html).toMatch(/当前条件下没有对局|还没有对手段位/)
+  })
+
+  test('opens conditional filters within metric analysis and keeps the shared match scope', async () => {
+    renderer.route.params.section = 'conditional-metrics'
+    const html = await renderState('ready')
+    expect(renderer.activeTab).toBe('conditional-metrics')
+    expect(renderer.replace).not.toHaveBeenCalled()
+    expect(html).toContain('指标对比')
+    // CM-T10: the label is 「观察指标」 (no leftover 「A」).
+    expect(html).toContain('观察指标')
+    expect(html).not.toContain('观察指标 A')
+    // Conditions apply as they are edited: the page shows the condition editor, not an apply step.
+    expect(html).toContain('清除筛选')
+    expect(html).not.toContain('应用筛选')
+    const filter = html.match(/<input[^>]*aria-label="复盘筛选测试入口"[^>]*>/)?.[0]
+    expect(filter).toBeDefined()
+    expect(filter).not.toMatch(/\bdisabled(?:=|\s|>)/)
   })
 
   test.each(['pairs', 'synergy'])(
@@ -298,11 +362,9 @@ describe('member analysis native page', () => {
       expect(renderer.replace).not.toHaveBeenCalled()
       expect(html).toContain('分路组合')
       expect(html).toContain('成员同队偏差')
-      expect(html).toContain(
-        section === 'pairs'
-          ? '按分路搭配统计；样本不一定等于二人全部共同出场。'
-          : '二人全部共同出场，与各自全部出场的个人基线比较。'
-      )
+      // The combination workspace no longer carries a scope explanation.
+      expect(html).not.toContain('按分路搭配统计')
+      expect(html).not.toContain('二人全部共同出场')
     }
   )
 

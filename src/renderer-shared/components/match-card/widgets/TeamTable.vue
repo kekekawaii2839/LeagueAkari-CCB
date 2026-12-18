@@ -22,7 +22,14 @@
             )
           }}
         </div>
-        <div>{{ teamName(teamIdentifier) }}</div>
+        <div class="flex items-center gap-1">
+          <span
+            v-if="sideColor"
+            class="inline-block size-2 shrink-0 rounded-[2px]"
+            :style="{ backgroundColor: sideColor }"
+            aria-hidden="true"
+          />{{ teamName(teamIdentifier) }}
+        </div>
       </div>
 
       <!-- team kda -->
@@ -320,6 +327,7 @@ import RiftHerald from '../icons/RiftHerald.vue'
 import Tower from '../icons/Tower.vue'
 import VoidGrub from '../icons/VoidGrub.vue'
 import { useGameResultName, usePosition, useTeamName } from '../utils/text'
+import { getTeamColor } from '../utils/theme'
 import DamageBarWithPopover from './DamageBarWithPopover.vue'
 import RadarChart from './RadarChart.vue'
 
@@ -428,6 +436,13 @@ const handleMouseUp = (event: MouseEvent, puuid: string) => {
 }
 
 const teamName = useTeamName()
+// The header tint shows the result (blue win, red loss); this square shows the side,
+// in the color the details charts use, so a red-side win is not read as blue side.
+const sideColor = computed(() =>
+  teamIdentifier === 'TEAM-100' || teamIdentifier === 'TEAM-200'
+    ? getTeamColor(teamIdentifier)
+    : null
+)
 const gameResultName = useGameResultName()
 const position = usePosition()
 </script>

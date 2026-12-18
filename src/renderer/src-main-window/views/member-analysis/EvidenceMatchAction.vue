@@ -13,7 +13,7 @@
     <span v-if="!evidence.available || !evidence.games.length">{{
       uiText('evidenceMetricUnavailable')
     }}</span>
-    <span v-if="error" role="status">{{ error }}</span>
+    <span v-if="error" role="status">{{ uiText(error) }}</span>
   </div>
 </template>
 <script setup lang="ts">
@@ -25,7 +25,14 @@ import { uiText } from './ui-text'
 const props = defineProps<{ evidence: MatchEvidenceSelection; compact?: boolean }>()
 const store = useMemberAnalysisStore()
 const themeVars = useThemeVars()
-const error = ref('')
+const scopeErrors = {
+  empty: 'scopeErrorEmpty',
+  invalid: 'scopeErrorInvalid',
+  ambiguous: 'scopeErrorAmbiguous',
+  missing: 'scopeErrorMissing',
+  stale: 'scopeErrorStale'
+} as const
+const error = ref<(typeof scopeErrors)[keyof typeof scopeErrors] | ''>('')
 const action = computed(() => {
   const evidence = props.evidence
   return {
@@ -38,14 +45,7 @@ const action = computed(() => {
           evidence.publishedGeneration
         )
       ) {
-        const keys = {
-          empty: 'scopeErrorEmpty',
-          invalid: 'scopeErrorInvalid',
-          ambiguous: 'scopeErrorAmbiguous',
-          missing: 'scopeErrorMissing',
-          stale: 'scopeErrorStale'
-        } as const
-        error.value = uiText(keys[store.matchListScopeError ?? 'invalid'])
+        error.value = scopeErrors[store.matchListScopeError ?? 'invalid']
         return
       }
       error.value = ''

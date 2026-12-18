@@ -28,13 +28,14 @@ export function isChampionNameMatch(pattern: string, title: string): boolean {
     return true
   }
 
-  const titlePinyin = pinyin(title, { separator: '', toneType: 'none' })
+  // `v` spells ü the way pinyin keyboards type it: 女警 is "nvjing".
+  const titlePinyin = pinyin(title, { separator: '', toneType: 'none', v: true })
 
   if (isSubsequence(pattern, titlePinyin)) {
     return true
   }
 
-  const patternPinyin = pinyin(pattern, { separator: '', toneType: 'none' })
+  const patternPinyin = pinyin(pattern, { separator: '', toneType: 'none', v: true })
 
   if (isSubsequence(patternPinyin, titlePinyin)) {
     return true

@@ -1,5 +1,7 @@
+import type { MemberAnalysisSettings } from '@shared/shards/member-analysis'
 import { expect, test, vi } from 'vitest'
 
+import { accountBindingFingerprint } from './account-bindings'
 import { CurrentProfileIcons } from './current-profile-icons'
 import { PublishedIdentitiesLoader } from './published-identities-loader'
 import type { PublishedIdentityGame } from './published-identities-source'
@@ -7,7 +9,9 @@ import type { MemberAnalysisRepository } from './repository'
 
 function fixture() {
   let token = 'A'.repeat(32)
-  const members = [{ serverId: 'TEST', gameName: 'SYNTHETIC_TEST_ONLY', tagLine: 'TAG' }]
+  const members: MemberAnalysisSettings['members'] = [
+    { serverId: 'TEST', gameName: 'SYNTHETIC_TEST_ONLY', tagLine: 'TAG' }
+  ]
   let identity = { puuid: 'PRIVATE_SYNTHETIC_TEST_ONLY', resolvedAt: '2026-01-01T00:00:00Z' }
   const repository = {
     dataRoot: 'C:/SYNTHETIC_TEST_ONLY',
@@ -240,6 +244,112 @@ test('online exact lookup overrides cached icon without leaking private PUUIDs o
   await loader.dispose()
 })
 
+test('alternate-only overview looks up its configured primary, never the alternate, only for matching bindings', async () => {
+  const token = 'A'.repeat(32)
+  const members = [
+    {
+      serverId: 'TEST',
+      gameName: 'SYNTHETIC_MAIN',
+      tagLine: 'TESTONLY',
+      alternateAccounts: [{ gameName: 'SYNTHETIC_ALT', tagLine: 'TESTONLY' }]
+    }
+  ]
+  const member = 'SYNTHETIC_MAIN#TESTONLY'
+  const alt = 'SYNTHETIC_ALT#TESTONLY'
+  const query = vi.fn(async () => [{ puuid: 'PRIVATE_MAIN_TEST_ONLY', profileIconId: 0 }])
+  const current = new CurrentProfileIcons({ session: () => 'test', ready: () => true, query })
+  const identity = 'a'.repeat(64)
+  const resolveConfiguredMembers = vi.fn(() => [
+    { puuid: 'PRIVATE_MAIN_TEST_ONLY', resolvedAt: '2026-01-01T00:00:00Z' }
+  ])
+  const loader = new PublishedIdentitiesLoader(
+    {
+      dataRoot: 'TEST',
+      publicationToken: () => token,
+      resolveConfiguredMembers,
+      readPublishedProfileRows: () => [
+        { server_id: 'TEST', game_id: 1, checksum: 'x', payload_json: '{}', ambiguous: 1 }
+      ]
+    } as unknown as MemberAnalysisRepository,
+    () => members,
+    {
+      execute: async () => [
+        {
+          gameId: 1,
+          status: 'available',
+          members: [],
+          profiles: [{ player: member, identity, profileIconId: 99 }],
+          lookups: [{ identity, serverId: 'TEST', puuid: 'PRIVATE_ALT_TEST_ONLY' }]
+        }
+      ]
+    },
+    current
+  )
+  const games = [{ gameId: 1, players: [{ player: member, accountRiotId: alt }] }] as any
+  try {
+    const [game] = await loader.enrichProfiles(games, token, accountBindingFingerprint(members))
+    expect(query).toHaveBeenCalledExactlyOnceWith(
+      'TEST',
+      ['PRIVATE_MAIN_TEST_ONLY'],
+      expect.any(AbortSignal)
+    )
+    expect(game.players[0]).toMatchObject({
+      profileIconId: 99,
+      primaryProfile: { iconId: 0, identity: expect.stringMatching(/^[a-f0-9]{64}$/) }
+    })
+    expect(JSON.stringify(game)).not.toContain('PRIVATE_')
+    const [stale] = await loader.enrichProfiles(games, token, 'b'.repeat(64))
+    expect(stale.players[0].primaryProfile).toBeUndefined()
+    expect(resolveConfiguredMembers).toHaveBeenCalledTimes(1)
+    expect(query).toHaveBeenCalledTimes(1)
+  } finally {
+    current.dispose()
+    await loader.dispose()
+  }
+})
+
+test('resolved configured alternates have current icons without match samples, scoped to the published bindings', async () => {
+  const f = fixture()
+  f.members[0].alternateAccounts = [
+    { gameName: 'SYNTHETIC_ALT', tagLine: 'FIRST' },
+    { gameName: 'SYNTHETIC_UNRESOLVED', tagLine: 'SECOND' }
+  ]
+  vi.mocked(f.repository.resolveConfiguredMembers).mockReturnValue([
+    { puuid: 'PRIVATE_ALT_TEST_ONLY', resolvedAt: '2026-01-01T00:00:00Z' },
+    null
+  ])
+  const query = vi.fn(async () => [{ puuid: 'PRIVATE_ALT_TEST_ONLY', profileIconId: 0 }])
+  const current = new CurrentProfileIcons({ session: () => 'test', ready: () => true, query })
+  const loader = new PublishedIdentitiesLoader(
+    f.repository,
+    () => f.members,
+    { execute: f.execute },
+    current
+  )
+  const binding = accountBindingFingerprint(f.members)!
+  try {
+    await expect(
+      loader.readAlternateProfileIcons(f.request.publicationToken, binding)
+    ).resolves.toEqual([
+      { member: `SYNTHETIC_TEST_ONLY#TAG`, account: `SYNTHETIC_ALT#FIRST`, iconId: 0 }
+    ])
+    expect(query).toHaveBeenCalledExactlyOnceWith(
+      'TEST',
+      ['PRIVATE_ALT_TEST_ONLY'],
+      expect.any(AbortSignal)
+    )
+    f.members[0].alternateAccounts = []
+    await expect(
+      loader.readAlternateProfileIcons(f.request.publicationToken, binding)
+    ).resolves.toEqual([])
+    expect(query).toHaveBeenCalledTimes(1)
+    expect(f.execute).not.toHaveBeenCalled()
+  } finally {
+    current.dispose()
+    await loader.dispose()
+  }
+})
+
 test('overlapping fifty-game overview requests reuse already scheduled later batches instead of rereading raw', async () => {
   const rows = vi.fn((ids: number[]) =>
     ids.map((game_id) => ({
@@ -362,7 +472,7 @@ test('each identity guard freshly resolves the entire configured roster without 
   const pending = f.loader.read(f.request)
   const firstCount = resolver.mock.calls.length
   expect(firstCount).toBeGreaterThan(0)
-  expect(resolver.mock.calls.every(([members]) => members === f.members)).toBe(true)
+  for (const [accounts] of resolver.mock.calls) expect(accounts).toMatchObject(f.members)
   for (let i = 0; i < 25; i++) f.execute.mock.calls[0][1]()
   expect(resolver).toHaveBeenCalledTimes(firstCount + 25)
   f.complete()
@@ -370,5 +480,55 @@ test('each identity guard freshly resolves the entire configured roster without 
   expect(resolver.mock.calls.length).toBeGreaterThan(firstCount + 25)
   expect(old).not.toHaveBeenCalled()
   expect(JSON.stringify(page)).not.toContain('PRIVATE_SYNTHETIC')
+  await f.loader.dispose()
+})
+
+test('resolves the full bounded account roster but projects only requested member slots', async () => {
+  const f = fixture()
+  f.members.splice(
+    0,
+    1,
+    ...Array.from({ length: 20 }, (_, index) => ({
+      serverId: 'TEST',
+      gameName: `SYNTHETIC_${index}_PRIMARY`,
+      tagLine: 'TAG',
+      alternateAccounts: Array.from({ length: 3 }, (_, account) => ({
+        gameName: `SYNTHETIC_${index}_ALTERNATE_${account}`,
+        tagLine: 'TAG'
+      }))
+    }))
+  )
+  const resolver = vi.mocked(f.repository.resolveConfiguredMembers)
+  resolver.mockImplementation((accounts) =>
+    accounts.map(({ gameName }) => ({
+      puuid: `PRIVATE_${gameName}`,
+      resolvedAt: '2026-01-01T00:00:00Z'
+    }))
+  )
+  const pending = f.loader.read({ ...f.request, memberSlots: [20] })
+  expect(resolver.mock.calls.slice(0, 4).map(([accounts]) => accounts.length)).toEqual([
+    20, 20, 20, 20
+  ])
+  expect(f.repository.readPublishedIdentityRows).toHaveBeenCalledWith(
+    null,
+    f.request.pageSize,
+    accountBindingFingerprint(f.members)
+  )
+  expect(f.execute.mock.calls[0][0]).toMatchObject({
+    members: ['PRIMARY', 'ALTERNATE_0', 'ALTERNATE_1', 'ALTERNATE_2'].map((suffix) => ({
+      slot: 20,
+      serverId: 'TEST',
+      puuid: `PRIVATE_SYNTHETIC_19_${suffix}`
+    }))
+  })
+  f.complete()
+  const page = await pending
+  expect(page.configuredMemberIds).toEqual(['member-slot-20'])
+  expect(JSON.stringify(page)).not.toContain('PRIVATE_SYNTHETIC')
+
+  const next = f.loader.read({ ...f.request, memberSlots: [20] })
+  f.members[19].alternateAccounts![2].tagLine = 'CHANGED'
+  f.complete()
+  await expect(next).rejects.toThrow('Stale published identities request')
   await f.loader.dispose()
 })

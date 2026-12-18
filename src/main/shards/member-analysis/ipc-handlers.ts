@@ -100,6 +100,16 @@ export class MemberAnalysisIpcHandlers {
       if (!parsed.ok) return parsed.result
       return this._controller.getMatchDetails(parsed.value[0].gameId)
     })
+    this._context.ipc.onCall(this._context.namespace, 'getTeamfightDiagnostics', (event, ...args) => {
+      const parsed = this._parseArgs(event, z.tuple([MemberAnalysisMatchRequestSchema]), args)
+      if (!parsed.ok) return parsed.result
+      return this._controller.getTeamfightDiagnostics(parsed.value[0].gameId)
+    })
+    this._context.ipc.onCall(this._context.namespace, 'getTeamfightOverviewMatch', (event, ...args) => {
+      const parsed = this._parseArgs(event, z.tuple([MemberAnalysisMatchRequestSchema]), args)
+      if (!parsed.ok) return parsed.result
+      return this._controller.getTeamfightOverviewMatch(parsed.value[0].gameId)
+    })
     this._context.ipc.onCall(
       this._context.namespace,
       'getRankObservationHistory',
