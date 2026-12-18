@@ -1295,7 +1295,7 @@ test('time axis preserves all real observations without requiring patch metadata
     ])
     expect(
       f.chart().props.options.plugins.tooltip.callbacks.title([{ datasetIndex: 0, dataIndex: 1 }])
-    ).toBe(new Date('2026-10-13T03:00:00Z').toLocaleString())
+    ).toBe(new Date('2026-10-13T03:00:00Z').toLocaleString('zh-CN'))
     expect(f.chart().props.options.plugins.tooltip.callbacks.footer).toBeUndefined()
     expect(io.read).toHaveBeenCalledTimes(5)
   } finally {

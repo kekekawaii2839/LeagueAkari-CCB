@@ -14,6 +14,9 @@ addons/build
 native/*/build/
 native/*/*.tgz
 
+# The feature guide ships its synthetic Storybook pictures with the app.
+!src/renderer/src-main-window/shards/feature-intro/images/
+
 # Keep native package bootstrap artifacts checked in.
 !native/*/addons/
 !native/*/addons/*.node
