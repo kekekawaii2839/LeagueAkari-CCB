@@ -602,7 +602,12 @@ function layoutRoleStack({ scrollerTop, stickyBottom }: StickyTableHeaderFrame) 
       '--role-heading-end-offset',
       `${groupedHeadingTop - nativeHeadingTop}px`
     )
-    roleHeaderTops.set(table, groupedHeadingTop + headingHeight)
+    // The line the header stops at, under the pinned heading (not where it is now: the browser
+    // pins the header, and a line that moves with the page would hold it).
+    roleHeaderTops.set(
+      table,
+      Math.min(stickyTop, sectionBottom - headingHeight - header.height) + headingHeight
+    )
   }
 }
 const { queue: queueSticky } = useStickyTableHeader(roleRoot, {
